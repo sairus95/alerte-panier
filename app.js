@@ -1,0 +1,971 @@
+/* Alerte Panier — interface. Dépend de core.js (AP) et de lib/html5-qrcode.min.js. */
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  const kv = AP.kv;
+  const VIEWS = ['rappels', 'scanner', 'ticket', 'magasins', 'produits', 'reglages'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const IN_FRAME = window.AP_PREVIEW === true || (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+  const S = {
+    schema: null, mode: 'live', list: [], total: 0, offset: 0, q: '', cat: '', loading: false, reqId: 0,
+    cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, byId: new Map(),
+    stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
+    tickets: [], tkCur: null, tkBusy: false
+  };
+
+  /* ---------- Outils ---------- */
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3800);
+  }
+  function fmtDate(v) {
+    const d = AP.parseDate(v);
+    return d ? d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  }
+  function fmtAgo(ts) {
+    const m = Math.round((Date.now() - ts) / 60000);
+    if (m < 1) return "à l'instant";
+    if (m < 60) return 'il y a ' + m + ' min';
+    if (m < 1440) return 'il y a ' + Math.round(m / 60) + ' h';
+    return 'le ' + new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  }
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const saveP = () => kv.set('prefs', S.prefs);
+  const reg = (r) => { if (r && r.id) S.byId.set(r.id, r); };
+  const myCodes = () => new Set(S.products.map((p) => AP.stripZ(p.code)));
+  function setNet(mode) {
+    S.mode = mode;
+    $('#net').textContent = mode === 'demo' ? 'Aperçu' : mode === 'offline' ? 'Hors ligne' : 'En direct';
+  }
+  function banner(html) {
+    const b = $('#banner');
+    if (!html) { b.hidden = true; b.innerHTML = ''; return; }
+    b.innerHTML = html; b.hidden = false;
+  }
+
+  /* ---------- Démarrage ---------- */
+  async function init() {
+    const v = await Promise.all(['prefs', 'products', 'history', 'alerts', 'latest', 'index', 'tickets'].map((k) => kv.get(k)));
+    S.prefs = Object.assign({ alertProducts: true, alertTickets: true, alertStores: true, alertCats: true, enseignes: [], cats: [], notif: false }, v[0] || {});
+    S.tickets = AP.activeTickets(v[6] || []);
+    if (v[6] && S.tickets.length !== v[6].length) kv.set('tickets', S.tickets); // tickets de plus de 90 jours effacés
+    S.products = v[1] || []; S.history = v[2] || []; S.alerts = v[3] || []; S.latest = v[4] || null; S.index = v[5] || null;
+    bind();
+    route();
+    renderStoreBar(); renderEnseignes(); renderSettings(); renderProducts(); renderAlerts(); initTicket();
+    if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
+    await startData();
+    S.ready = true;
+    if (S.pending) { showSheet(S.pending); S.pending = null; }
+    setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15 * 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && S.mode === 'live' && Date.now() - S.lastCheck > 10 * 60000) refresh();
+    });
+    window.addEventListener('online', () => { if (S.mode === 'offline') { banner(''); startData(); } });
+    window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
+    registerSW();
+  }
+
+  async function startData() {
+    $('#list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+    try {
+      const r = await AP.checkNew();
+      S.schema = r.schema; S.lastCheck = Date.now();
+      S.latest = { at: Date.now(), total: r.total, items: r.recs };
+      S.alerts = r.alerts; r.recs.forEach(reg);
+      setNet('live'); banner('');
+      S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
+      if (S.q || S.cat) loadList(true); else renderList();
+      renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+      loadCats();
+    } catch (e) {
+      console.warn('RappelConso indisponible', e);
+      if (S.latest && S.latest.items && S.latest.items.length) {
+        setNet('offline');
+        banner('Hors ligne : derniers rappels enregistrés (' + esc(fmtAgo(S.latest.at)) + ').');
+        S.list = S.latest.items.slice(); deriveCats(); renderHero(); renderList();
+      } else if (IN_FRAME) {
+        enterDemo(true);
+      } else {
+        setNet('offline');
+        banner('Impossible de joindre RappelConso. Vérifiez votre connexion.<br>' +
+          '<button class="btn sm primary" id="retry" type="button">Réessayer</button> ' +
+          '<button class="btn sm ghost" id="demoBtn" type="button">Voir des exemples</button>');
+        $('#retry').onclick = () => { banner(''); startData(); };
+        $('#demoBtn').onclick = () => enterDemo(false);
+        $('#list').innerHTML = '<p class="empty">Aucune donnée disponible pour le moment.</p>';
+        $('#heroSub').textContent = 'Connexion à RappelConso impossible.';
+      }
+    }
+  }
+
+  async function refresh() {
+    if (S.mode !== 'live') return;
+    try {
+      const r = await AP.checkNew();
+      S.lastCheck = Date.now(); S.latest = { at: Date.now(), total: r.total, items: r.recs }; S.alerts = r.alerts;
+      r.recs.forEach(reg);
+      if (!S.q && !S.cat) {
+        const have = new Set(S.list.map((x) => x.id));
+        const fresh = r.recs.filter((x) => !have.has(x.id));
+        if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
+      }
+      renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+    } catch (e) { /* nouvel essai au prochain passage */ }
+  }
+
+  /* ---------- Mode démonstration (aperçu sans réseau) ---------- */
+  function demoData() {
+    const ck = (b) => { let s = 0; b.split('').reverse().forEach((d, i) => { s += +d * (i % 2 === 0 ? 3 : 1); }); return b + ((10 - (s % 10)) % 10); };
+    const g = (i) => ck('2000000000' + String(i).padStart(2, '0'));
+    const day = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
+    const base = { ref: '', subcat: '', pack: '', temp: '', salub: '', zone: 'France entière', com: '', descRisque: '', contact: '', compensation: 'Remboursement au point de vente', fin: '', infos: '', nature: 'Volontaire', images: [], fiche: '', pdf: '', distribLink: '', prodLink: '', ended: false };
+    const mk = (i, o) => Object.assign({}, base, { id: 'demo-' + i, gtins: [g(i)], date: day(o.ago), ident: g(i) + '$' + o.lot }, o);
+    return [
+      mk(1, { ago: 0, title: 'Fromage frais aux herbes 150 g', cat: 'Alimentation', subcat: 'Lait et produits laitiers', brand: 'Marque Exemple', models: 'Fromage frais aux herbes', lot: 'Lot L2411A$DLC 12/12/2026', motif: 'Présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)', precos: "Les personnes qui ont consommé ce produit et qui présentent de la fièvre doivent consulter leur médecin en lui signalant cette consommation.", conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Carrefour, E.Leclerc, Intermarché', temp: 'Entre 0 et 4 °C' }),
+      mk(2, { ago: 1, title: 'Chips saveur paprika 125 g', cat: 'Alimentation', subcat: 'Produits salés', brand: 'Exemple Snacks', models: 'Chips paprika', lot: 'Lot 4521$DDM 30/06/2027', motif: 'Présence de lait non mentionnée sur l’étiquette', risques: 'Allergène non déclaré : lait', conduite: 'Les personnes allergiques au lait ne doivent pas consommer ce produit.', distrib: 'Lidl' }),
+      mk(3, { ago: 2, title: 'Jouet d’éveil en bois « petit train »', cat: 'Bébés-Enfants (hors alimentaire)', brand: 'Exemple Jouets', models: 'Réf. PT-08', lot: 'Lots 2025-14 à 2025-22', motif: 'Les roues peuvent se détacher', risques: 'Étouffement (petites pièces)', conduite: 'Retirer immédiatement le jouet des enfants et le rapporter en magasin.', distrib: 'Tous distributeurs' }),
+      mk(4, { ago: 3, title: 'Crème solaire SPF 50 – 200 ml', cat: 'Hygiène-Beauté', brand: 'Exemple Soleil', models: 'Lait solaire SPF 50', lot: 'Lot 25B117', motif: 'Protection solaire inférieure à celle indiquée', risques: 'Coups de soleil', conduite: 'Cesser l’utilisation et rapporter le produit.', distrib: 'Grandes surfaces et pharmacies' }),
+      mk(5, { ago: 4, title: 'Chargeur secteur USB-C 20 W', cat: 'Appareils électriques, outils', brand: 'Exemple Tech', models: 'CH-20C', lot: 'Numéros de série 2506…', motif: 'Échauffement anormal en cours de charge', risques: 'Incendie, brûlures', conduite: 'Débrancher et ne plus utiliser. Rapporter au magasin pour remboursement.', distrib: 'Action, Gifi' }),
+      mk(6, { ago: 5, title: 'Steak haché 5 % MG – 2 × 125 g', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Boucherie', models: 'Steak haché pur bœuf', lot: 'Lot 2511-0457$DLC 30/11/2026', motif: 'Présence possible d’E. coli producteurs de shigatoxines (STEC)', risques: 'Escherichia coli STEC', precos: 'En cas de diarrhée, surtout chez l’enfant, consulter rapidement un médecin.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Auchan, Super U, Hyper U', temp: 'Entre 0 et 4 °C' }),
+      mk(7, { ago: 9, title: 'Croquettes pour chat adulte 2 kg', cat: 'Aliments pour animaux', brand: 'Exemple Animaux', models: 'Croquettes poulet', lot: 'Lot C2507$DDM 01/2027', motif: 'Teneur excessive en vitamine D', risques: 'Troubles de santé chez l’animal', conduite: 'Ne plus donner à votre animal. Rapporter le produit.', distrib: 'Maxi Zoo' }),
+      mk(8, { ago: 40, title: 'Casque de vélo enfant taille S', cat: 'Sports-loisirs', brand: 'Exemple Sport', models: 'Réf. KID-S', lot: 'Lots 2024-30 à 2024-44', motif: 'Non conforme à la norme de sécurité', risques: 'Blessures à la tête en cas de chute', conduite: 'Ne plus utiliser. Remboursement en magasin.', distrib: 'Decathlon', fin: day(5), ended: true })
+    ];
+  }
+  function enterDemo(auto) {
+    S.demo = demoData(); S.demo.forEach(reg);
+    setNet('demo');
+    S.latest = { at: Date.now(), total: S.demo.length, items: S.demo };
+    banner(auto
+      ? '<b>Aperçu.</b> Dans cette fenêtre, Internet, la caméra et la localisation sont bloqués : les rappels affichés sont des <b>exemples fictifs</b>. Une fois l’application installée, elle affiche les vrais rappels RappelConso.'
+      : '<b>Exemples fictifs</b> affichés en attendant le retour de la connexion. <button class="btn sm primary" id="retry2" type="button">Réessayer</button>');
+    const r2 = $('#retry2'); if (r2) r2.onclick = () => { banner(''); S.demo = []; startData(); };
+    S.list = S.demo.slice(); deriveCats(); renderHero(); localFilter(); renderProducts();
+    const hint = $('#demoHint');
+    if (!hint) {
+      const p = document.createElement('p'); p.className = 'muted'; p.id = 'demoHint';
+      p.innerHTML = 'Code d’exemple à essayer : <button class="chip" type="button" data-try="' + S.demo[0].gtins[0] + '">' + S.demo[0].gtins[0] + '</button>';
+      $('#manual').after(p);
+    }
+    $('#tkDemo').hidden = false;
+  }
+
+  /* ---------- Liste ---------- */
+  async function loadList(reset) {
+    if (S.mode !== 'live') { localFilter(); return; }
+    if (S.loading && !reset) return;
+    const token = ++S.reqId; S.loading = true;
+    if (reset) { S.list = []; S.offset = 0; $('#list').innerHTML = '<div class="skel"></div><div class="skel"></div>'; }
+    try {
+      const m = S.schema.map, w = [];
+      if (S.q) w.push(AP.q(S.q));
+      if (S.cat && m.cat) w.push(m.cat + '=' + AP.q(S.cat));
+      const j = await AP.query(S.schema, { where: w.join(' and '), limit: 100, offset: S.offset });
+      if (token !== S.reqId) return;
+      const recs = AP.dedupe((j.results || []).map((r) => AP.toRecall(r, S.schema)));
+      recs.forEach(reg);
+      const have = new Set(S.list.map((r) => r.id));
+      S.list = S.list.concat(recs.filter((r) => !have.has(r.id)));
+      S.offset += (j.results || []).length; S.total = j.total_count || 0;
+      renderList();
+    } catch (e) {
+      if (token !== S.reqId) return;
+      toast('Recherche impossible pour le moment.');
+      if (reset) $('#list').innerHTML = '<p class="empty">La recherche n’a pas abouti. Vérifiez la connexion et réessayez.</p>';
+    } finally { if (token === S.reqId) S.loading = false; }
+  }
+  function localFilter() {
+    const src = S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []);
+    const n = AP.norm(S.q);
+    S.list = src.filter((r) => (!S.cat || r.cat === S.cat) &&
+      (!n || AP.norm([r.title, r.brand, r.models, r.ident, r.motif, r.distrib, r.gtins.join(' ')].join(' ')).indexOf(n) >= 0));
+    S.total = S.list.length; S.offset = S.list.length;
+    renderList();
+  }
+  function card(r, keys) {
+    const at = keys.filter((k) => AP.soldAt(r, k));
+    const mine = AP.matchesProducts(r, myCodes());
+    const img = S.mode === 'live' ? safeUrl(r.images && r.images[0]) : '';
+    const meta = [r.brand, fmtDate(r.date)].filter(Boolean).join(' · ');
+    return '<article class="card' + (mine || at.length ? ' hot' : '') + '" role="button" tabindex="0" data-id="' + esc(r.id) + '">' +
+      '<div><span class="tag">' + esc(r.cat || 'Rappel') + '</span><h3>' + esc(r.title) + '</h3>' +
+      (meta ? '<p class="meta">' + esc(meta) + '</p>' : '') +
+      (r.motif ? '<p class="motif">' + esc(r.motif) + '</p>' : '') +
+      '<div class="badges">' + (mine ? '<span class="badge fill">Dans mes produits</span>' : '') +
+      at.map((k) => '<span class="badge red">Chez ' + esc(AP.enseigneLabel(k)) + '</span>').join('') +
+      (r.ended ? '<span class="badge grey">Procédure terminée</span>' : '<span class="badge red">Rappel en cours</span>') +
+      '</div></div>' + (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
+      '</article>';
+  }
+  function renderList() {
+    const keys = AP.storeKeys(S.prefs), items = S.list, box = $('#list');
+    if (!items.length) {
+      box.innerHTML = '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : 'Aucun rappel à afficher.') + '</p>';
+      $('#more').hidden = true; return;
+    }
+    if (keys.length) {
+      const g = [[], [], []];
+      items.forEach((r) => g[AP.storeRank(r, keys)].push(r));
+      const label = keys.map(AP.enseigneLabel).join(', ');
+      const grp = (t, arr, sub, empty) => (!arr.length && !empty) ? '' :
+        '<h2 class="group">' + esc(t) + ' <small>' + arr.length + (sub ? ' · ' + esc(sub) : '') + '</small></h2>' +
+        (arr.length ? arr.map((r) => card(r, keys)).join('') : '<p class="muted">' + esc(empty) + '</p>');
+      box.innerHTML = grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
+        grp('Distribution large ou non précisée', g[1], 'peut concerner votre magasin') +
+        grp('Autres rappels', g[0]);
+    } else box.innerHTML = items.map((r) => card(r, keys)).join('');
+    $('#more').hidden = S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
+  }
+  function renderHero() {
+    const items = (S.latest && S.latest.items) || [];
+    const wk = Date.now() - 7 * 86400000;
+    $('#heroNum').textContent = items.filter((r) => { const d = AP.parseDate(r.date); return d && d.getTime() >= wk; }).length;
+    $('#heroSub').textContent = S.mode === 'demo' ? 'Exemples fictifs pour l’aperçu'
+      : (S.mode === 'offline' ? 'Hors ligne · données ' : 'Source officielle RappelConso · mis à jour ') + (S.latest ? fmtAgo(S.latest.at) : '');
+  }
+  function renderStoreBar() {
+    const keys = AP.storeKeys(S.prefs), b = $('#storeBar');
+    b.innerHTML = '<svg class="ico"><use href="#i-pin"/></svg>' + (keys.length
+      ? '<span>Mis en avant : <b>' + esc((S.prefs.store ? [S.prefs.store.name] : []).concat(S.prefs.enseignes.filter((k) => !S.prefs.store || k !== S.prefs.store.key).map(AP.enseigneLabel)).join(', ')) + '</b></span><span class="go">Modifier</span>'
+      : '<span>Choisissez votre magasin pour voir ses rappels en premier</span><span class="go">Choisir</span>');
+  }
+
+  /* ---------- Catégories ---------- */
+  async function loadCats() {
+    const m = S.schema && S.schema.map;
+    if (!m || !m.cat) { deriveCats(); return; }
+    try {
+      const j = await AP.query(S.schema, { select: m.cat + ',count(*) as n', groupBy: m.cat, limit: 60, order: false });
+      S.cats = (j.results || []).filter((x) => x[m.cat]).sort((a, b) => b.n - a.n).map((x) => String(x[m.cat]));
+      if (!S.cats.length) throw new Error('vide');
+    } catch (e) { deriveCats(); return; }
+    renderCats();
+  }
+  function deriveCats() {
+    const c = new Map();
+    S.list.forEach((r) => { if (r.cat) c.set(r.cat, (c.get(r.cat) || 0) + 1); });
+    S.cats = Array.from(c.entries()).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    renderCats();
+  }
+  function renderCats() {
+    $('#cats').innerHTML = ['', ...S.cats].map((c) => '<button class="chip" type="button" data-cat="' + esc(c) + '" aria-pressed="' + (S.cat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
+    renderFollowCats();
+  }
+  function renderFollowCats() {
+    const cats = S.cats.length ? S.cats : S.prefs.cats;
+    $('#followCats').innerHTML = cats.length
+      ? cats.map((c) => '<button class="chip" type="button" data-follow-cat="' + esc(c) + '" aria-pressed="' + (S.prefs.cats.indexOf(c) >= 0) + '">' + esc(c) + '</button>').join('')
+      : '<span class="muted">Disponibles après le premier chargement des rappels.</span>';
+  }
+
+  /* ---------- Alertes ---------- */
+  function whyText(w) {
+    return w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
+      : w.indexOf('ticket') >= 0 ? 'Un rappel pourrait concerner un de vos achats'
+      : w.indexOf('enseigne') >= 0 ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
+  }
+  function renderAlerts() {
+    const unread = S.alerts.filter((a) => !a.read);
+    $('#dot').hidden = !unread.length;
+    $('#alerts').innerHTML = unread.slice(0, 4).map((a) =>
+      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(a.title) + '</span></div></button>'
+    ).join('') + (unread.length ? '<div class="alerts-foot"><button class="linkbtn" type="button" id="readAll">Tout marquer comme lu</button></div>' : '');
+  }
+  function markRead(id) {
+    S.alerts.forEach((a) => { if (id == null || a.id === id) a.read = true; });
+    kv.set('alerts', S.alerts); renderAlerts();
+  }
+  function notifyHits(hits) {
+    if (!hits || !hits.length) return;
+    renderAlerts();
+    toast(hits.length === 1 ? 'Nouvelle alerte : ' + hits[0].title : hits.length + ' nouvelles alertes');
+    if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+    hits.slice(0, 3).forEach((h) => {
+      const opt = { body: h.title, tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
+      const t = whyText(h.why);
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(t, opt)).catch(() => {});
+      else { try { new Notification(t, opt); } catch (e) { /* non pris en charge */ } }
+    });
+  }
+
+  /* ---------- Fiche détail ---------- */
+  function open(id) {
+    if (/^[A-Za-z0-9-]+$/.test(id)) { S.sheetPushed = true; location.hash = 'rappel-' + id; }
+    else showSheet(id);
+  }
+  async function showSheet(id) {
+    let r = S.byId.get(id);
+    if (!r) { const a = S.alerts.find((x) => x.id === id); if (a && a.recall) { r = a.recall; reg(r); } }
+    if (!r && S.mode === 'live' && S.schema && S.schema.map.id) {
+      const f = S.schema.map.id, t = S.schema.types[f];
+      try {
+        const j = await AP.query(S.schema, { where: f + '=' + (t === 'int' || t === 'double' ? Number(id) : AP.q(id)), limit: 5 });
+        const rs = AP.dedupe((j.results || []).map((x) => AP.toRecall(x, S.schema))); rs.forEach(reg); r = rs[0];
+      } catch (e) { /* introuvable */ }
+    }
+    if (!r) { toast('Fiche introuvable.'); closeSheet(); return; }
+    markRead(r.id);
+    $('#sheet').innerHTML = detail(r);
+    $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
+    const c = $('#sheet [data-close]'); if (c) c.focus();
+  }
+  function hideSheet() { $('#sheetWrap').hidden = true; document.body.style.overflow = ''; }
+  function closeSheet() {
+    if (location.hash.indexOf('#rappel-') === 0) {
+      if (S.sheetPushed) { S.sheetPushed = false; history.back(); } else location.hash = S.view || 'rappels';
+    } else hideSheet();
+  }
+  function ficheUrl(r) { return safeUrl(r.fiche) || 'https://rappel.conso.gouv.fr/'; }
+  function detail(r) {
+    const lines = r.ident ? r.ident.split(/\s*\|\s*/).map((l) => l.replace(/\$/g, ' · ')).join('\n') : (r.models || '');
+    const rows = [['Que faire ?', r.conduite], ['Motif du rappel', r.motif], ['Risques encourus', r.risques],
+      ['Description du risque', r.descRisque], ['Préconisations sanitaires', r.precos], ['Compensation', r.compensation],
+      ['Distributeurs', r.distrib], ['Zone de vente', r.zone], ['Commercialisation', r.com], ['Modèles ou références', r.models],
+      ['Conditionnement', r.pack], ['Conservation', r.temp], ['Marque de salubrité', r.salub],
+      ['Fin de la procédure de rappel', fmtDate(r.fin) || r.fin], ['Contact', r.contact],
+      ['Informations complémentaires', r.infos], ['Nature du rappel', r.nature]].filter((x) => x[1]);
+    const imgs = S.mode === 'live' ? (r.images || []).map(safeUrl).filter(Boolean).slice(0, 6) : [];
+    const pdf = safeUrl(r.pdf), dl = safeUrl(r.distribLink);
+    return '<div class="sh-top"><b><svg class="ico"><use href="#i-alert"/></svg>' + (r.ended ? 'Rappel – procédure terminée' : 'Rappel en cours') + '</b>' +
+      '<button type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>' +
+      '<div class="sh-body"><span class="tag">' + esc(r.cat || 'Rappel') + '</span>' +
+      '<h2 id="sheetTitle">' + esc(r.title) + '</h2>' +
+      '<p class="meta">' + esc([r.brand, r.date ? 'publié le ' + fmtDate(r.date) : ''].filter(Boolean).join(' · ')) + '</p>' +
+      (imgs.length ? '<div class="gal">' + imgs.map((u) => '<img src="' + esc(u) + '" alt="Photo du produit rappelé" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>' : '') +
+      (r.partial ? '<p class="callout">Résultat de la base hors ligne : reconnectez-vous ou ouvrez la fiche officielle pour le détail (lots, motif, conduite à tenir).</p>' :
+        '<div class="callout"><b>Vérifiez votre produit</b>Un rappel ne concerne parfois que certains lots ou certaines dates. Comparez avec votre emballage :' +
+        (lines ? '<pre>' + esc(lines) + '</pre>' : '') +
+        (r.gtins.length ? '<div>Codes-barres : <span class="code">' + esc(r.gtins.join(', ')) + '</span></div>' : '') + '</div>') +
+      (rows.length ? '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(String(x[1]).replace(/\s*\|\s*/g, '\n')) + '</dd></div>').join('') + '</dl>' : '') +
+      (dl ? '<p><a href="' + esc(dl) + '" target="_blank" rel="noopener">Liste complète des distributeurs</a></p>' : '') +
+      '<div class="acts-row"><button class="btn primary" type="button" data-follow-r="' + esc(r.id) + '">Suivre ce produit</button>' +
+      '<button class="btn ghost" type="button" data-share="' + esc(r.id) + '">Partager</button></div>' +
+      '<a class="btn ghost wide" href="' + esc(ficheUrl(r)) + '" target="_blank" rel="noopener">Fiche officielle RappelConso <svg class="ico s"><use href="#i-out"/></svg></a>' +
+      (pdf ? '<p><a href="' + esc(pdf) + '" target="_blank" rel="noopener">Affichette de rappel (PDF)</a></p>' : '') +
+      '<p class="fine">Source : RappelConso' + (S.mode === 'demo' ? ' (exemple fictif)' : '') + '. En cas de symptômes, consultez un médecin. Urgence : 15 ou 112.</p></div>';
+  }
+  async function share(r) {
+    const url = ficheUrl(r), text = 'Rappel de produit : ' + r.title + (r.brand ? ' (' + r.brand + ')' : '');
+    try { if (navigator.share) { await navigator.share({ title: 'Rappel de produit', text: text, url: url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text + ' — ' + url); toast('Lien copié : collez-le dans un message.'); }
+    catch (e) { toast(url); }
+  }
+
+  /* ---------- Scanner ---------- */
+  let cam = null, camOn = false;
+  const lib = () => window.__Html5QrcodeLibrary__;
+  function formats() { const F = lib().Html5QrcodeSupportedFormats; return [F.EAN_13, F.EAN_8, F.UPC_A]; }
+  function camLabel(t) { $('#camBtn span').textContent = t; }
+  async function toggleCam() {
+    if (camOn) { stopCam(); return; }
+    if (!lib()) { toast('Module de scan indisponible : saisissez le code.'); return; }
+    try {
+      cam = cam || new (lib().Html5Qrcode)('reader', { formatsToSupport: formats(), verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+      camLabel('Démarrage…');
+      await cam.start({ facingMode: 'environment' },
+        { fps: 12, qrbox: (w, h) => ({ width: Math.max(60, Math.floor(Math.min(w * 0.86, 340))), height: Math.max(60, Math.floor(Math.min(h * 0.5, 170))) }) },
+        (txt) => { stopCam(); if (navigator.vibrate) navigator.vibrate(80); checkCode(txt); }, () => {});
+      camOn = true; $('#finderIdle').hidden = true; $('#laser').hidden = false; camLabel('Arrêter la caméra');
+    } catch (e) {
+      camOn = false; camLabel('Ouvrir la caméra');
+      const denied = /NotAllowed|Permission|denied/i.test(String(e && (e.name || e.message || e)));
+      toast(denied ? 'Accès à la caméra refusé. Autorisez-le dans les réglages, ou utilisez une photo.' : 'Caméra indisponible ici. Utilisez une photo ou saisissez le code.');
+    }
+  }
+  async function stopCam() {
+    if (cam && camOn) { try { await cam.stop(); cam.clear(); } catch (e) { /* déjà arrêtée */ } }
+    camOn = false; $('#finderIdle').hidden = false; $('#laser').hidden = true; camLabel('Ouvrir la caméra');
+  }
+  async function scanPhoto(file) {
+    if (!lib()) { toast('Module de scan indisponible : saisissez le code.'); return; }
+    try {
+      const fs = new (lib().Html5Qrcode)('reader-file', { formatsToSupport: formats(), verbose: false });
+      const txt = await fs.scanFile(file, false);
+      try { fs.clear(); } catch (e) { /* rien */ }
+      checkCode(txt);
+    } catch (e) { toast('Aucun code-barres lisible. Rapprochez-vous et évitez les reflets.'); }
+  }
+  function resBox(cls, icon, title, sub, body) {
+    return '<div class="res ' + cls + '"><div class="res-head"><svg class="ico"><use href="#' + icon + '"/></svg><div><h2>' + title + '</h2>' +
+      (sub ? '<p>' + sub + '</p>' : '') + '</div></div>' + (body ? '<div class="res-body">' + body + '</div>' : '') + '</div>';
+  }
+  function followBtn(code) {
+    const on = S.products.some((p) => AP.stripZ(p.code) === AP.stripZ(code));
+    return '<button class="btn ' + (on ? 'ghost' : 'primary') + ' wide" type="button" data-follow-code="' + esc(code) + '"' + (on ? ' disabled' : '') + '>' +
+      (on ? 'Produit déjà suivi' : 'Suivre ce produit et être alerté') + '</button>';
+  }
+  async function checkCode(raw) {
+    const code = String(raw || '').replace(/\D/g, ''), box = $('#result');
+    if (!/^(\d{8}|\d{12,14})$/.test(code)) { box.innerHTML = resBox('warn', 'i-alert', 'Code incomplet', 'Un code-barres compte 8, 12, 13 ou 14 chiffres.'); return; }
+    if (!AP.validGTIN(code)) { box.innerHTML = resBox('warn', 'i-alert', 'Code mal lu ou mal saisi', 'Le chiffre de contrôle de ' + esc(code) + ' ne correspond pas. Vérifiez la saisie.'); return; }
+    $('#code').value = code;
+    addHistory(code);
+    box.innerHTML = '<div class="skel"></div>';
+    let recs = [], how = 'live';
+    try {
+      if (S.mode === 'demo') recs = S.demo.filter((r) => AP.matchesProducts(r, new Set([AP.stripZ(code)])));
+      else if (S.mode === 'live' && S.schema) recs = await AP.lookupOnline(S.schema, code);
+      else throw new Error('hors ligne');
+    } catch (e) {
+      if (S.index) { recs = AP.lookupIndex(S.index, code); how = 'index'; }
+      else { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans l’onglet Alertes pour vérifier sans réseau.'); return; }
+    }
+    recs.forEach((r) => { if (!r.partial) reg(r); });
+    setStatus(code, recs.length ? 'rappel' : 'ok');
+    const name = '<p class="muted" id="resName">' + esc(nameOf(code) || '') + '</p>';
+    if (recs.length) {
+      const all = recs.every((r) => r.ended);
+      box.innerHTML = resBox('bad', 'i-alert', all ? 'Ce produit a fait l’objet d’un rappel' : 'Ce produit fait l’objet d’un rappel',
+        'Code <span class="code">' + esc(code) + '</span>',
+        name + '<p>Comparez le lot et la date limite avec la fiche : un rappel ne concerne parfois que certains lots.</p>' +
+        recs.map((r) => card(r, AP.storeKeys(S.prefs))).join('') + followBtn(code));
+    } else {
+      const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
+      box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
+        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres. Cela ne garantit pas que le produit est sans danger.</p>' + followBtn(code));
+    }
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    fetchName(code);
+  }
+  function nameOf(code) {
+    const k = AP.stripZ(code);
+    const p = S.products.find((x) => AP.stripZ(x.code) === k) || S.history.find((x) => AP.stripZ(x.code) === k);
+    return p && p.name ? p.name : '';
+  }
+  async function fetchName(code) {
+    if (S.mode !== 'live' || nameOf(code)) return;
+    try {
+      const j = await AP.getJSON('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_fr,brands', 8000);
+      const p = j && j.product; if (!p) return;
+      const name = [p.product_name_fr || p.product_name, (p.brands || '').split(',')[0]].filter(Boolean).join(' – ');
+      if (!name) return;
+      const k = AP.stripZ(code);
+      S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
+      S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
+      kv.set('history', S.history); kv.set('products', S.products);
+      const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
+      renderProducts();
+    } catch (e) { /* nom facultatif */ }
+  }
+
+  /* ---------- Ticket de caisse ---------- */
+  // Lecture du ticket (OCR) sur le téléphone avec Tesseract.js : la photo n'est envoyée nulle part.
+  const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/';
+  let tessP = null, fraP = null;
+  const isoLocal = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const tkLabel = (k) => (k ? AP.enseigneLabel(k) : 'Magasin non précisé');
+  function loadScript(src) {
+    return new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = src; s.async = true;
+      s.onload = () => res(); s.onerror = () => { s.remove(); rej(new Error('Chargement impossible : ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function loadTess() { return tessP || (tessP = loadScript(TESS + 'tesseract.min.js').catch((e) => { tessP = null; throw e; })); }
+  // Modèle français servi par l'application elle-même (ocr/fra.js), pour l'aperçu ou si le CDN est bloqué.
+  function loadFra() {
+    return fraP || (fraP = (window.AP_FRA_B64 ? Promise.resolve() : loadScript('ocr/fra.js'))
+      .then(() => { if (!window.AP_FRA_B64) throw new Error('modèle absent'); return window.AP_FRA_B64; })
+      .catch((e) => { fraP = null; throw e; }));
+  }
+  async function workerOptions(local) {
+    const o = { logger: ocrLog, errorHandler: () => {} };
+    if (!local) return o;
+    const b64 = await loadFra();
+    // Le moteur demande « fra.traineddata.gz » : on lui répond avec le modèle embarqué au lieu de le télécharger.
+    const shim = ';(function(){var f=self.fetch;self.fetch=function(u){if(/\\/fra\\.traineddata(\\.gz)?$/.test(String(u))){' +
+      'var s=atob(self.AP_FRA_B64),b=new Uint8Array(s.length);for(var i=0;i<s.length;i++)b[i]=s.charCodeAt(i);' +
+      'return Promise.resolve(new Response(b,{status:200}));}return f.apply(self,arguments);};})();';
+    const blob = new Blob(['self.AP_FRA_B64="', b64, '";', shim, 'importScripts("' + TESS + 'worker.min.js");'], { type: 'text/javascript' });
+    return Object.assign(o, { workerPath: URL.createObjectURL(blob), workerBlobURL: false, cacheMethod: 'none' });
+  }
+  function ocrLog(m) {
+    if (!m || !m.status) return;
+    const p = Math.round((m.progress || 0) * 100);
+    if (m.status === 'recognizing text') progress('Lecture du ticket… ' + p + ' %', 0.35 + 0.65 * (m.progress || 0));
+    else if (/language/.test(m.status)) progress('Chargement du français… ' + p + ' %', 0.15 + 0.15 * (m.progress || 0));
+    else progress('Préparation de la lecture… (la première fois, quelques Mo à télécharger)', 0.08);
+  }
+  function progress(txt, frac) {
+    $('#tkProg').hidden = false; $('#tkProgTxt').textContent = txt;
+    $('#tkBar').style.width = Math.max(3, Math.min(100, Math.round(frac * 100))) + '%';
+  }
+  // Réduction, niveaux de gris et contraste : la lecture est plus rapide et plus fiable.
+  async function prepImage(file) {
+    const url = URL.createObjectURL(file);
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; });
+    const img = $('#tkImg'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.src = url; img.dataset.url = url; img.hidden = false;
+    const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) {
+      const y = Math.max(0, Math.min(255, (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2] - 128) * 1.35 + 138));
+      p[i] = p[i + 1] = p[i + 2] = y;
+    }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  async function recognize(canvas) {
+    await loadTess();
+    const local = window.AP_PREVIEW === true;
+    let w;
+    try { w = await Tesseract.createWorker('fra', 1, await workerOptions(local)); }
+    catch (e) {
+      if (local) throw e;
+      w = await Tesseract.createWorker('fra', 1, await workerOptions(true)); // CDN bloqué : modèle embarqué
+    }
+    try { const r = await w.recognize(canvas); return (r && r.data && r.data.text) || ''; }
+    finally { try { await w.terminate(); } catch (e) { /* déjà arrêté */ } }
+  }
+  async function readTicketImage(file) {
+    if (S.tkBusy) { toast('Lecture déjà en cours…'); return; }
+    S.tkBusy = true;
+    // Plusieurs photos d'un même ticket en moins de 5 minutes : les produits s'ajoutent.
+    const append = S.tkShot && Date.now() - S.tkShot < 5 * 60000 && $('#tkText').value.trim();
+    if (!append) newTicket(true);
+    $('#tkPaper').hidden = true; $('#tkScan').hidden = false; progress('Préparation de la photo…', 0.03);
+    try {
+      const canvas = await prepImage(file);
+      const text = await recognize(canvas);
+      const p = AP.ticketParse(text);
+      S.tkShot = Date.now();
+      if (!p.lines.length) {
+        progress('Aucun produit lisible sur cette photo.', 1);
+        toast('Aucun produit lisible. Reprenez la photo bien à plat, sans reflet, ou tapez les produits.');
+        return;
+      }
+      fillForm(p, append);
+      progress(p.lines.length + ' ligne' + (p.lines.length > 1 ? 's' : '') + ' lue' + (p.lines.length > 1 ? 's' : '') + '. Comparaison avec les rappels…', 1);
+      await analyzeTicket();
+      $('#tkProg').hidden = true;
+    } catch (e) {
+      console.warn('OCR', e);
+      progress('Lecture automatique indisponible ici.', 0);
+      toast('Lecture du ticket impossible pour le moment. Tapez ou collez les produits dans la liste.');
+      $('#tkText').focus();
+    } finally {
+      S.tkBusy = false; $('#tkScan').hidden = true;
+    }
+  }
+  function fillForm(p, append) {
+    const ta = $('#tkText');
+    const have = append ? ta.value.split('\n').map((s) => s.trim()).filter(Boolean) : [];
+    p.lines.forEach((l) => { if (have.indexOf(l) < 0) have.push(l); });
+    ta.value = have.join('\n');
+    if (p.store && (!append || !$('#tkStore').value)) $('#tkStore').value = p.store;
+    if (p.date && !append) $('#tkDate').value = p.date;
+  }
+  function newTicket(keepImage) {
+    S.tkCur = null; S.tkShot = 0;
+    $('#tkText').value = ''; $('#tkRes').innerHTML = '';
+    $('#tkStore').value = (S.prefs.store && S.prefs.store.key && AP.ENSEIGNES.some((e) => e[0] === S.prefs.store.key)) ? S.prefs.store.key : '';
+    $('#tkDate').value = isoLocal(new Date());
+    if (!keepImage) { $('#tkImg').hidden = true; $('#tkProg').hidden = true; $('#tkPaper').hidden = false; }
+  }
+  // Rappels publiés depuis 60 jours avant l'achat (jusqu'à 500).
+  async function recallsSince(iso) {
+    const buy = AP.isoDay(iso) || new Date();
+    const from = new Date(buy.getTime() - AP.TICKET_BEFORE * 86400000);
+    const keep = (r) => { const d = AP.parseDate(r.date); return !d || d >= from; };
+    if (S.mode === 'demo') return { recs: S.demo.filter(keep), partial: false };
+    if (S.mode === 'live' && S.schema) {
+      const f = S.schema.map.date, typ = f && S.schema.types[f];
+      const where = f && /date/.test(typ || '') ? f + " >= date'" + isoLocal(from) + "'" : '';
+      let all = [];
+      try {
+        for (let off = 0; off < 500; off += 100) {
+          let j;
+          try { j = await AP.query(S.schema, { where: where, limit: 100, offset: off }); }
+          catch (e) { if (!where || off) throw e; j = await AP.query(S.schema, { limit: 100, offset: off }); }
+          const rs = (j.results || []).map((x) => AP.toRecall(x, S.schema));
+          all = all.concat(rs);
+          if (rs.length < 100 || rs.some((r) => !keep(r))) break;
+        }
+        all = AP.dedupe(all).filter(keep); all.forEach(reg);
+        return { recs: all, partial: false };
+      } catch (e) { /* repli sur les rappels enregistrés */ }
+    }
+    return { recs: ((S.latest && S.latest.items) || []).filter(keep), partial: true };
+  }
+  async function analyzeTicket() {
+    const lines = $('#tkText').value.split('\n').map((s) => s.replace(/\s+/g, ' ').trim()).filter((s) => AP.ticketTokens(s).length).slice(0, 80);
+    const box = $('#tkRes');
+    if (!lines.length) {
+      box.innerHTML = resBox('warn', 'i-alert', 'Aucun produit à comparer', 'Photographiez le ticket, ou tapez un produit par ligne (ex. « STEAK HACHE 5% »).');
+      return;
+    }
+    const prev = S.tickets.find((t) => t.id === S.tkCur);
+    const t = { id: S.tkCur || 'tk' + Date.now(), at: prev ? prev.at : Date.now(), date: $('#tkDate').value || isoLocal(new Date()),
+      store: $('#tkStore').value, lines: lines, dismissed: prev ? prev.dismissed || [] : [], hits: [] };
+    S.tkCur = t.id;
+    box.innerHTML = '<div class="skel"></div>';
+    const got = await recallsSince(t.date);
+    const hits = AP.ticketMatches(t, got.recs);
+    t.hits = hits.map((h) => h.r.id); t.checked = Date.now();
+    S.tickets = [t].concat(S.tickets.filter((x) => x.id !== t.id)).slice(0, 20);
+    kv.set('tickets', S.tickets);
+    box.innerHTML = ticketResult(t, hits, got);
+    renderTickets();
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function ticketResult(t, hits, got) {
+    const keys = AP.storeKeys(S.prefs);
+    const from = new Date((AP.isoDay(t.date) || new Date()).getTime() - AP.TICKET_BEFORE * 86400000);
+    const summary = '<details class="tk-lines"><summary>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · ' +
+      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>';
+    const watch = '<p class="tk-watch">Ticket surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) +
+      (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Alertes).') + '</p>';
+    const part = got.partial ? '<p class="muted">Hors ligne : comparaison limitée aux ' + got.recs.length + ' derniers rappels enregistrés. Relancez une fois connecté.</p>' : '';
+    const demo = S.mode === 'demo' ? '<p class="muted">Aperçu : comparaison avec les rappels d’exemple, fictifs.</p>' : '';
+    if (!hits.length) {
+      return resBox('none', 'i-check', 'Aucun rappel trouvé pour ce ticket', 'Comparé à ' + got.recs.length + ' rappel' + (got.recs.length > 1 ? 's' : '') + ' publiés depuis le ' + esc(fmtDate(isoLocal(from))),
+        demo + part + '<p>Aucune fiche ne ressemble aux produits lus. Cela ne garantit pas qu’ils sont sans danger : un produit mal lu ou très abrégé peut échapper à la comparaison.</p>' + summary + watch);
+    }
+    return resBox('bad', 'i-alert', hits.length === 1 ? 'Un rappel pourrait concerner vos achats' : hits.length + ' rappels pourraient concerner vos achats',
+      'Vérifiez le lot et la date limite sur l’emballage',
+      demo + part + '<p>Un ticket ne donne ni code-barres ni lot : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
+      hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b></p>' + card(h.r, keys) +
+        '<div class="tm-foot"><span class="badge ' + (h.level === 'forte' ? 'fill' : 'red') + '">Correspondance ' + h.level +
+        (h.store === 2 ? ' · vendu chez ' + esc(tkLabel(t.store)) : '') + '</span>' +
+        '<button class="btn sm ghost" type="button" data-tk-dismiss="' + esc(h.r.id) + '" data-tk="' + esc(t.id) + '">Ce n’est pas mon produit</button></div></div>').join('') +
+      summary + watch);
+  }
+  function renderTickets() {
+    const box = $('#tickets'); if (!box) return;
+    box.innerHTML = S.tickets.length ? S.tickets.map((t) => {
+      const n = (t.hits || []).length;
+      return '<div class="prod' + (n ? ' bad' : '') + '"><div><b>' + esc(tkLabel(t.store)) + ' · ' + esc(fmtDate(t.date)) + '</b>' +
+        '<small>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) + '</small>' +
+        '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' possible' + (n > 1 ? 's' : '') + ' à vérifier' : 'Aucun rappel trouvé' + (t.checked ? ' · vérifié ' + esc(fmtAgo(t.checked)) : '')) + '</small></div>' +
+        '<div class="acts"><button class="iconbtn" type="button" data-tk-open="' + esc(t.id) + '" aria-label="Revoir et revérifier ce ticket"><svg class="ico"><use href="#i-search"/></svg></button>' +
+        '<button class="iconbtn" type="button" data-tk-del="' + esc(t.id) + '" aria-label="Supprimer ce ticket"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
+    }).join('') : '<p class="muted">Les tickets vérifiés apparaîtront ici et seront surveillés pendant 90 jours.</p>';
+  }
+  function openTicket(id) {
+    const t = S.tickets.find((x) => x.id === id); if (!t) return;
+    newTicket(false);
+    S.tkCur = t.id; $('#tkText').value = t.lines.join('\n'); $('#tkStore').value = t.store || ''; $('#tkDate').value = t.date;
+    if (location.hash !== '#ticket') location.hash = 'ticket';
+    analyzeTicket();
+  }
+  function demoTicket() {
+    const d = new Date(); d.setDate(d.getDate() - 2);
+    const dd = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    return ['CARREFOUR MARKET', '12 AV DE LA REPUBLIQUE', '75011 PARIS', 'TEL 01 23 45 67 89',
+      'FROM FRAIS HERBES 150G      1,89', 'BAGUETTE TRADITION         1,10', 'STEAK HACHE 5%MG 2X125G    4,35',
+      'LAIT DEMI ECR 1L           1,05', 'POMMES GOLDEN 1KG          2,49', 'CHIPS PAPRIKA 125G         1,90',
+      '2 X 0,95', 'YAOURT NAT X4              1,90', 'REMISE FIDELITE           -0,50',
+      'TOTAL                     14,18', 'CB SANS CONTACT           14,18', dd + ' 18:42  CAISSE 004', 'MERCI DE VOTRE VISITE'].join('\n');
+  }
+  function initTicket() {
+    $('#tkStore').innerHTML = '<option value="">Je ne sais pas</option>' + AP.ENSEIGNES.map((e) => '<option value="' + esc(e[0]) + '">' + esc(e[1]) + '</option>').join('');
+    newTicket(false); renderTickets();
+  }
+  function bindTicket() {
+    ['#tkCam', '#tkFile'].forEach((s) => $(s).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readTicketImage(f); }));
+    $('#tkForm').addEventListener('submit', (e) => { e.preventDefault(); $('#tkText').blur(); analyzeTicket(); });
+    $('#tkNew').addEventListener('click', () => { newTicket(false); $('#tkText').focus(); });
+    $('#tkDemo').addEventListener('click', () => {
+      newTicket(false);
+      const p = AP.ticketParse(demoTicket());
+      fillForm(p, false);
+      toast('Ticket d’exemple lu : ' + p.lines.length + ' produits, ' + tkLabel(p.store) + '.');
+      analyzeTicket();
+    });
+  }
+  function ticketClick(e) {
+    const t = e.target.closest('[data-tk-dismiss],[data-tk-open],[data-tk-del]');
+    if (!t) return false;
+    const d = t.dataset;
+    if (d.tkDismiss) {
+      const tk = S.tickets.find((x) => x.id === d.tk);
+      if (tk) {
+        tk.dismissed = (tk.dismissed || []).concat(d.tkDismiss);
+        tk.hits = (tk.hits || []).filter((id) => id !== d.tkDismiss);
+        kv.set('tickets', S.tickets); renderTickets();
+      }
+      const el = t.closest('.tm'); if (el) el.remove();
+      toast('Noté : ce rappel ne sera plus rapproché de ce ticket.');
+    } else if (d.tkOpen) openTicket(d.tkOpen);
+    else if (d.tkDel) {
+      S.tickets = S.tickets.filter((x) => x.id !== d.tkDel); kv.set('tickets', S.tickets);
+      if (S.tkCur === d.tkDel) newTicket(false);
+      renderTickets(); toast('Ticket supprimé.');
+    }
+    return true;
+  }
+
+  /* ---------- Mes produits ---------- */
+  function addHistory(code) {
+    const k = AP.stripZ(code), prev = S.history.find((h) => AP.stripZ(h.code) === k);
+    S.history = [{ code: code, at: Date.now(), name: prev ? prev.name : '' }].concat(S.history.filter((h) => AP.stripZ(h.code) !== k)).slice(0, 30);
+    kv.set('history', S.history); renderProducts();
+  }
+  function follow(code, name) {
+    const k = AP.stripZ(code);
+    if (S.products.some((p) => AP.stripZ(p.code) === k)) { toast('Ce produit est déjà suivi.'); return; }
+    S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0 });
+    kv.set('products', S.products); renderProducts();
+    toast('Produit suivi : vous serez alerté s’il est rappelé.');
+    $$('[data-follow-code="' + code + '"]').forEach((b) => { b.disabled = true; b.textContent = 'Produit déjà suivi'; b.className = 'btn ghost wide'; });
+  }
+  function setStatus(code, st) {
+    const k = AP.stripZ(code);
+    S.products.forEach((p) => { if (AP.stripZ(p.code) === k) { p.status = st; p.checked = Date.now(); } });
+    kv.set('products', S.products); renderProducts();
+  }
+  function statusOf(p) {
+    const items = (S.latest && S.latest.items) || [];
+    if (items.some((r) => AP.matchesProducts(r, new Set([AP.stripZ(p.code)])))) return 'rappel';
+    return p.status;
+  }
+  function renderProducts() {
+    const followed = new Set(S.products.map((p) => AP.stripZ(p.code)));
+    $('#products').innerHTML = S.products.length ? S.products.map((p) => {
+      const st = statusOf(p);
+      const txt = st === 'rappel' ? 'Rappel trouvé : touchez Vérifier pour voir la fiche'
+        : st === 'ok' ? 'Aucun rappel officiel connu · vérifié ' + fmtAgo(p.checked) : 'Pas encore vérifié';
+      return '<div class="prod' + (st === 'rappel' ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small></div>' +
+        '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
+        '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
+    }).join('') : '<p class="empty">Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit ».</p>';
+    $('#history').innerHTML = S.history.length ? S.history.map((h) =>
+      '<div class="prod"><div><b>' + esc(h.name || 'Produit scanné') + '</b><small class="code">' + esc(h.code) + '</small><small>' + esc(fmtAgo(h.at)) + '</small></div>' +
+      '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(h.code) + '" aria-label="Vérifier à nouveau"><svg class="ico"><use href="#i-search"/></svg></button>' +
+      (followed.has(AP.stripZ(h.code)) ? '' : '<button class="btn sm ghost" type="button" data-follow-code="' + esc(h.code) + '">Suivre</button>') + '</div></div>'
+    ).join('') : '<p class="muted">Vos scans récents apparaîtront ici.</p>';
+  }
+  async function checkAll() {
+    if (!S.products.length) { toast('Aucun produit à vérifier.'); return; }
+    const btn = $('#checkAll'), lbl = btn.querySelector('span'); btn.disabled = true;
+    let bad = 0, done = 0, fail = 0;
+    for (const p of S.products.slice(0, 60)) {
+      lbl.textContent = 'Vérification ' + (++done) + ' / ' + Math.min(60, S.products.length) + '…';
+      try {
+        let recs;
+        if (S.mode === 'demo') recs = S.demo.filter((r) => AP.matchesProducts(r, new Set([AP.stripZ(p.code)])));
+        else if (S.mode === 'live' && S.schema) recs = await AP.lookupOnline(S.schema, p.code);
+        else if (S.index) recs = AP.lookupIndex(S.index, p.code);
+        else throw new Error('hors ligne');
+        recs.forEach((r) => { if (!r.partial) reg(r); });
+        p.status = recs.length ? 'rappel' : 'ok'; p.checked = Date.now(); if (recs.length) bad++;
+      } catch (e) { fail++; }
+    }
+    kv.set('products', S.products); renderProducts();
+    btn.disabled = false; lbl.textContent = 'Vérifier tous mes produits';
+    toast(fail === done ? 'Vérification impossible : pas de connexion.' : bad ? bad + ' produit(s) rappelé(s) : ouvrez-les pour voir la fiche.' : 'Aucun rappel officiel connu pour vos produits.');
+  }
+
+  /* ---------- Magasins ---------- */
+  function hav(a, b, c, d) {
+    if (c == null || d == null) return null;
+    const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+    const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  const fmtDist = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km');
+  function locate() {
+    if (!('geolocation' in navigator)) { toast('Localisation indisponible sur cet appareil.'); return; }
+    const btn = $('#locBtn'), lbl = btn.querySelector('span'); btn.disabled = true; lbl.textContent = 'Recherche de votre position…';
+    const done = () => { btn.disabled = false; lbl.textContent = 'Trouver les magasins autour de moi'; };
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      lbl.textContent = 'Recherche des magasins…';
+      try { await findStores(pos.coords.latitude, pos.coords.longitude); } finally { done(); }
+    }, (err) => {
+      done();
+      toast(err && err.code === 1 ? 'Localisation refusée. Choisissez vos enseignes ci-dessous.' : 'Position introuvable. Réessayez ou choisissez vos enseignes ci-dessous.');
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+  }
+  async function findStores(lat, lon) {
+    const ql = '[out:json][timeout:20];(nwr["shop"~"^(supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics)$"](around:3000,' +
+      lat.toFixed(5) + ',' + lon.toFixed(5) + '););out center tags 80;';
+    let j = null;
+    for (const ep of OVERPASS) {
+      try { j = await AP.getJSON(ep, 25000, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(ql) }); break; }
+      catch (e) { /* serveur suivant */ }
+    }
+    if (!j) { toast('Recherche de magasins indisponible. Choisissez vos enseignes ci-dessous.'); return; }
+    S.stores = (j.elements || []).map((el) => {
+      const t = el.tags || {}, la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon;
+      const brand = t.brand || t.name || '';
+      return { name: t.name || t.brand || 'Magasin', key: AP.enseigneKey(brand), addr: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' '), dist: hav(lat, lon, la, lo) };
+    }).filter((s) => s.key && s.dist != null).sort((a, b) => a.dist - b.dist).slice(0, 25);
+    renderStores();
+    if (!S.stores.length) toast('Aucun magasin trouvé à moins de 3 km.');
+  }
+  function renderStores() {
+    const items = (S.latest && S.latest.items) || [], cur = S.prefs.store;
+    $('#stores').innerHTML = S.stores.map((s, i) => {
+      const n = items.filter((r) => AP.soldAt(r, s.key)).length;
+      const on = cur && cur.name === s.name && cur.key === s.key;
+      return '<div class="store' + (on ? ' on' : '') + '"><div><b>' + esc(s.name) + '</b><small>' + esc([fmtDist(s.dist), s.addr].filter(Boolean).join(' · ')) + '</small>' +
+        '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' récent' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne' : 'Aucun rappel récent ne cite cette enseigne') + '</small></div>' +
+        '<button class="btn sm ' + (on ? 'ghost' : 'primary') + '" type="button" data-store="' + i + '">' + (on ? 'Choisi' : 'Choisir') + '</button></div>';
+    }).join('');
+  }
+  function renderCurrent() {
+    const s = S.prefs.store;
+    $('#current').innerHTML = s ? '<div class="curstore"><svg class="ico"><use href="#i-pin"/></svg><div><small>Votre magasin</small><b>' + esc(s.name) + '</b><small>' + esc(s.addr || AP.enseigneLabel(s.key)) + '</small></div>' +
+      '<button type="button" id="unstore" aria-label="Retirer ce magasin"><svg class="ico"><use href="#i-x"/></svg></button></div>' : '';
+  }
+  function renderEnseignes() {
+    $('#ens').innerHTML = AP.ENSEIGNES.map((e) => '<button class="chip" type="button" data-ens="' + e[0] + '" aria-pressed="' + (S.prefs.enseignes.indexOf(e[0]) >= 0) + '">' + esc(e[1]) + '</button>').join('');
+  }
+  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStores(); renderList(); }
+
+  /* ---------- Réglages ---------- */
+  function renderSettings() {
+    $('#notif').checked = !!S.prefs.notif && 'Notification' in window && Notification.permission === 'granted';
+    $('#aProd').checked = S.prefs.alertProducts !== false;
+    $('#aTicket').checked = S.prefs.alertTickets !== false;
+    $('#aStore').checked = S.prefs.alertStores !== false;
+    $('#aCat').checked = S.prefs.alertCats !== false;
+    renderFollowCats(); renderIndexInfo();
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (!standalone && !IN_FRAME) {
+      $('#installSet').hidden = false;
+      $('#installTxt').textContent = ios ? 'Sur iPhone : touchez le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Les notifications fonctionnent ensuite (iOS 16.4 ou plus).'
+        : 'Ajoutez Alerte Panier à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
+    }
+  }
+  function renderIndexInfo() {
+    $('#idxInfo').textContent = S.index
+      ? 'Base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') + ' : ' + S.index.codes.toLocaleString('fr-FR') + ' codes-barres, ' + S.index.fiches.toLocaleString('fr-FR') + ' fiches.'
+      : 'Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.';
+    $('#idxBtn').textContent = S.index ? 'Mettre à jour la base hors ligne' : 'Télécharger la base hors ligne';
+  }
+  async function downloadIndex() {
+    if (S.mode === 'demo') { toast('Indisponible dans l’aperçu.'); return; }
+    const b = $('#idxBtn'); b.disabled = true; b.textContent = 'Téléchargement… (peut prendre une minute)';
+    try { S.index = await AP.downloadIndex(); toast('Base hors ligne prête.'); }
+    catch (e) { toast('Téléchargement impossible : ' + (e && e.message ? e.message : 'réessayez plus tard.')); }
+    b.disabled = false; renderIndexInfo();
+  }
+  async function toggleNotif(on) {
+    if (!on) { S.prefs.notif = false; saveP(); return; }
+    if (!('Notification' in window)) { $('#notif').checked = false; toast('Notifications non disponibles ici. Sur iPhone, installez d’abord l’application.'); return; }
+    let p = Notification.permission;
+    try { if (p === 'default') p = await Notification.requestPermission(); } catch (e) { p = 'denied'; }
+    if (p !== 'granted') { $('#notif').checked = false; S.prefs.notif = false; saveP(); toast('Notifications refusées. Vous pouvez les autoriser dans les réglages du navigateur.'); return; }
+    S.prefs.notif = true; saveP(); registerPeriodic(); toast('Notifications activées.');
+  }
+  let wipeArm = 0;
+  async function wipe() {
+    const b = $('#wipe');
+    if (Date.now() - wipeArm > 4000) { wipeArm = Date.now(); b.textContent = 'Touchez encore pour confirmer'; setTimeout(() => { b.textContent = 'Effacer toutes mes données'; }, 4000); return; }
+    await kv.clear(); location.hash = 'rappels'; location.reload();
+  }
+
+  /* ---------- Service worker ---------- */
+  function registerSW() {
+    if (IN_FRAME || !('serviceWorker' in navigator)) return;
+    if (!(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
+    navigator.serviceWorker.register('sw.js').then((r) => { if (S.prefs.notif) registerPeriodic(r); }).catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'alerts') kv.get('alerts').then((a) => { S.alerts = a || []; renderAlerts(); }); });
+  }
+  async function registerPeriodic(reg0) {
+    try {
+      const r = reg0 || await navigator.serviceWorker.ready;
+      if (!('periodicSync' in r)) return;
+      const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+      if (st.state === 'granted') await r.periodicSync.register('rappels', { minInterval: 4 * 3600000 });
+    } catch (e) { /* non pris en charge */ }
+  }
+
+  /* ---------- Navigation ---------- */
+  function showView(v) {
+    if (S.view === 'scanner' && v !== 'scanner') stopCam();
+    S.view = v;
+    VIEWS.forEach((x) => { $('#view-' + x).hidden = x !== v; });
+    $$('.tabs a').forEach((a) => { if (a.dataset.v === v || (v === 'ticket' && a.dataset.v === 'scanner')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (v === 'produits') renderProducts();
+    if (v === 'ticket') renderTickets();
+    if (v === 'magasins') { renderCurrent(); renderStores(); }
+    window.scrollTo(0, 0);
+  }
+  function route() {
+    const h = location.hash.slice(1);
+    if (h.indexOf('rappel-') === 0) {
+      if (!S.view) showView('rappels');
+      if (S.ready) showSheet(h.slice(7)); else S.pending = h.slice(7);
+      return;
+    }
+    hideSheet(); S.sheetPushed = false;
+    showView(VIEWS.indexOf(h) >= 0 ? h : 'rappels');
+  }
+
+  function bind() {
+    window.addEventListener('hashchange', route);
+    document.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.remove(); }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('#sheetWrap').hidden) closeSheet();
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) { e.preventDefault(); open(e.target.dataset.id); }
+    });
+    document.addEventListener('click', (e) => {
+      if (ticketClick(e)) return;
+      const t = e.target.closest('[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-ens],[data-try],#readAll,#unstore');
+      if (!t) return;
+      const d = t.dataset;
+      if (t.id === 'readAll') markRead(null);
+      else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
+      else if (d.close !== undefined) closeSheet();
+      else if (d.alert) open(d.alert);
+      else if (d.id) open(d.id);
+      else if (d.cat !== undefined) { S.cat = d.cat; renderCats(); loadList(true); }
+      else if (d.followCat) {
+        const i = S.prefs.cats.indexOf(d.followCat);
+        if (i >= 0) S.prefs.cats.splice(i, 1); else S.prefs.cats.push(d.followCat);
+        saveP(); renderFollowCats();
+      }
+      else if (d.followR) {
+        const r = S.byId.get(d.followR);
+        if (!r || !r.gtins.length) { toast('Ce rappel n’indique pas de code-barres à suivre.'); return; }
+        r.gtins.forEach((g) => follow(g, r.title));
+      }
+      else if (d.share) { const r = S.byId.get(d.share); if (r) share(r); }
+      else if (d.followCode) follow(d.followCode);
+      else if (d.check) { location.hash = 'scanner'; checkCode(d.check); }
+      else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); toast('Produit retiré.'); }
+      else if (d.store) { const s = S.stores[+d.store]; if (s) { S.prefs.store = { name: s.name, key: s.key, addr: s.addr }; storesChanged(); toast('Magasin choisi : ses rappels passent en tête.'); } }
+      else if (d.ens) {
+        const i = S.prefs.enseignes.indexOf(d.ens);
+        if (i >= 0) S.prefs.enseignes.splice(i, 1); else S.prefs.enseignes.push(d.ens);
+        t.setAttribute('aria-pressed', String(i < 0)); storesChanged();
+      }
+      else if (d.try) { $('#code').value = d.try; checkCode(d.try); }
+    });
+    $('#storeBar').addEventListener('click', () => { location.hash = 'magasins'; });
+    let deb = 0;
+    $('#q').addEventListener('input', (e) => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); loadList(true); }, 380); });
+    $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(deb); S.q = $('#q').value.trim(); $('#q').blur(); loadList(true); });
+    $('#more').addEventListener('click', () => loadList(false));
+    $('#camBtn').addEventListener('click', toggleCam);
+    $('#photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanPhoto(f); });
+    $('#manual').addEventListener('submit', (e) => { e.preventDefault(); $('#code').blur(); checkCode($('#code').value); });
+    $('#locBtn').addEventListener('click', locate);
+    bindTicket();
+    $('#checkAll').addEventListener('click', checkAll);
+    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked));
+    [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); }));
+    $('#idxBtn').addEventListener('click', downloadIndex);
+    $('#wipe').addEventListener('click', wipe);
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); S.install = e; $('#installSet').hidden = false; $('#installBtn').hidden = false;
+    });
+    $('#installBtn').addEventListener('click', async () => {
+      if (!S.install) return; S.install.prompt();
+      try { await S.install.userChoice; } catch (e) { /* rien */ }
+      S.install = null; $('#installBtn').hidden = true;
+    });
+  }
+
+  init().catch((e) => { console.error(e); toast('Erreur au démarrage de l’application.'); });
+})();

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c8231b">
+<meta name="description" content="Scannez vos produits et suivez les rappels officiels publiés sur RappelConso.">
+<title>Alerte Panier</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9h16l-1-5H5L4 9Zm0 0v11h16V9M9 20v-6h6v6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-basket" viewBox="0 0 24 24"><path d="M3 9h18l-2 11H5L3 9Zm5 0 4-6 4 6M9 13v4M15 13v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5a7 7 0 1 0-14 0C5 14.8 12 21 12 21Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9.5" r="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21V3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2ZM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-logo" viewBox="0 0 48 48"><path d="M6 18h36l-4 22H10L6 18Z" fill="currentColor"/><path d="M15 18l9-12 9 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><circle cx="37" cy="12" r="9" fill="#ffd23f"/><path d="M37 7v6M37 16.5v.01" stroke="#16171b" stroke-width="3" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <a class="brand" href="#rappels" aria-label="Alerte Panier, accueil">
+    <svg class="logo"><use href="#i-logo"/></svg><span>Alerte Panier</span>
+  </a>
+  <span id="net" class="net" role="status"></span>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<main id="main">
+  <!-- RAPPELS -->
+  <section id="view-rappels" class="view" aria-labelledby="t-rappels">
+    <div class="hero">
+      <div class="hero-txt">
+        <h1 id="t-rappels">Rappels de produits</h1>
+        <p class="hero-sub" id="heroSub">Chargement des rappels officiels…</p>
+      </div>
+      <div class="hero-num" aria-live="polite"><strong id="heroNum">–</strong><span>publiés ces<br>7 derniers jours</span></div>
+    </div>
+    <button class="storebar" id="storeBar" type="button"></button>
+    <div id="alerts"></div>
+    <form class="search" id="searchForm" role="search">
+      <svg class="ico"><use href="#i-search"/></svg>
+      <input id="q" type="search" placeholder="Marque, produit, numéro de lot…" aria-label="Rechercher un rappel" autocomplete="off" enterkeyhint="search">
+    </form>
+    <div class="chips scroll" id="cats" role="group" aria-label="Catégories"></div>
+    <div id="list" class="list" aria-live="polite"></div>
+    <button class="btn ghost wide" id="more" type="button" hidden>Afficher plus de rappels</button>
+    <p class="fine">Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.</p>
+  </section>
+
+  <!-- SCANNER -->
+  <section id="view-scanner" class="view" aria-labelledby="t-scan" hidden>
+    <nav class="seg" aria-label="Que voulez-vous vérifier ?"><a href="#scanner" aria-current="page">Code-barres</a><a href="#ticket">Ticket de caisse</a></nav>
+    <h1 id="t-scan" class="vt">Scanner un produit</h1>
+    <div class="finder" id="finder">
+      <div id="reader"></div>
+      <div class="finder-idle" id="finderIdle">
+        <svg class="big"><use href="#i-scan"/></svg>
+        <p>Visez le code-barres du produit</p>
+      </div>
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <i class="laser" id="laser" hidden></i>
+    </div>
+    <div class="row2">
+      <button class="btn primary" id="camBtn" type="button"><svg class="ico"><use href="#i-camera"/></svg><span>Ouvrir la caméra</span></button>
+      <label class="btn ghost" for="photo"><svg class="ico"><use href="#i-scan"/></svg><span>Depuis une photo</span></label>
+      <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <form class="manual" id="manual">
+      <label for="code">Ou saisissez les chiffres sous le code-barres</label>
+      <div class="manual-row">
+        <input id="code" inputmode="numeric" pattern="[0-9 ]*" maxlength="18" placeholder="3 456789 012345" autocomplete="off">
+        <button class="btn primary" type="submit">Vérifier</button>
+      </div>
+    </form>
+    <div id="result" aria-live="assertive"></div>
+    <div id="reader-file" hidden></div>
+    <p class="fine">Produits sans code-barres (vrac, à la coupe, boucherie) : cherchez-les par nom dans l'onglet Rappels.</p>
+  </section>
+
+  <!-- TICKET DE CAISSE -->
+  <section id="view-ticket" class="view" aria-labelledby="t-ticket" hidden>
+    <nav class="seg" aria-label="Que voulez-vous vérifier ?"><a href="#scanner">Code-barres</a><a href="#ticket" aria-current="page">Ticket de caisse</a></nav>
+    <h1 id="t-ticket" class="vt">Vérifier mon ticket de caisse</h1>
+    <p class="lead">Prenez le ticket en photo : l'application lit les produits achetés, les compare aux rappels publiés, puis <strong>surveille ces achats pendant 90 jours</strong>.</p>
+    <div class="tk-drop" id="tkDrop">
+      <div class="paper-wrap" id="tkPaper" aria-hidden="true">
+        <div class="paper">
+          <i class="hd"></i><i class="hd s"></i>
+          <p><i></i><i></i></p><p><i class="m"></i><i></i></p>
+          <p class="hit"><i></i><i></i></p>
+          <p><i class="s"></i><i></i></p><p><i class="m"></i><i></i></p>
+          <p class="tot"><i class="s"></i><i></i></p>
+        </div>
+        <span class="tk-sticker">Rappel ?</span>
+      </div>
+      <img id="tkImg" alt="Photo du ticket en cours de lecture" hidden>
+      <i class="tk-scan" id="tkScan" hidden></i>
+      <div class="tk-prog" id="tkProg" role="status" hidden><span id="tkProgTxt">Lecture du ticket…</span><div class="bar"><i id="tkBar"></i></div></div>
+    </div>
+    <div class="row2">
+      <label class="btn primary" for="tkCam"><svg class="ico"><use href="#i-camera"/></svg><span>Photographier</span></label>
+      <label class="btn ghost" for="tkFile"><svg class="ico"><use href="#i-receipt"/></svg><span>Choisir une image</span></label>
+      <input id="tkCam" type="file" accept="image/*" capture="environment" hidden>
+      <input id="tkFile" type="file" accept="image/*" hidden>
+    </div>
+    <p class="muted tk-tip">Ticket bien à plat, toute la largeur dans la photo, sans reflet. Pour un long ticket, faites plusieurs photos : les produits s'ajoutent à la liste.</p>
+    <button class="btn ghost wide" id="tkDemo" type="button" hidden>Essayer avec un ticket d'exemple</button>
+    <form class="tk-form" id="tkForm">
+      <div class="tk-meta">
+        <label>Magasin<select id="tkStore"></select></label>
+        <label>Date d'achat<input id="tkDate" type="date"></label>
+      </div>
+      <label for="tkText">Produits achetés <small>Une ligne par produit. Corrigez si la lecture est imparfaite, ou tapez-les directement.</small></label>
+      <textarea id="tkText" rows="8" spellcheck="false" autocapitalize="characters" placeholder="FROM FRAIS HERBES 150G&#10;STEAK HACHE 5% 2X125G&#10;…"></textarea>
+      <div class="row2">
+        <button class="btn primary" type="submit"><svg class="ico"><use href="#i-search"/></svg><span>Comparer aux rappels</span></button>
+        <button class="btn ghost" type="button" id="tkNew">Nouveau ticket</button>
+      </div>
+    </form>
+    <div id="tkRes" aria-live="polite"></div>
+    <h2 class="h2">Tickets surveillés</h2>
+    <div id="tickets" class="plist"></div>
+    <p class="fine">La photo est lue sur ce téléphone et n'est envoyée nulle part. Seuls la liste des produits, l'enseigne et la date sont gardés, 90 jours au plus. Les libellés des tickets sont abrégés : une correspondance est une piste à vérifier (lot, date limite), jamais une certitude. Les produits à la coupe ou en vrac sont rarement identifiables.</p>
+  </section>
+
+  <!-- MAGASINS -->
+  <section id="view-magasins" class="view" aria-labelledby="t-mag" hidden>
+    <h1 id="t-mag" class="vt">Mon magasin</h1>
+    <p class="lead">Les rappels vendus dans votre enseigne passent en tête de liste et déclenchent une alerte. <strong>Aucun rappel n'est masqué.</strong></p>
+    <div id="current"></div>
+    <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Trouver les magasins autour de moi</span></button>
+    <div id="stores" class="stores"></div>
+    <h2 class="h2">Mes enseignes habituelles</h2>
+    <p class="muted">Sans localisation, choisissez directement vos enseignes.</p>
+    <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
+    <p class="fine">Magasins : © contributeurs OpenStreetMap. Votre position n'est envoyée qu'au service de recherche de magasins et n'est pas conservée.</p>
+  </section>
+
+  <!-- MES PRODUITS -->
+  <section id="view-produits" class="view" aria-labelledby="t-prod" hidden>
+    <h1 id="t-prod" class="vt">Mes produits</h1>
+    <p class="lead">Les produits suivis sont comparés à chaque nouveau rappel publié. S'il y a correspondance, vous êtes alerté.</p>
+    <button class="btn primary wide" id="checkAll" type="button"><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
+    <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
+    <div id="products" class="plist"></div>
+    <h2 class="h2">Derniers scans</h2>
+    <div id="history" class="plist"></div>
+  </section>
+
+  <!-- RÉGLAGES -->
+  <section id="view-reglages" class="view" aria-labelledby="t-reg" hidden>
+    <h1 id="t-reg" class="vt">Alertes et réglages</h1>
+    <div class="card-set">
+      <h2 class="h2">Alertes</h2>
+      <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
+      <label class="switch"><input type="checkbox" id="aProd" checked><span>Quand un de mes produits est rappelé</span></label>
+      <label class="switch"><input type="checkbox" id="aTicket" checked><span>Quand un rappel pourrait concerner un achat de mes tickets</span></label>
+      <label class="switch"><input type="checkbox" id="aStore" checked><span>Quand un rappel concerne mes enseignes</span></label>
+      <label class="switch"><input type="checkbox" id="aCat" checked><span>Quand un rappel concerne mes catégories suivies</span></label>
+      <p class="muted">Catégories suivies :</p>
+      <div class="chips wrap" id="followCats"></div>
+      <p class="fine" id="notifInfo">Les nouveaux rappels sont vérifiés à l'ouverture de l'application puis toutes les 15 minutes tant qu'elle est ouverte. Sur Android, une fois l'application installée, le téléphone peut aussi vérifier en arrière-plan quelques fois par jour.</p>
+    </div>
+    <div class="card-set">
+      <h2 class="h2">Scanner sans réseau</h2>
+      <p class="muted" id="idxInfo">Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.</p>
+      <button class="btn ghost wide" id="idxBtn" type="button">Télécharger la base hors ligne</button>
+    </div>
+    <div class="card-set" id="installSet" hidden>
+      <h2 class="h2">Installer l'application</h2>
+      <p class="muted" id="installTxt"></p>
+      <button class="btn primary wide" id="installBtn" type="button" hidden>Installer sur ce téléphone</button>
+    </div>
+    <div class="card-set">
+      <h2 class="h2">Sources et limites</h2>
+      <ul class="links">
+        <li><a href="https://rappel.conso.gouv.fr/" target="_blank" rel="noopener">RappelConso, le site officiel des rappels <svg class="ico s"><use href="#i-out"/></svg></a></li>
+        <li><a href="https://ansm.sante.fr/" target="_blank" rel="noopener">Médicaments et dispositifs médicaux : rappels de l'ANSM <svg class="ico s"><use href="#i-out"/></svg></a><span class="muted"> (non inclus dans l'application)</span></li>
+        <li><a href="https://ec.europa.eu/safety-gate-alerts/" target="_blank" rel="noopener">Alertes européennes Safety Gate <svg class="ico s"><use href="#i-out"/></svg></a></li>
+        <li><a href="https://signal.conso.gouv.fr/" target="_blank" rel="noopener">Signaler un problème sur un produit : SignalConso <svg class="ico s"><use href="#i-out"/></svg></a></li>
+      </ul>
+      <p class="fine">« Aucun rappel connu » ne garantit pas qu'un produit est sans danger. En cas de symptômes après avoir consommé ou utilisé un produit, consultez un médecin. Urgence : 15 ou 112.</p>
+      <p class="fine">Les données publiques viennent de RappelConso (data.economie.gouv.fr). Les noms de produits scannés viennent d'Open Food Facts. Vos produits, scans, tickets et réglages restent sur ce téléphone. Lecture des tickets : Tesseract.js (licence Apache 2.0).</p>
+    </div>
+    <button class="btn danger wide" id="wipe" type="button">Effacer toutes mes données</button>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Navigation">
+  <a href="#rappels" data-v="rappels"><svg><use href="#i-list"/></svg><span>Rappels</span><b class="dot" id="dot" hidden></b></a>
+  <a href="#scanner" data-v="scanner"><svg><use href="#i-scan"/></svg><span>Scanner</span></a>
+  <a href="#magasins" data-v="magasins"><svg><use href="#i-shop"/></svg><span>Magasin</span></a>
+  <a href="#produits" data-v="produits"><svg><use href="#i-basket"/></svg><span>Mes produits</span></a>
+  <a href="#reglages" data-v="reglages"><svg><use href="#i-bell"/></svg><span>Alertes</span></a>
+</nav>
+
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="sheet-bg" data-close></div>
+  <article class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></article>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="lib/html5-qrcode.min.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

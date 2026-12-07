@@ -4,9 +4,9 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.2.0';
+const VERSION = 'lotcheck-v1.2.0-approche';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'core.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 // Ressources externes gardées en cache après le premier usage : police, moteur de lecture des tickets.

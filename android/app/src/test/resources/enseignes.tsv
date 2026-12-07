@@ -1,0 +1,42 @@
+leclerc	E.Leclerc	\bleclerc\b
+carrefour	Carrefour	\bcarrefour\b
+intermarche	Intermarché	\bintermarche\b|\bmousquetaires\b
+auchan	Auchan	\bauchan\b
+systeme-u	Système U	\b(systeme|super|hyper|magasins?|cooperative|cooperatives) u\b|\bu express\b|\butile\b
+lidl	Lidl	\blidl\b
+aldi	Aldi	\baldi\b
+casino	Casino	\bcasino\b
+monoprix	Monoprix	\bmonop(rix)?\b
+franprix	Franprix	\bfranprix\b
+netto	Netto	\bnetto\b
+cora	Cora	\bcora\b
+match	Match	\bmatch\b
+grand-frais	Grand Frais	\bgrand frais\b
+picard	Picard	\bpicard\b
+biocoop	Biocoop	\bbiocoop\b
+naturalia	Naturalia	\bnaturalia\b
+la-vie-claire	La Vie Claire	\bla vie claire\b
+leader-price	Leader Price	\bleader price\b
+spar	Spar	\bspar\b
+vival	Vival	\bvival\b
+coccinelle	Coccinelle	\bcoccinelle\b
+colruyt	Colruyt	\bcolruyt\b
+thiriet	Thiriet	\bthiriet\b
+metro	Metro	\bmetro\b
+action	Action	\baction\b
+gifi	Gifi	\bgifi\b
+la-foir-fouille	La Foir'Fouille	\bfoir ?fouille\b
+ikea	IKEA	\bikea\b
+decathlon	Decathlon	\bdecathlon\b
+leroy-merlin	Leroy Merlin	\bleroy merlin\b
+castorama	Castorama	\bcastorama\b
+brico-depot	Brico Dépôt	\bbrico depot\b
+boulanger	Boulanger	\bboulanger\b
+darty	Darty	\bdarty\b
+fnac	Fnac	\bfnac\b
+king-jouet	King Jouet	\bking jouet\b
+jouet-club	JouéClub	\bjoue ?club\b
+maxi-zoo	Maxi Zoo	\bmaxi ?zoo\b
+norauto	Norauto	\bnorauto\b
+amazon	Amazon	\bamazon\b
+cdiscount	Cdiscount	\bcdiscount\b

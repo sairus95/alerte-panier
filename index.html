@@ -148,6 +148,13 @@
     <div id="current"></div>
     <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Trouver les magasins autour de moi</span></button>
     <div id="stores" class="stores"></div>
+    <div class="card-set" id="apCard" hidden>
+      <h2 class="h2">Alerte à l'approche d'un magasin</h2>
+      <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir quand j'approche d'un magasin concerné par un rappel, même application fermée</span></label>
+      <p class="muted" id="apTxt"></p>
+      <div id="apActs"></div>
+      <p class="fine">La position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
+    </div>
     <h2 class="h2">Mes enseignes habituelles</h2>
     <p class="muted">Sans localisation, choisissez directement vos enseignes.</p>
     <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
@@ -220,6 +227,7 @@
 
 <script src="lib/html5-qrcode.min.js"></script>
 <script src="core.js"></script>
+<script src="approche.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

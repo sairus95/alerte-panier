@@ -33,6 +33,23 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- Alerte à l'approche d'un magasin, application fermée (géorepérage) -->
+        <receiver
+            android:name=".approche.GeofenceReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".approche.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".approche.ApprocheJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
     <!-- Permissions -->
@@ -45,6 +62,9 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
+    <!-- Alerte à l'approche d'un magasin, application fermée (option, autorisation « Toujours ») -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Alertes de rappel -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

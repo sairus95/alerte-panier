@@ -11,6 +11,7 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
+- **Alerte à l'approche d'un magasin** (APK Android, option) : en approchant d'un magasin dont l'enseigne est citée par un rappel en cours, une notification le signale, **même application fermée**.
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel concerne un produit, un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
@@ -40,6 +41,19 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 - **Signature** : par défaut, l'APK est signé avec la **clé de test** du dépôt (`android/app/lotcheck-test.keystore`), publique, réservée aux essais. Pour une diffusion réelle (Play Store ou mises à jour sûres), créez une clé privée et enregistrez-la dans **Settings → Secrets and variables → Actions** : `LOTCHECK_KEYSTORE_BASE64` (le fichier .keystore en base64), `LOTCHECK_KEYSTORE_PASSWORD`, `LOTCHECK_KEY_ALIAS`, `LOTCHECK_KEY_PASSWORD`. Changer de clé oblige à désinstaller l'ancienne version.
 - **Différences avec la version web** : les alertes utilisent les notifications Android. Les nouveaux rappels sont vérifiés à l'ouverture et au retour dans l'application (pas encore de vérification quand l'application est fermée).
 
+## Alerte à l'approche d'un magasin (APK)
+
+Écran **Magasin → « Me prévenir quand j'approche d'un magasin concerné par un rappel, même application fermée »** (désactivé par défaut).
+
+- **Fonctionnement** : géorepérage du système (services Google Play, bibliothèque `play-services-location`). Le téléphone surveille jusqu'à 95 magasins proches (rayon de 300 m) dont l'enseigne est citée par au moins un rappel en cours. L'application, elle, peut rester fermée : c'est Android qui réveille LotCheck à l'approche.
+- **Notification** : « Carrefour Market République à proximité — 2 rappels en cours citent Carrefour. Vérifiez avant d'acheter. », avec les premiers titres, le nombre de rappels vendus partout (jamais masqués) et la date de la liste. La toucher ouvre LotCheck avec ce magasin en tête de liste. Application ouverte : simple bandeau.
+- **Pas de harcèlement** : une alerte par magasin toutes les 6 h, par enseigne toutes les 3 h, 6 par jour au plus ; rien en passant devant à plus de ~32 km/h, sauf si l'on reste 2 minutes sur place.
+- **Déplacements** : en sortant d'une zone de 0,5 à 2 km, le téléphone cherche de nouveau les magasins (OpenStreetMap, position **arrondie à ~100 m**) dès que le réseau est disponible. Zones remises après un redémarrage ou une mise à jour.
+- **Autorisations** : position précise, puis **« Toujours autoriser »** (Android 10 et plus, réglée dans la page des autorisations), et notifications. Bouton « Tester la notification ».
+- **Données** : le nombre de rappels par enseigne est envoyé au téléphone à chaque synchronisation. Si LotCheck n'a pas été ouvert depuis 30 jours, les alertes s'arrêtent (liste trop ancienne).
+- **Code** : `approche.js` (résumé par enseigne, réglage), `android/app/src/main/java/io/github/sairus95/lotcheck/approche/` (plugin Capacitor `LotCheckApproche`, zones, notifications, recherche des magasins en arrière-plan). Règles testées par `ApprocheRulesTest` (JUnit, lancé par le workflow APK) et `tests/approche.test.js`.
+- **Play Store** : la localisation en arrière-plan exige une déclaration et une vidéo de démonstration. Sans effet pour l'APK des Releases.
+
 ## Installer la version web sur le téléphone
 
 - **Android (Chrome)** : ouvrez l'adresse, puis Alertes → « Installer sur ce téléphone », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
@@ -51,6 +65,7 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 |---|---|
 | `index.html` | Structure des 6 écrans |
 | `styles.css` | Apparence (clair et sombre) |
+| `approche.js` | Alerte à l'approche d'un magasin : résumé des rappels par enseigne envoyé au téléphone, réglage (APK) |
 | `core.js` | Données : API RappelConso, reconnaissance des champs, enseignes, alertes, base hors ligne, lecture et rapprochement des tickets. Partagé avec le service worker. |
 | `app.js` | Interface : liste, scanner, ticket de caisse, magasins, mes produits, réglages |
 | `sw.js` | Service worker : hors ligne, vérification en arrière-plan, clic sur les notifications |
@@ -94,6 +109,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
 - **Médicaments** : absents de RappelConso (rappelés par l'ANSM), non inclus.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
+- **Alerte à l'approche** : APK Android avec services Google Play seulement ; dépend des magasins présents dans OpenStreetMap ; Android peut retarder l'alerte d'une à deux minutes (économie d'énergie).
 - **Magasins** : la correspondance repose sur le texte « distributeurs » des fiches, parfois incomplet.
 
 ## Sources et mentions

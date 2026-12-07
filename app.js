@@ -73,6 +73,12 @@
     window.addEventListener('online', () => { if (S.mode === 'offline') { banner(''); startData(); } });
     window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
     registerSW();
+    if (window.Approche) Approche.init({
+      prefs: () => S.prefs, save: saveP, latest: () => S.latest, toast, banner,
+      chooseStore: (s) => { S.prefs.store = { name: s.name, key: s.key, addr: s.addr || '' }; storesChanged(); },
+      go: (v) => { location.hash = v; },
+      askNotifications: async () => { if (!S.prefs.notif) { $('#notif').checked = true; await toggleNotif(true); } }
+    });
   }
 
   async function startData() {
@@ -86,6 +92,7 @@
       S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
       if (S.q || S.cat) loadList(true); else renderList();
       renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+      if (window.Approche) Approche.sync();
       loadCats();
     } catch (e) {
       console.warn('RappelConso indisponible', e);
@@ -120,6 +127,7 @@
         if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
       }
       renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+      if (window.Approche) Approche.sync();
     } catch (e) { /* nouvel essai au prochain passage */ }
   }
 

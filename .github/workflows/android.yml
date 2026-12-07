@@ -54,7 +54,7 @@ jobs:
           LOTCHECK_KEY_PASSWORD: ${{ secrets.LOTCHECK_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew testReleaseUnitTest assembleRelease --no-daemon --stacktrace
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/LotCheck-$VERSION_NAME.apk"
       - uses: actions/upload-artifact@v4
         with:

@@ -8,6 +8,10 @@
   const kv = AP.kv;
   const VIEWS = ['rappels', 'scanner', 'ticket', 'magasins', 'produits', 'reglages'];
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  // Application Android (APK Capacitor) : WebView sans service worker ni notifications web.
+  // Les alertes y passent par le plugin natif LocalNotifications.
+  const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
   const IN_FRAME = window.AP_PREVIEW === true || (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
   const S = {
@@ -284,6 +288,7 @@
     if (!hits || !hits.length) return;
     renderAlerts();
     toast(hits.length === 1 ? 'Nouvelle alerte : ' + hits[0].title : hits.length + ' nouvelles alertes');
+    if (LN) { if (S.prefs.notif) nativeNotify(hits); return; }
     if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
     hits.slice(0, 3).forEach((h) => {
       const opt = { body: h.title, tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
@@ -948,7 +953,7 @@
 
   /* ---------- Réglages ---------- */
   function renderSettings() {
-    $('#notif').checked = !!S.prefs.notif && 'Notification' in window && Notification.permission === 'granted';
+    $('#notif').checked = !!S.prefs.notif && (LN ? true : 'Notification' in window && Notification.permission === 'granted');
     $('#aProd').checked = S.prefs.alertProducts !== false;
     $('#aTicket').checked = S.prefs.alertTickets !== false;
     $('#aStore').checked = S.prefs.alertStores !== false;
@@ -956,7 +961,7 @@
     renderFollowCats(); renderIndexInfo();
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    if (!standalone && !IN_FRAME) {
+    if (!standalone && !IN_FRAME && !NATIVE) {
       $('#installSet').hidden = false;
       $('#installTxt').textContent = ios ? 'Sur iPhone : touchez le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Les notifications fonctionnent ensuite (iOS 16.4 ou plus).'
         : 'Ajoutez LotCheck à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
@@ -977,6 +982,12 @@
   }
   async function toggleNotif(on) {
     if (!on) { S.prefs.notif = false; saveP(); return; }
+    if (LN) {
+      let st = 'denied';
+      try { st = (await LN.requestPermissions()).display; } catch (e) { /* refusé */ }
+      if (st !== 'granted') { $('#notif').checked = false; S.prefs.notif = false; saveP(); toast('Notifications refusées. Autorisez-les dans les réglages Android de LotCheck.'); return; }
+      S.prefs.notif = true; saveP(); toast('Notifications activées.'); return;
+    }
     if (!('Notification' in window)) { $('#notif').checked = false; toast('Notifications non disponibles ici. Sur iPhone, installez d’abord l’application.'); return; }
     let p = Notification.permission;
     try { if (p === 'default') p = await Notification.requestPermission(); } catch (e) { p = 'denied'; }
@@ -990,8 +1001,25 @@
     await kv.clear(); location.hash = 'rappels'; location.reload();
   }
 
+  /* ---------- Application Android ---------- */
+  function notifId(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) || 1; }
+  function nativeNotify(hits) {
+    LN.schedule({ notifications: hits.slice(0, 3).map((h) => ({
+      id: notifId(h.id), title: whyText(h.why), body: h.title, extra: { id: h.id }
+    })) }).catch(() => {});
+  }
+  function initNative() {
+    if (!NATIVE) return;
+    document.documentElement.classList.add('native');
+    if (LN) LN.addListener('localNotificationActionPerformed', (a) => {
+      const id = a && a.notification && a.notification.extra && a.notification.extra.id;
+      if (id && /^[A-Za-z0-9-]+$/.test(String(id))) location.hash = 'rappel-' + id;
+    });
+  }
+
   /* ---------- Service worker ---------- */
   function registerSW() {
+    if (NATIVE) { initNative(); return; } // l'APK embarque déjà tous les fichiers
     if (IN_FRAME || !('serviceWorker' in navigator)) return;
     if (!(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
     navigator.serviceWorker.register('sw.js').then((r) => { if (S.prefs.notif) registerPeriodic(r); }).catch(() => {});

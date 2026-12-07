@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LotCheck</string>
+    <string name="title_activity_main">LotCheck</string>
+    <string name="package_name">io.github.sairus95.lotcheck</string>
+    <string name="custom_url_scheme">io.github.sairus95.lotcheck</string>
+</resources>

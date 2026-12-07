@@ -26,7 +26,17 @@ La caméra, la localisation, les notifications et l'installation exigent une adr
 
 Pour tester sur un ordinateur : `python3 -m http.server 8000` dans le dossier, puis ouvrez http://localhost:8000.
 
-## Installer sur le téléphone
+## Application Android (APK)
+
+Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque les fichiers web.
+
+- **Télécharger** : onglet **Releases** du dépôt, fichier `LotCheck-<version>.apk`. Il est recompilé et republié automatiquement à chaque envoi sur `main` (workflow `.github/workflows/android.yml`).
+- **Installer** : ouvrir l'APK sur le téléphone et autoriser l'installation depuis le navigateur (« sources inconnues »).
+- **Compiler soi-même** (Android Studio ou SDK Android + JDK 21) : `npm ci`, puis `npm run android:apk`. L'APK sort dans `android/app/build/outputs/apk/release/`.
+- **Signature** : par défaut, l'APK est signé avec la **clé de test** du dépôt (`android/app/lotcheck-test.keystore`), publique, réservée aux essais. Pour une diffusion réelle (Play Store ou mises à jour sûres), créez une clé privée et enregistrez-la dans **Settings → Secrets and variables → Actions** : `LOTCHECK_KEYSTORE_BASE64` (le fichier .keystore en base64), `LOTCHECK_KEYSTORE_PASSWORD`, `LOTCHECK_KEY_ALIAS`, `LOTCHECK_KEY_PASSWORD`. Changer de clé oblige à désinstaller l'ancienne version.
+- **Différences avec la version web** : les alertes utilisent les notifications Android. Les nouveaux rappels sont vérifiés à l'ouverture et au retour dans l'application (pas encore de vérification quand l'application est fermée).
+
+## Installer la version web sur le téléphone
 
 - **Android (Chrome)** : ouvrez l'adresse, puis Alertes → « Installer sur ce téléphone », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
 - **iPhone (Safari)** : bouton Partager → « Sur l'écran d'accueil ». Les notifications fonctionnent à partir d'iOS 16.4, une fois l'application installée.
@@ -44,6 +54,8 @@ Pour tester sur un ordinateur : `python3 -m http.server 8000` dans le dossier, p
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
 | `tests/` | Tests des tickets, du rapprochement et de la vérification du lot (`node --test tests/*.test.js`) |
+| `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
+| `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données

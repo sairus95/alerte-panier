@@ -1,0 +1,17 @@
+{
+  "appId": "io.github.sairus95.lotcheck",
+  "appName": "LotCheck",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#c8231b"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    },
+    "LocalNotifications": {
+      "iconColor": "#c8231b"
+    }
+  }
+}

@@ -1,10 +1,10 @@
-/* Alerte Panier — service worker.
+/* LotCheck — service worker.
    - garde l'application disponible hors ligne ;
    - vérifie les nouveaux rappels en arrière-plan (Periodic Background Sync, Android) ;
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'ap-v1.1.0';
+const VERSION = 'lotcheck-v1.1.1';
 const SHELL = [
   './', 'index.html', 'styles.css', 'core.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'

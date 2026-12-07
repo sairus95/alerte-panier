@@ -1,4 +1,4 @@
-/* Alerte Panier — logique partagée entre l'application et le service worker.
+/* LotCheck — logique partagée entre l'application et le service worker.
    Source des données : RappelConso V2 (DGCCRF / DGAL / DGEC / DGPR), data.economie.gouv.fr */
 var AP = (function () {
   'use strict';
@@ -83,6 +83,7 @@ var AP = (function () {
         var done = false;
         setTimeout(function () { if (!done) rej(new Error('idb timeout')); }, 2000);
         try {
+          // Nom de base gardé depuis la V1 (ancien nom de l'app) pour ne pas perdre les données déjà enregistrées.
           var q = indexedDB.open('alerte-panier', 1);
           q.onupgradeneeded = function () { q.result.createObjectStore('kv'); };
           q.onsuccess = function () { done = true; res(q.result); };

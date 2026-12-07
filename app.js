@@ -1,4 +1,4 @@
-/* Alerte Panier — interface. Dépend de core.js (AP) et de lib/html5-qrcode.min.js. */
+/* LotCheck — interface. Dépend de core.js (AP) et de lib/html5-qrcode.min.js. */
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -833,7 +833,7 @@
     if (!standalone && !IN_FRAME) {
       $('#installSet').hidden = false;
       $('#installTxt').textContent = ios ? 'Sur iPhone : touchez le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Les notifications fonctionnent ensuite (iOS 16.4 ou plus).'
-        : 'Ajoutez Alerte Panier à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
+        : 'Ajoutez LotCheck à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
     }
   }
   function renderIndexInfo() {

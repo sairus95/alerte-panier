@@ -1,4 +1,4 @@
-# Alerte Panier
+# LotCheck
 
 Application pour téléphone qui avertit des **produits rappelés** : impropres à la consommation, dangereux ou faisant l'objet d'une alerte. Elle relaie les rappels officiels publiés sur [RappelConso](https://rappel.conso.gouv.fr/) et ne fabrique jamais sa propre liste.
 

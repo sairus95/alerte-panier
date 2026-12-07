@@ -1,6 +1,6 @@
 {
-  "name": "Alerte Panier — rappels de produits",
-  "short_name": "Alerte Panier",
+  "name": "LotCheck — rappels de produits",
+  "short_name": "LotCheck",
   "description": "Scannez vos produits et vos tickets de caisse, et suivez les rappels officiels publiés sur RappelConso.",
   "lang": "fr",
   "start_url": "./#rappels",

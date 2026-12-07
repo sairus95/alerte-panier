@@ -14,7 +14,8 @@
     schema: null, mode: 'live', list: [], total: 0, offset: 0, q: '', cat: '', loading: false, reqId: 0,
     cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, byId: new Map(),
     stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
-    tickets: [], tkCur: null, tkBusy: false
+    tickets: [], tkCur: null, tkBusy: false,
+    lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null
   };
 
   /* ---------- Outils ---------- */
@@ -124,15 +125,15 @@
     const g = (i) => ck('2000000000' + String(i).padStart(2, '0'));
     const day = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
     const base = { ref: '', subcat: '', pack: '', temp: '', salub: '', zone: 'France entière', com: '', descRisque: '', contact: '', compensation: 'Remboursement au point de vente', fin: '', infos: '', nature: 'Volontaire', images: [], fiche: '', pdf: '', distribLink: '', prodLink: '', ended: false };
-    const mk = (i, o) => Object.assign({}, base, { id: 'demo-' + i, gtins: [g(i)], date: day(o.ago), ident: g(i) + '$' + o.lot }, o);
+    const mk = (i, o) => Object.assign({}, base, { id: 'demo-' + i, gtins: [g(i)], date: day(o.ago), ident: [].concat(o.lot).map((x) => g(i) + '$' + x).join('|') }, o);
     return [
-      mk(1, { ago: 0, title: 'Fromage frais aux herbes 150 g', cat: 'Alimentation', subcat: 'Lait et produits laitiers', brand: 'Marque Exemple', models: 'Fromage frais aux herbes', lot: 'Lot L2411A$DLC 12/12/2026', motif: 'Présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)', precos: "Les personnes qui ont consommé ce produit et qui présentent de la fièvre doivent consulter leur médecin en lui signalant cette consommation.", conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Carrefour, E.Leclerc, Intermarché', temp: 'Entre 0 et 4 °C' }),
-      mk(2, { ago: 1, title: 'Chips saveur paprika 125 g', cat: 'Alimentation', subcat: 'Produits salés', brand: 'Exemple Snacks', models: 'Chips paprika', lot: 'Lot 4521$DDM 30/06/2027', motif: 'Présence de lait non mentionnée sur l’étiquette', risques: 'Allergène non déclaré : lait', conduite: 'Les personnes allergiques au lait ne doivent pas consommer ce produit.', distrib: 'Lidl' }),
+      mk(1, { ago: 0, title: 'Fromage frais aux herbes 150 g', cat: 'Alimentation', subcat: 'Lait et produits laitiers', brand: 'Marque Exemple', models: 'Fromage frais aux herbes', lot: ['L2411A$Date limite de consommation$12/12/2026', 'L2411B$Date limite de consommation$13/12/2026'], motif: 'Présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)', precos: "Les personnes qui ont consommé ce produit et qui présentent de la fièvre doivent consulter leur médecin en lui signalant cette consommation.", conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Carrefour, E.Leclerc, Intermarché', temp: 'Entre 0 et 4 °C' }),
+      mk(2, { ago: 1, title: 'Chips saveur paprika 125 g', cat: 'Alimentation', subcat: 'Produits salés', brand: 'Exemple Snacks', models: 'Chips paprika', lot: '4521 4522$Date de durabilité minimale$30/06/2027', motif: 'Présence de lait non mentionnée sur l’étiquette', risques: 'Allergène non déclaré : lait', conduite: 'Les personnes allergiques au lait ne doivent pas consommer ce produit.', distrib: 'Lidl' }),
       mk(3, { ago: 2, title: 'Jouet d’éveil en bois « petit train »', cat: 'Bébés-Enfants (hors alimentaire)', brand: 'Exemple Jouets', models: 'Réf. PT-08', lot: 'Lots 2025-14 à 2025-22', motif: 'Les roues peuvent se détacher', risques: 'Étouffement (petites pièces)', conduite: 'Retirer immédiatement le jouet des enfants et le rapporter en magasin.', distrib: 'Tous distributeurs' }),
       mk(4, { ago: 3, title: 'Crème solaire SPF 50 – 200 ml', cat: 'Hygiène-Beauté', brand: 'Exemple Soleil', models: 'Lait solaire SPF 50', lot: 'Lot 25B117', motif: 'Protection solaire inférieure à celle indiquée', risques: 'Coups de soleil', conduite: 'Cesser l’utilisation et rapporter le produit.', distrib: 'Grandes surfaces et pharmacies' }),
-      mk(5, { ago: 4, title: 'Chargeur secteur USB-C 20 W', cat: 'Appareils électriques, outils', brand: 'Exemple Tech', models: 'CH-20C', lot: 'Numéros de série 2506…', motif: 'Échauffement anormal en cours de charge', risques: 'Incendie, brûlures', conduite: 'Débrancher et ne plus utiliser. Rapporter au magasin pour remboursement.', distrib: 'Action, Gifi' }),
-      mk(6, { ago: 5, title: 'Steak haché 5 % MG – 2 × 125 g', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Boucherie', models: 'Steak haché pur bœuf', lot: 'Lot 2511-0457$DLC 30/11/2026', motif: 'Présence possible d’E. coli producteurs de shigatoxines (STEC)', risques: 'Escherichia coli STEC', precos: 'En cas de diarrhée, surtout chez l’enfant, consulter rapidement un médecin.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Auchan, Super U, Hyper U', temp: 'Entre 0 et 4 °C' }),
-      mk(7, { ago: 9, title: 'Croquettes pour chat adulte 2 kg', cat: 'Aliments pour animaux', brand: 'Exemple Animaux', models: 'Croquettes poulet', lot: 'Lot C2507$DDM 01/2027', motif: 'Teneur excessive en vitamine D', risques: 'Troubles de santé chez l’animal', conduite: 'Ne plus donner à votre animal. Rapporter le produit.', distrib: 'Maxi Zoo' }),
+      mk(5, { ago: 4, title: 'Chargeur secteur USB-C 20 W', cat: 'Appareils électriques, outils', brand: 'Exemple Tech', models: 'CH-20C', lot: 'Numéros de série commençant par 2506', motif: 'Échauffement anormal en cours de charge', risques: 'Incendie, brûlures', conduite: 'Débrancher et ne plus utiliser. Rapporter au magasin pour remboursement.', distrib: 'Action, Gifi' }),
+      mk(6, { ago: 5, title: 'Steak haché 5 % MG – 2 × 125 g', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Boucherie', models: 'Steak haché pur bœuf', lot: '2511-0457$Date limite de consommation$30/11/2026', motif: 'Présence possible d’E. coli producteurs de shigatoxines (STEC)', risques: 'Escherichia coli STEC', precos: 'En cas de diarrhée, surtout chez l’enfant, consulter rapidement un médecin.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Auchan, Super U, Hyper U', temp: 'Entre 0 et 4 °C' }),
+      mk(7, { ago: 9, title: 'Croquettes pour chat adulte 2 kg', cat: 'Aliments pour animaux', brand: 'Exemple Animaux', models: 'Croquettes poulet', lot: 'C2507$Date de durabilité minimale$01/2027', motif: 'Teneur excessive en vitamine D', risques: 'Troubles de santé chez l’animal', conduite: 'Ne plus donner à votre animal. Rapporter le produit.', distrib: 'Maxi Zoo' }),
       mk(8, { ago: 40, title: 'Casque de vélo enfant taille S', cat: 'Sports-loisirs', brand: 'Exemple Sport', models: 'Réf. KID-S', lot: 'Lots 2024-30 à 2024-44', motif: 'Non conforme à la norme de sécurité', risques: 'Blessures à la tête en cas de chute', conduite: 'Ne plus utiliser. Remboursement en magasin.', distrib: 'Decathlon', fin: day(5), ended: true })
     ];
   }
@@ -312,6 +313,11 @@
     $('#sheet').innerHTML = detail(r);
     $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
     const c = $('#sheet [data-close]'); if (c) c.focus();
+    if (S.lotFocus) {
+      S.lotFocus = false;
+      const f = $('#lotForm');
+      if (f) { f.scrollIntoView({ block: 'start' }); setTimeout(() => { const i = $('#lotIn'); if (i) i.focus({ preventScroll: true }); }, 260); }
+    }
   }
   function hideSheet() { $('#sheetWrap').hidden = true; document.body.style.overflow = ''; }
   function closeSheet() {
@@ -339,7 +345,7 @@
       (r.partial ? '<p class="callout">Résultat de la base hors ligne : reconnectez-vous ou ouvrez la fiche officielle pour le détail (lots, motif, conduite à tenir).</p>' :
         '<div class="callout"><b>Vérifiez votre produit</b>Un rappel ne concerne parfois que certains lots ou certaines dates. Comparez avec votre emballage :' +
         (lines ? '<pre>' + esc(lines) + '</pre>' : '') +
-        (r.gtins.length ? '<div>Codes-barres : <span class="code">' + esc(r.gtins.join(', ')) + '</span></div>' : '') + '</div>') +
+        (r.gtins.length ? '<div>Codes-barres : <span class="code">' + esc(r.gtins.join(', ')) + '</span></div>' : '') + '</div>' + lotBox(r)) +
       (rows.length ? '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(String(x[1]).replace(/\s*\|\s*/g, '\n')) + '</dd></div>').join('') + '</dl>' : '') +
       (dl ? '<p><a href="' + esc(dl) + '" target="_blank" rel="noopener">Liste complète des distributeurs</a></p>' : '') +
       '<div class="acts-row"><button class="btn primary" type="button" data-follow-r="' + esc(r.id) + '">Suivre ce produit</button>' +
@@ -347,6 +353,118 @@
       '<a class="btn ghost wide" href="' + esc(ficheUrl(r)) + '" target="_blank" rel="noopener">Fiche officielle RappelConso <svg class="ico s"><use href="#i-out"/></svg></a>' +
       (pdf ? '<p><a href="' + esc(pdf) + '" target="_blank" rel="noopener">Affichette de rappel (PDF)</a></p>' : '') +
       '<p class="fine">Source : RappelConso' + (S.mode === 'demo' ? ' (exemple fictif)' : '') + '. En cas de symptômes, consultez un médecin. Urgence : 15 ou 112.</p></div>';
+  }
+  /* ---------- Vérification du lot ---------- */
+  function lotBox(r) {
+    const g = S.lotGtin && r.gtins.some((x) => AP.stripZ(x) === AP.stripZ(S.lotGtin)) ? S.lotGtin : '';
+    const ents = AP.lotEntries(r), first = ents.map((e) => e.lots[0]).filter(Boolean)[0];
+    const hint = S.mode === 'demo' && first ? '<p class="muted">Exemple : <button class="chip" type="button" data-lotfill="' + esc(first) + '">lot ' + esc(first) + '</button></p>' : '';
+    return '<form class="lotbox" id="lotForm" data-r="' + esc(r.id) + '" data-g="' + esc(g) + '" novalidate autocomplete="off">' +
+      '<h3><svg class="ico"><use href="#i-check"/></svg>Mon produit est-il concerné ?</h3>' +
+      '<p class="muted">Recopiez le numéro de lot et la date limite imprimés sur l’emballage, ou prenez-les en photo. L’application les compare aux lots rappelés.</p>' + hint +
+      '<div class="lot-grid"><label>Numéro de lot<input id="lotIn" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="ex. L2411A"></label>' +
+      '<label><span>Date limite <small>DLC ou DDM</small></span><input id="lotDate" inputmode="numeric" enterkeyhint="go" placeholder="jj/mm/aaaa"></label></div>' +
+      '<div class="row2"><button class="btn primary" type="submit">Comparer</button>' +
+      '<label class="btn ghost" for="lotPhoto"><svg class="ico"><use href="#i-camera"/></svg><span>Photographier</span></label>' +
+      '<input id="lotPhoto" type="file" accept="image/*" capture="environment" hidden></div>' +
+      '<div id="lotRead" class="lot-read" aria-live="polite"></div><div id="lotRes" aria-live="polite"></div></form>';
+  }
+  function lotWhy(x) {
+    const w = '<span class="code">' + esc(x.what) + '</span>', lot = '<span class="code">' + esc(x.lot) + '</span>';
+    const d = x.date ? AP.fmtLotDate(x.date) : '';
+    const date = x.dateCheck === 'ok' ? ' La date limite ' + esc(d) + ' correspond aussi.' : x.dateCheck === 'diff' ? ' Mais la date limite ' + esc(d) + ' ne correspond pas.' : '';
+    switch (x.how) {
+      case 'exact': return 'Le lot ' + lot + ' figure dans la fiche de rappel.' + date;
+      case 'range': return 'Le lot ' + lot + ' est compris dans les lots rappelés (' + w + ').' + date;
+      case 'prefix': return 'Le numéro ' + lot + ' commence par ' + w + ', comme indiqué dans la fiche.' + date;
+      case 'all': return 'La fiche concerne tous les lots de ce produit.' + date;
+      case 'loose': return 'Le lot saisi ressemble au lot ' + w + ' de la fiche, à un caractère près (O et 0, I et 1, S et 5…).' + date;
+      case 'partial': return 'Le lot ' + w + ' de la fiche apparaît dans ce que vous avez saisi, ou l’inverse.' + date;
+      case 'date': return x.lot ? 'Le lot ' + lot + ' n’est pas dans la liste, mais la date limite ' + esc(d) + ' correspond : vérifiez le lot.'
+        : x.verdict === 'probable' ? 'La date limite ' + esc(d) + ' correspond. Indiquez aussi le lot pour confirmer.'
+        : x.dateCheck === 'ok' ? 'La date limite ' + esc(d) + ' correspond à la fiche.' : 'La date limite ' + esc(d) + ' ne figure pas dans la fiche.';
+      default: return '';
+    }
+  }
+  function lotResult(r, x) {
+    const todo = esc(r.conduite || 'Suivez la conduite à tenir indiquée dans la fiche.');
+    const comp = r.compensation ? '<p>Compensation : ' + esc(r.compensation) + '</p>' : '';
+    const stamp = '<p class="lot-stamp">Vérifié le ' + esc(new Date().toLocaleDateString('fr-FR')) + ' à ' + esc(fmtTime(Date.now())) + ' d’après la fiche RappelConso' + (S.mode === 'demo' ? ' (exemple fictif)' : '') + '.</p>';
+    const bad = x.dateBad ? '<p class="muted">Date non reconnue : écrivez-la sous la forme 12/12/2026, ou 06/2027 si seul le mois est imprimé.</p>' : '';
+    const g = $('#lotForm') ? $('#lotForm').dataset.g : '';
+    const keep = g ? followBtn(g) : '';
+    const sub = lotWhy(x);
+    switch (x.verdict) {
+      case 'concerne':
+        return resBox('bad', 'i-alert', 'Votre produit est concerné', sub,
+          '<p><b>Ne le consommez pas et ne l’utilisez pas.</b></p><p>Que faire : ' + todo + '</p>' + comp + bad + stamp);
+      case 'probable':
+        return resBox('maybe', 'i-alert', 'Votre produit est peut‑être concerné', sub,
+          '<p>Relisez le lot sur l’emballage, caractère par caractère. <b>Dans le doute, ne le consommez pas</b> et rapportez-le au magasin.</p><p>Que faire : ' + todo + '</p>' + comp + bad + stamp);
+      case 'absent':
+        return resBox('none', 'i-check', x.lot ? 'Votre lot ne figure pas dans ce rappel' : 'Votre date limite ne figure pas dans ce rappel',
+          x.lot ? 'Lot <span class="code">' + esc(x.lot) + '</span>' + (x.date ? ' · date ' + esc(AP.fmtLotDate(x.date)) : '') : sub,
+          '<p>D’après la fiche, seuls les lots et dates listés plus haut sont rappelés. Vérifiez que vous avez bien recopié l’emballage.</p>' +
+          '<p>Une fiche peut être complétée plus tard avec de nouveaux lots' + (g ? ' : suivez ce produit pour être alerté.' : '.') + '</p>' +
+          '<p class="muted">Cela ne garantit pas que le produit est sans danger.</p>' + bad + keep + stamp);
+      case 'sanslot':
+        return resBox('bad', 'i-alert', 'La fiche ne précise pas de lot', 'Considérez que tous les produits de ce rappel sont concernés',
+          '<p>Que faire : ' + todo + '</p>' + comp + stamp);
+      default:
+        return resBox('warn', 'i-alert', x.need === 'date' ? 'Indiquez la date limite' : x.need === 'lot' ? 'Indiquez le numéro de lot' : 'Indiquez le lot ou la date limite',
+          x.need === 'date' ? 'Cette fiche identifie les produits rappelés par leur date limite.' : x.need === 'lot' ? 'La date seule ne suffit pas : cette fiche liste des numéros de lot.' : 'Ils sont imprimés près de la date limite, souvent sous le code-barres ou sur le couvercle.', bad);
+    }
+  }
+  function runLot() {
+    const f = $('#lotForm'); if (!f) return;
+    const r = S.byId.get(f.dataset.r); if (!r) return;
+    const input = { lot: $('#lotIn').value, date: $('#lotDate').value, gtin: f.dataset.g };
+    const x = AP.lotCheck(r, input);
+    $('#lotRes').innerHTML = lotResult(r, x);
+    if (f.dataset.g && x.verdict !== 'incomplet') {
+      S.lastLot = { code: f.dataset.g, rid: r.id, lot: x.lot, date: x.date ? AP.fmtLotDate(x.date) : '', verdict: x.verdict, at: Date.now() };
+      const k = AP.stripZ(f.dataset.g);
+      let changed = false;
+      S.products.forEach((p) => { if (AP.stripZ(p.code) === k) { p.lotCheck = S.lastLot; changed = true; } });
+      if (changed) { kv.set('products', S.products); renderProducts(); }
+    }
+    const box = $('#lotRes'); if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  async function readLotPhoto(file) {
+    if (S.lotBusy || S.tkBusy) { toast('Lecture déjà en cours…'); return; }
+    const out = $('#lotRead'); if (!out) return;
+    S.lotBusy = true;
+    S.ocrSink = (txt) => { if ($('#lotRead')) $('#lotRead').innerHTML = '<p class="muted">' + esc(txt.replace('du ticket', 'de l’emballage')) + '</p>'; };
+    S.ocrSink('Préparation de la photo…');
+    try {
+      const text = await recognize(await prepImage(file, false));
+      const got = AP.lotRead(text);
+      const box = $('#lotRead'); if (!box) return;
+      const lots = got.lots.concat(got.cands);
+      if (!lots.length && !got.dates.length) {
+        box.innerHTML = '<p class="muted">Rien de lisible. Les lots imprimés en petits points sont souvent difficiles à lire : recopiez-les à la main.</p>';
+        return;
+      }
+      const fillLot = !$('#lotIn').value.trim() && got.lots[0], fillDate = !$('#lotDate').value.trim() && got.dates[0];
+      if (fillLot) $('#lotIn').value = got.lots[0];
+      if (fillDate) $('#lotDate').value = got.dates[0];
+      box.innerHTML = '<p class="muted">Lu sur la photo' + (fillLot || fillDate ? ' (vérifiez que c’est exact)' : '') + '. Touchez pour remplir :</p><div class="chips wrap">' +
+        lots.map((l) => '<button class="chip" type="button" data-lotfill="' + esc(l) + '"><small>lot</small>' + esc(l) + '</button>').join('') +
+        got.dates.map((d) => '<button class="chip" type="button" data-datefill="' + esc(d) + '"><small>date</small>' + esc(d) + '</button>').join('') + '</div>';
+      if (fillLot || fillDate) runLot();
+    } catch (e) {
+      console.warn('OCR lot', e);
+      if ($('#lotRead')) $('#lotRead').innerHTML = '<p class="muted">Lecture de la photo impossible ici. Recopiez le lot et la date à la main.</p>';
+    } finally { S.lotBusy = false; S.ocrSink = null; }
+  }
+  function lotClick(e) {
+    const t = e.target.closest('[data-lot],[data-lotfill],[data-datefill]');
+    if (!t) return false;
+    const d = t.dataset;
+    if (d.lot) { S.lotGtin = d.lotG || ''; S.lotFocus = true; open(d.lot); }
+    else if (d.lotfill) { $('#lotIn').value = d.lotfill; runLot(); }
+    else if (d.datefill) { $('#lotDate').value = d.datefill; runLot(); }
+    return true;
   }
   async function share(r) {
     const url = ficheUrl(r), text = 'Rappel de produit : ' + r.title + (r.brand ? ' (' + r.brand + ')' : '');
@@ -421,8 +539,8 @@
       const all = recs.every((r) => r.ended);
       box.innerHTML = resBox('bad', 'i-alert', all ? 'Ce produit a fait l’objet d’un rappel' : 'Ce produit fait l’objet d’un rappel',
         'Code <span class="code">' + esc(code) + '</span>',
-        name + '<p>Comparez le lot et la date limite avec la fiche : un rappel ne concerne parfois que certains lots.</p>' +
-        recs.map((r) => card(r, AP.storeKeys(S.prefs))).join('') + followBtn(code));
+        name + '<p>Un rappel ne concerne parfois que certains lots. Vérifiez le vôtre :</p>' +
+        recs.map((r) => card(r, AP.storeKeys(S.prefs)) + (r.partial ? '' : '<button class="btn red wide" type="button" data-lot="' + esc(r.id) + '" data-lot-g="' + esc(code) + '"><svg class="ico"><use href="#i-check"/></svg>Vérifier mon lot</button>')).join('') + followBtn(code));
     } else {
       const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
       box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
@@ -491,15 +609,18 @@
     else progress('Préparation de la lecture… (la première fois, quelques Mo à télécharger)', 0.08);
   }
   function progress(txt, frac) {
+    if (S.ocrSink) { S.ocrSink(txt, frac); return; }
     $('#tkProg').hidden = false; $('#tkProgTxt').textContent = txt;
     $('#tkBar').style.width = Math.max(3, Math.min(100, Math.round(frac * 100))) + '%';
   }
   // Réduction, niveaux de gris et contraste : la lecture est plus rapide et plus fiable.
-  async function prepImage(file) {
+  async function prepImage(file, show = true) {
     const url = URL.createObjectURL(file);
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; });
-    const img = $('#tkImg'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-    img.src = url; img.dataset.url = url; img.hidden = false;
+    if (show) {
+      const img = $('#tkImg'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+      img.src = url; img.dataset.url = url; img.hidden = false;
+    } else setTimeout(() => URL.revokeObjectURL(url), 0);
     const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
@@ -525,7 +646,7 @@
     finally { try { await w.terminate(); } catch (e) { /* déjà arrêté */ } }
   }
   async function readTicketImage(file) {
-    if (S.tkBusy) { toast('Lecture déjà en cours…'); return; }
+    if (S.tkBusy || S.lotBusy) { toast('Lecture déjà en cours…'); return; }
     S.tkBusy = true;
     // Plusieurs photos d'un même ticket en moins de 5 minutes : les produits s'ajoutent.
     const append = S.tkShot && Date.now() - S.tkShot < 5 * 60000 && $('#tkText').value.trim();
@@ -634,6 +755,7 @@
       hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b></p>' + card(h.r, keys) +
         '<div class="tm-foot"><span class="badge ' + (h.level === 'forte' ? 'fill' : 'red') + '">Correspondance ' + h.level +
         (h.store === 2 ? ' · vendu chez ' + esc(tkLabel(t.store)) : '') + '</span>' +
+        '<button class="btn sm primary" type="button" data-lot="' + esc(h.r.id) + '">Vérifier mon lot</button>' +
         '<button class="btn sm ghost" type="button" data-tk-dismiss="' + esc(h.r.id) + '" data-tk="' + esc(t.id) + '">Ce n’est pas mon produit</button></div></div>').join('') +
       summary + watch);
   }
@@ -711,7 +833,8 @@
   function follow(code, name) {
     const k = AP.stripZ(code);
     if (S.products.some((p) => AP.stripZ(p.code) === k)) { toast('Ce produit est déjà suivi.'); return; }
-    S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0 });
+    const lc = S.lastLot && AP.stripZ(S.lastLot.code) === k ? S.lastLot : null;
+    S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0, lotCheck: lc });
     kv.set('products', S.products); renderProducts();
     toast('Produit suivi : vous serez alerté s’il est rappelé.');
     $$('[data-follow-code="' + code + '"]').forEach((b) => { b.disabled = true; b.textContent = 'Produit déjà suivi'; b.className = 'btn ghost wide'; });
@@ -730,9 +853,12 @@
     const followed = new Set(S.products.map((p) => AP.stripZ(p.code)));
     $('#products').innerHTML = S.products.length ? S.products.map((p) => {
       const st = statusOf(p);
-      const txt = st === 'rappel' ? 'Rappel trouvé : touchez Vérifier pour voir la fiche'
+      const lc = st === 'rappel' && p.lotCheck ? p.lotCheck : null;
+      const LV = { concerne: 'concerné par le rappel', probable: 'peut-être concerné', absent: 'absent de la fiche de rappel', sanslot: 'fiche sans lot précis : concerné' };
+      const txt = lc && LV[lc.verdict] ? 'Rappel pour ce code-barres · votre lot ' + (lc.lot || lc.date) + ' : ' + LV[lc.verdict]
+        : st === 'rappel' ? 'Rappel trouvé : touchez Vérifier, puis vérifiez votre lot'
         : st === 'ok' ? 'Aucun rappel officiel connu · vérifié ' + fmtAgo(p.checked) : 'Pas encore vérifié';
-      return '<div class="prod' + (st === 'rappel' ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small></div>' +
+      return '<div class="prod' + (st === 'rappel' && !(lc && lc.verdict === 'absent') ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small></div>' +
         '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
         '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
     }).join('') : '<p class="empty">Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit ».</p>';
@@ -910,7 +1036,7 @@
       if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) { e.preventDefault(); open(e.target.dataset.id); }
     });
     document.addEventListener('click', (e) => {
-      if (ticketClick(e)) return;
+      if (ticketClick(e) || lotClick(e)) return;
       const t = e.target.closest('[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-ens],[data-try],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
@@ -952,6 +1078,10 @@
     $('#manual').addEventListener('submit', (e) => { e.preventDefault(); $('#code').blur(); checkCode($('#code').value); });
     $('#locBtn').addEventListener('click', locate);
     bindTicket();
+    document.addEventListener('submit', (e) => { if (e.target && e.target.id === 'lotForm') { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); runLot(); } });
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'lotPhoto') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readLotPhoto(f); }
+    });
     $('#checkAll').addEventListener('click', checkAll);
     $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked));
     [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); }));

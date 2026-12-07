@@ -7,6 +7,7 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 ## Fonctions
 
 - **Scanner un produit** : code-barres par caméra, photo ou saisie. Le résultat est « rappel trouvé » ou « aucun rappel officiel connu », jamais « produit sûr ».
+- **Vérifier son lot** : le numéro de lot et la date limite de l'emballage, recopiés ou photographiés, disent si **votre** produit est concerné par le rappel.
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
@@ -42,13 +43,24 @@ Pour tester sur un ordinateur : `python3 -m http.server 8000` dans le dossier, p
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests de la lecture des tickets et du rapprochement (`node --test tests/*.test.js`) |
+| `tests/` | Tests des tickets, du rapprochement et de la vérification du lot (`node --test tests/*.test.js`) |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données
 
 - Jeu de données : `rappelconso-v2-gtin-espaces` sur data.economie.gouv.fr, avec repli sur `rappelconso-v2-gtin-trie`.
 - Les noms techniques des champs ne sont pas codés en dur : `core.js` les reconnaît d'après leur nom ou leur libellé (`RULES`). Si un champ s'affiche vide alors qu'il existe sur RappelConso, ajoutez son nom dans `RULES`.
+
+## Vérification du lot
+
+Un rappel ne concerne souvent que certains lots ou certaines dates.
+
+1. Bouton **« Vérifier mon lot »** au scan et sous chaque correspondance de ticket, ou bloc **« Mon produit est-il concerné ? »** dans chaque fiche.
+2. L'utilisateur recopie ou photographie le lot et la date limite (DLC ou DDM). La photo est lue sur le téléphone.
+3. `AP.lotEntries` découpe le champ « identification des produits » de la fiche (GTIN $ lot $ date, produits séparés par `|`) : lots simples ou multiples, plages, préfixes, « tous les lots », dates au jour ou au mois, plages de dates.
+4. `AP.lotCheck` rend un verdict prudent : **concerné**, **peut-être concerné** (lot à un caractère près, O/0, I/1…), **lot absent de la fiche**, **fiche sans lot précis** ou **incomplet**. Jamais « produit sûr ».
+
+Le format réel du champ reste à vérifier sur de vraies fiches RappelConso (voir la spécification, §11).
 
 ## Lecture des tickets de caisse
 

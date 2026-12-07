@@ -488,6 +488,196 @@ var AP = (function () {
     return { store: store, date: date, lines: lines.slice(0, 80) };
   }
 
+
+  /* ---------- Vérification du lot (« mon produit est-il vraiment concerné ? ») ----------
+     Le champ « identification des produits » de RappelConso décrit, pour chaque produit
+     rappelé, le triplet GTIN + lot + date (séparateur « $ », produits séparés par « | »).
+     On le découpe sans supposer d'ordre fixe, puis on compare le lot et la date lus
+     sur l'emballage. Le verdict reste prudent : « concerné », « peut-être concerné »,
+     « lot absent de la fiche », jamais « produit sûr ». */
+  var MONTHS = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12 };
+  // Dates lues dans un texte : { y, m, d } (d = 0 si seul le mois est donné), dans l'ordre d'apparition.
+  function findDates(text) {
+    var s = ' ' + norm(text) + ' ', raw = String(text || ''), out = [];
+    var re = /(^|[^\d])(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})(?!\d)|(^|[^\d])(\d{4})-(\d{2})-(\d{2})(?!\d)|(^|[^\d\/])(\d{1,2})[\/.\-](\d{4})(?!\d)/g, m;
+    while ((m = re.exec(raw))) {
+      var y, mo, d;
+      if (m[2]) { d = +m[2]; mo = +m[3]; y = +m[4]; }
+      else if (m[6]) { y = +m[6]; mo = +m[7]; d = +m[8]; }
+      else { d = 0; mo = +m[10]; y = +m[11]; }
+      if (y < 100) y += 2000;
+      if (mo >= 1 && mo <= 12 && d >= 0 && d <= 31 && y >= 2000 && y <= 2100) out.push({ y: y, m: mo, d: d, i: m.index });
+    }
+    var re2 = /\b(?:(\d{1,2}) )?(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) (\d{4})\b/g;
+    while ((m = re2.exec(s))) out.push({ y: +m[3], m: MONTHS[m[2]], d: m[1] ? +m[1] : 0, i: 1e6 + m.index });
+    return out.sort(function (a, b) { return a.i - b.i; }).map(function (x) { return { y: x.y, m: x.m, d: x.d }; });
+  }
+  function dateKey(x) { return x.y * 10000 + x.m * 100 + (x.d || 0); }
+  function sameDate(a, b) { return a.y === b.y && a.m === b.m && (!a.d || !b.d || a.d === b.d); }
+  function fmtLotDate(x) { return (x.d ? String(x.d).padStart(2, '0') + '/' : '') + String(x.m).padStart(2, '0') + '/' + x.y; }
+  function inDates(x, lo, hi) {
+    var a = dateKey({ y: lo.y, m: lo.m, d: lo.d || 1 }), b = dateKey({ y: hi.y, m: hi.m, d: hi.d || 31 });
+    return dateKey({ y: x.y, m: x.m, d: x.d || 15 }) >= a && dateKey({ y: x.y, m: x.m, d: x.d || 15 }) <= b;
+  }
+  // Lot normalisé : majuscules, sans accent, sans espace ni ponctuation, sans « LOT » devant.
+  function lotNorm(s) {
+    return String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/^\s*(N(UMERO|O|°)?S?\s*(DE\s*)?)?(LOTS?|SERIES?)\s*(N(O|°)\s*)?[:.]?\s*/, '')
+      .replace(/[^A-Z0-9]/g, '');
+  }
+  // Confusions fréquentes de lecture (photo ou œil) : O/0, I/L/1, S/5, B/8, Z/2.
+  function lotLoose(s) { return lotNorm(s).replace(/O|Q|D/g, '0').replace(/I|L/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2').replace(/G/g, '6'); }
+  // « 2025-14 » -> { p: '2025', n: 14, w: 2 } : préfixe + numéro final, pour les plages « de … à … ».
+  function lotSplit(s) {
+    var m = String(s || '').toUpperCase().replace(/\s+/g, '').match(/^(.*?)(\d+)$/);
+    return m ? { p: lotNorm(m[1]), n: parseInt(m[2], 10), w: m[2].length } : null;
+  }
+  function inLotRange(u, lo, hi) {
+    var a = lotSplit(lo), b = lotSplit(hi), x = lotSplit(u);
+    if (a && b && x && a.p === b.p && x.p === a.p && x.n >= Math.min(a.n, b.n) && x.n <= Math.max(a.n, b.n)) return true;
+    var U = lotNorm(u), L = lotNorm(lo), H = lotNorm(hi);
+    return U.length === L.length && L.length === H.length && /^\d+$/.test(U + L + H) && U >= (L < H ? L : H) && U <= (L < H ? H : L);
+  }
+  var LOT_ALL = /\b(tous|toutes) (les )?(lots|numeros|references|dates|produits)\b|\bensemble des (lots|produits)\b|\bquel que soit (le|son) (lot|numero)\b|\btout lot\b/;
+  var LOT_WORD = /^(lots?|n|no|numeros?|de|du|des|serie|series|reference|references|ref|et|ou|le|la|les|a|au|aux|sur|produits?|fabrication|code|codes|date|dates|limite|consommation|durabilite|minimale|ddm|dlc|dluo|a consommer|jusqu|avant|fin)$/;
+  function addLotText(text, e) {
+    var raw = String(text || '').trim(), n = norm(raw);
+    if (!n) return;
+    if (LOT_ALL.test(n)) { e.all = true; return; }
+    // « numéros de série commençant par 2506 », « 2506… »
+    var pre = raw.match(/commen[cç]ant (?:par|avec)\s*:?\s*([A-Za-z0-9][A-Za-z0-9\-\/.]*)/i);
+    if (pre) { e.prefixes.push(lotNorm(pre[1])); raw = raw.replace(pre[0], ' '); }
+    raw.replace(/([A-Za-z0-9][A-Za-z0-9\-\/.]{1,})\s*(?:…|\.\.\.)/g, function (all, p) { e.prefixes.push(lotNorm(p)); return ' '; });
+    raw = raw.replace(/([A-Za-z0-9][A-Za-z0-9\-\/.]{1,})\s*(?:…|\.\.\.)/g, ' ');
+    // Plages : « de X à Y », « du X au Y », « X à Y »
+    raw = raw.replace(/\b(du|de|des|au|aux|à|a)\s+(n°\s*)?(lots?|numéros?|numeros?|séries?|series?)\s+/gi, '$1 ');
+    var rr = /(?:\b(?:de|du|des lots?)\s+)?([A-Za-z0-9][A-Za-z0-9\-\/.]*\d)\s+(?:à|a|au|jusqu'?au?)\s+([A-Za-z0-9][A-Za-z0-9\-\/.]*\d)/gi, m;
+    while ((m = rr.exec(raw))) e.ranges.push([m[1], m[2]]);
+    raw = raw.replace(rr, ' ');
+    raw.split(/[,;+]|\bet\b|\bou\b|\s\/\s|\s-\s/i).forEach(function (chunk) {
+      var c = chunk.replace(/^\s*(n(?:uméro|umero|°|o)?s?\.?\s*(de\s*)?)?(lots?|séries?|series?)\b\s*(n°|no)?\s*:?\s*/i, '').trim();
+      if (!c) return;
+      var toks = c.split(/\s+/).filter(function (t) { return !LOT_WORD.test(norm(t)); });
+      // Plusieurs lots séparés par des espaces, chacun avec un chiffre (« 4521 4522 ») : on les sépare.
+      var parts = toks.length > 1 && toks.every(function (t) { return /\d/.test(t) && lotNorm(t).length >= 3; }) ? toks : [toks.join(' ')];
+      parts.forEach(function (p) {
+        var k = lotNorm(p);
+        if (k.length >= 2 && /\d/.test(k) && e.lots.indexOf(k) < 0) e.lots.push(k);
+      });
+    });
+  }
+  function lotEntries(r) {
+    var src = String((r && r.ident) || '').trim();
+    if (!src) return [];
+    return src.split(/\s*\|\s*/).filter(Boolean).map(function (seg) {
+      var e = { raw: seg, gtin: '', lots: [], ranges: [], prefixes: [], all: false, dates: [], dateRanges: [], dateType: '' };
+      seg.split('$').map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (p) {
+        var digits = p.replace(/\s/g, '');
+        if (!e.gtin && /^\d{8,14}$/.test(digits) && validGTIN(digits)) { e.gtin = digits; return; }
+        var n = norm(p), ds = findDates(p);
+        var typ = n.match(/\b(date limite de consommation|dlc|date de durabilite minimale|ddm|dluo|a consommer de preference avant|date de fabrication|date de production|date d emballage|date de conditionnement)\b/);
+        if (typ) e.dateType = e.dateType || typ[1];
+        if (ds.length) {
+          if (ds.length === 2 && /\b(et|au|a|jusqu)\b/.test(n)) e.dateRanges.push(ds);
+          else ds.forEach(function (d) { e.dates.push(d); });
+          // Le reste du texte peut contenir un lot (« Lot 4521 DDM 30/06/2027 »).
+          p = p.replace(/\d{1,4}[\/.\-]\d{1,2}([\/.\-]\d{2,4})?/g, ' ')
+            .replace(/(date limite de consommation|date de durabilit[ée] minimale|dlc|ddm|dluo|à consommer de préférence avant|entre le|et le|du|au|le)\b/gi, ' ');
+          if (!/\d/.test(p)) return;
+        } else if (typ && !/\d/.test(p)) return;
+        addLotText(p, e);
+      });
+      return e;
+    });
+  }
+  function lotInfo(e) { return e.all || e.lots.length || e.ranges.length || e.prefixes.length; }
+  // Rapproche un lot saisi d'une entrée de la fiche. Retourne le meilleur type de correspondance.
+  var LOT_RANK = { all: 5, exact: 5, range: 4, prefix: 4, loose: 2, partial: 1 };
+  function lotHit(u, e) {
+    var U = lotNorm(u), best = '', what = '';
+    if (!U) return { how: '', what: '' };
+    function take(how, w) { if (!best || LOT_RANK[how] > LOT_RANK[best]) { best = how; what = w; } }
+    if (e.all) take('all', 'tous les lots');
+    e.lots.forEach(function (L) {
+      if (U === L) take('exact', L);
+      else if (lotLoose(U) === lotLoose(L)) take('loose', L);
+      else if (L.length >= 4 && U.length >= 4 && (U.indexOf(L) >= 0 || L.indexOf(U) >= 0)) take('partial', L);
+    });
+    e.ranges.forEach(function (rg) { if (inLotRange(u, rg[0], rg[1])) take('range', rg[0] + ' à ' + rg[1]); });
+    e.prefixes.forEach(function (P) { if (P && U.indexOf(P) === 0) take('prefix', P + '…'); });
+    return { how: best, what: what };
+  }
+  function dateHit(x, e) {
+    if (!x) return '';
+    if (!e.dates.length && !e.dateRanges.length) return '';
+    if (e.dates.some(function (d) { return sameDate(x, d); })) return 'ok';
+    if (e.dateRanges.some(function (rg) { return inDates(x, rg[0], rg[1]); })) return 'ok';
+    return 'diff';
+  }
+  /* Verdict pour un rappel r et ce que l'utilisateur lit sur l'emballage.
+     input : { lot, date (texte), gtin }
+     verdict : 'concerne' | 'probable' | 'absent' | 'sanslot' | 'incomplet' */
+  function lotCheck(r, input) {
+    input = input || {};
+    var lot = String(input.lot || '').trim(), dTxt = String(input.date || '').trim();
+    var dl = dTxt ? findDates(dTxt) : [], date = dl[0] || null;
+    var all = lotEntries(r), g = stripZ(input.gtin), entries = all;
+    if (g && all.some(function (e) { return e.gtin; })) {
+      var mine = all.filter(function (e) { return !e.gtin || stripZ(e.gtin) === g; });
+      if (mine.length) entries = mine;
+    }
+    var withLot = entries.filter(lotInfo), withDate = entries.filter(function (e) { return e.dates.length || e.dateRanges.length; });
+    var res = { verdict: '', how: '', what: '', entries: entries, lot: lotNorm(lot), date: date, dateBad: !!(dTxt && !date) };
+    if (!withLot.length && !withDate.length) { res.verdict = 'sanslot'; return res; }
+    if (!lot && !date) { res.verdict = 'incomplet'; return res; }
+    if (lot && withLot.length) {
+      var strong = null, weak = null;
+      withLot.forEach(function (e) {
+        var h = lotHit(lot, e); if (!h.how) return;
+        var dh = dateHit(date, e), item = { e: e, how: h.how, what: h.what, date: dh };
+        if (LOT_RANK[h.how] >= 4) { if (!strong || (strong.date === 'diff' && dh !== 'diff')) strong = item; }
+        else if (!weak || LOT_RANK[h.how] > LOT_RANK[weak.how]) weak = item;
+      });
+      var pick = strong || weak;
+      if (pick) {
+        res.how = pick.how; res.what = pick.what; res.dateCheck = pick.date;
+        res.verdict = strong && pick.date !== 'diff' ? 'concerne' : 'probable';
+        return res;
+      }
+      // Lot absent de la liste : la date peut quand même concorder (lot mal recopié ?).
+      res.dateCheck = date && withLot.some(function (e) { return dateHit(date, e) === 'ok'; }) ? 'ok' : '';
+      res.verdict = res.dateCheck === 'ok' ? 'probable' : 'absent';
+      res.how = res.dateCheck === 'ok' ? 'date' : '';
+      return res;
+    }
+    // Pas de lot saisi, ou fiche sans lot mais avec des dates : on décide sur la date.
+    if (date && withDate.length) {
+      var ok = withDate.some(function (e) { return dateHit(date, e) === 'ok'; });
+      res.dateCheck = ok ? 'ok' : 'diff'; res.how = 'date';
+      res.verdict = ok ? (withLot.length ? 'probable' : 'concerne') : (withLot.length && !lot ? 'incomplet' : 'absent');
+      if (res.verdict === 'incomplet') res.need = 'lot';
+      return res;
+    }
+    if (!withLot.length) { res.verdict = lot && !date ? 'incomplet' : 'sanslot'; res.need = 'date'; return res; }
+    res.verdict = 'incomplet'; res.need = 'lot';
+    return res;
+  }
+  // Texte lu sur une photo de l'emballage -> lots et dates candidats, du plus probable au moins probable.
+  function lotRead(text) {
+    var raw = String(text || '').replace(/[|«»“”]/g, ' '), lots = [], cands = [];
+    function add(arr, v) { var k = lotNorm(v); if (k.length >= 3 && /\d/.test(k) && arr.indexOf(k) < 0 && lots.indexOf(k) < 0) arr.push(k); }
+    var re = /\b(?:LOT|L0T|LOTE|LOTTO|BATCH|N°\s*LOT)\b\s*(?:N°|NO)?\s*[:.]?\s*([A-Z0-9][A-Z0-9\-\/.]{2,15})/gi, m;
+    while ((m = re.exec(raw))) add(lots, m[1]);
+    raw.replace(/\b(L\s?\d[A-Z0-9]{2,12})\b/g, function (a, v) { add(lots, v); return a; });
+    var dates = findDates(raw);
+    var noDates = raw.replace(/\d{1,4}[\/.\-]\d{1,2}([\/.\-]\d{2,4})?/g, ' ').replace(/\b\d{1,2}[:h]\d{2}\b/g, ' ');
+    noDates.split(/\s+/).forEach(function (t) {
+      var k = lotNorm(t);
+      if (k.length >= 4 && k.length <= 16 && /\d/.test(k) && !/^\d{8}$|^\d{12,14}$/.test(k) && !/^(\d+)(G|KG|ML|CL|L|MG|KCAL|KJ)$/.test(k)) add(cands, t);
+    });
+    return { lots: lots, cands: cands.slice(0, 8), dates: dates.map(fmtLotDate).filter(function (v, i, a) { return a.indexOf(v) === i; }) };
+  }
+
   /* ---------- Vérification des nouveaux rappels (app + arrière-plan) ---------- */
   function reasons(r, prefs, prodSet, tickets) {
     var why = [];
@@ -538,7 +728,8 @@ var AP = (function () {
     lookupOnline: lookupOnline, downloadIndex: downloadIndex, lookupIndex: lookupIndex,
     checkNew: checkNew, reasons: reasons, getJSON: getJSON,
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
-    ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay
+    ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
+    findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate
   };
 })();
 if (typeof self !== 'undefined') self.AP = AP;

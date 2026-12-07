@@ -258,3 +258,21 @@ main{max-width:720px;margin:0 auto}
   .switch input,.switch input::after,.toast{transition:none}
 }
 
+.lotbox{margin:14px 0;padding:14px;border:2px solid var(--ink);border-radius:16px;background:var(--card);display:grid;gap:10px;scroll-margin-top:64px}
+.lotbox h3{margin:0;display:flex;gap:8px;align-items:center;font-size:19px;font-weight:800;font-stretch:85%;line-height:1.2}
+.lotbox h3 .ico{color:var(--red);flex:none}
+.lotbox>p{margin:0}
+.lotbox .row2{margin:0}
+.lot-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.lot-grid label{display:grid;gap:4px;font-size:14px;font-weight:700;color:var(--mute)}
+.lot-grid label small{font-weight:500}
+.lot-grid input{width:100%;min-height:50px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:17px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.lot-grid input:focus{outline:none;border-color:var(--ink)}
+@media (max-width:380px){.lot-grid{grid-template-columns:minmax(0,1fr)}}
+.lot-read{display:grid;gap:6px}
+.lot-read .chips{padding:0}
+.lot-read .chip small{font-weight:500;color:var(--mute);margin-right:4px}
+#lotRes .res{margin:2px 0 0}
+.res.maybe{border-color:var(--ink)}.res.maybe .res-head{background:var(--yellow);color:#16171b}
+.res-body p{margin:0}
+.lot-stamp{font-size:13px;color:var(--mute)}

@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.3 — 8 décembre 2026 (alerte à l'approche d'un magasin, application fermée, voir §6.3.1)*
 *Version 1.2 — 6 décembre 2026 (scan du ticket de caisse réalisé dans l'app V1.1, voir §12.1)*
 
 ## 1. Objectif
@@ -151,6 +152,19 @@ Choix recommandés :
 5. ⚠️ **Règle de sécurité** : le filtre par magasin **met en avant**, il ne **masque** jamais. Les rappels nationaux ou sans distributeur précis restent visibles, car les listes de distributeurs sont parfois incomplètes.
 6. Option : « Mes magasins habituels » (2 à 3 enseignes) pour les notifications.
 
+#### 6.3.1 Alerte à l'approche d'un magasin ✅ (APK 1.3.0)
+
+Option de l'écran Magasin, désactivée par défaut : « Me prévenir quand j'approche d'un magasin concerné par un rappel, même application fermée ».
+
+1. **Surveillance native** : géorepérage du système (Google Play services, `play-services-location`). Android réveille LotCheck ; aucun service permanent.
+2. **Zones** : 95 magasins au plus (limite système : 100 zones), les plus proches, seulement les enseignes citées par au moins un rappel en cours ; rayon 300 m ; transitions « entrée » et « présence 2 min ».
+3. **Magasins** : OpenStreetMap (Overpass), rayon 3 km, position **arrondie à ~100 m**. Nouvelle recherche en sortant d'une zone de suivi de 0,5 à 2 km, ou après 7 jours (JobScheduler, réseau requis). Zones remises au redémarrage et à la mise à jour de l'app.
+4. **Données** : à chaque synchronisation, l'app (`approche.js`) envoie au code natif, par enseigne, le nombre de rappels en cours, 3 titres et le nombre de rappels à distribution large qui ne la citent pas. Les motifs d'enseigne de `core.js` sont relus tels quels en Java. Liste de plus de 30 jours : plus d'alerte.
+5. **Notification** : « Carrefour Market … à proximité — N rappels en cours citent Carrefour. Vérifiez avant d'acheter. », titres, rappels vendus partout (**jamais masqués**), date de la liste et source RappelConso. La toucher ouvre l'app avec ce magasin en tête. Application ouverte : bandeau.
+6. **Limites d'envoi** : 6 h par magasin, 3 h par enseigne, 6 par 24 h ; rien au-delà de ~32 km/h (passage en voiture) sauf présence de 2 min.
+7. **Autorisations** : position précise, « Toujours autoriser » (Android 10+), notifications. Play Store : déclaration et vidéo justificative obligatoires pour la localisation en arrière-plan.
+8. **Tests** : `tests/approche.test.js` et `ApprocheRulesTest` (JUnit, lancé par le workflow APK).
+
 ### 6.4 Notifications
 
 Déclencheurs :
@@ -192,7 +206,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 ## 9. Cadre légal et conformité
 
 - **Licence des données** : vérifier la licence affichée sur le jeu de données (généralement la Licence Ouverte Etalab). Elle impose de **citer la source** (« Source : RappelConso — DGCCRF ») et la date de mise à jour.
-- **RGPD** : la géolocalisation, l'historique de scan et les tickets de caisse sont des données personnelles. Il faut un consentement explicite, le traitement local quand c'est possible, une durée de conservation limitée (90 jours pour les tickets), une politique de confidentialité et une suppression de compte simple.
+- **RGPD** : la géolocalisation (y compris l'alerte à l'approche, traitée sur le téléphone ; seule une position arrondie à ~100 m part vers OpenStreetMap, et l'heure des alertes envoyées est gardée 24 h), l'historique de scan et les tickets de caisse sont des données personnelles. Il faut un consentement explicite, le traitement local quand c'est possible, une durée de conservation limitée (90 jours pour les tickets), une politique de confidentialité et une suppression de compte simple.
 - **Responsabilité** : mention dans l'app et les CGU. L'application relaie les informations officielles. Une absence de rappel ne garantit pas qu'un produit est sans danger. En cas de symptômes, il faut consulter un médecin ou appeler le 15.
 - **Médicaments** : ne pas les présenter comme couverts tant que la source ANSM n'est pas intégrée.
 
@@ -207,7 +221,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 4. Notifications par catégorie et « Mes produits »
 
 **V2**
-5. Localisation et filtre par enseigne (OpenStreetMap)
+5. Localisation et filtre par enseigne (OpenStreetMap) — ✅ alerte à l'approche d'un magasin, application fermée (APK 1.3.0)
 6. « Mes magasins habituels »
 7. Intégration ANSM (médicaments)
 

@@ -4,7 +4,7 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.2.0-approche';
+const VERSION = 'lotcheck-v1.3.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'

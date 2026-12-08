@@ -7,7 +7,6 @@
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   const kv = AP.kv;
   const VIEWS = ['rappels', 'scanner', 'ticket', 'magasins', 'produits', 'reglages'];
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   // Application Android (APK Capacitor) : WebView sans service worker ni notifications web.
   // Les alertes y passent par le plugin natif LocalNotifications.
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -930,19 +929,42 @@
     }
   }
   // Recherche OpenStreetMap : par le téléphone dans l'APK (User-Agent et Referer propres, exigés par Overpass depuis juin 2026).
+  // Serveurs l'un après l'autre (AP.OVERPASS_SERVERS), second essai si un serveur est saturé.
   async function overpass(ql) {
     if (SYS) {
       try { const r = await SYS.overpass({ query: ql }); return JSON.parse(r.json); }
       catch (e) { throw new Error(errMsg(e)); }
     }
-    const errs = [];
-    for (const ep of OVERPASS) {
-      try {
-        return await AP.getJSON(ep, 30000, { method: 'POST', referrerPolicy: 'strict-origin-when-cross-origin',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: 'data=' + encodeURIComponent(ql) });
-      } catch (e) { errs.push(new URL(ep).host + ' : ' + (e && e.name === 'AbortError' ? 'délai dépassé' : errMsg(e))); }
+    const errs = [], t0 = Date.now();
+    let empty = null;
+    for (const ep of AP.OVERPASS_SERVERS) {
+      if (Date.now() - t0 > 100000) break;
+      const host = new URL(ep).host;
+      let err = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        let r;
+        try {
+          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+          r = await fetch(ep, { method: 'POST', signal: ctl.signal, referrerPolicy: 'strict-origin-when-cross-origin',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: 'data=' + encodeURIComponent(ql) })
+            .finally(() => clearTimeout(timer));
+        } catch (e) { err = e && e.name === 'AbortError' ? 'délai dépassé' : 'pas de réponse'; break; }
+        const text = await r.text().catch(() => '');
+        if (r.status !== 200) {
+          const d = AP.textSnippet(text);
+          err = 'HTTP ' + r.status + (d !== 'vide' ? ' (' + d + ')' : '');
+          if (attempt === 0 && AP.overpassRetryable(r.status)) { await new Promise((ok) => setTimeout(ok, 4000)); continue; }
+          break;
+        }
+        const a = AP.overpassAnswer(text);
+        if (a.error) { err = a.error; break; }
+        if (a.empty && AP.overpassRegional(ep)) { empty = a.json; break; }
+        return a.json;
+      }
+      if (err) errs.push(host + ' : ' + err);
     }
-    throw new Error(errs.join(' ; '));
+    if (empty) return empty;
+    throw new Error(errs.join(' ; ') || 'aucun serveur disponible');
   }
   async function locate() {
     const btn = $('#locBtn'), lbl = btn.querySelector('span');
@@ -962,8 +984,21 @@
     $('#storeErr').hidden = true;
     let j;
     try { j = await overpass(AP.overpassQuery(lat, lon, 3000)); }
-    catch (e) { throw new Error('Recherche des magasins impossible : ' + errMsg(e) + '.'); }
+    catch (e) {
+      // Serveurs indisponibles : derniers magasins trouvés près d'ici (moins de 1 km, 60 jours), signalés comme tels.
+      const c = await kv.get('storesCache');
+      if (c && c.stores && c.stores.length && Date.now() - c.at < 60 * 86400000 && AP.distance(lat, lon, c.lat, c.lon) < 1000) {
+        S.stores = c.stores.map((x) => Object.assign({}, x, { dist: AP.distance(lat, lon, x.lat, x.lon) })).sort((a, b) => a.dist - b.dist);
+        renderStores();
+        $('#storeErr').hidden = false;
+        $('#storeErr').textContent = 'Serveurs OpenStreetMap indisponibles pour le moment : voici les magasins trouvés ici le ' +
+          new Date(c.at).toLocaleDateString('fr-FR') + '. Réessayez plus tard pour une liste à jour.';
+        return;
+      }
+      throw new Error('Recherche des magasins impossible : ' + errMsg(e) + '. Les serveurs publics d’OpenStreetMap sont souvent saturés le soir : réessayez dans quelques minutes.');
+    }
     S.stores = AP.parseStores(j, lat, lon, 25);
+    if (S.stores.length) kv.set('storesCache', { at: Date.now(), lat, lon, stores: S.stores });
     renderStores();
     if (!S.stores.length) { $('#storeErr').hidden = false; $('#storeErr').textContent = 'Aucun magasin d’une enseigne connue à moins de 3 km dans OpenStreetMap. Choisissez vos enseignes ci-dessous.'; }
     else toast(S.stores.length + ' magasin' + (S.stores.length > 1 ? 's' : '') + ' trouvé' + (S.stores.length > 1 ? 's' : '') + ' autour de vous.');

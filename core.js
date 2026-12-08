@@ -752,6 +752,30 @@ var AP = (function () {
     return kept.slice(0, max || 25);
   }
 
+  // Serveurs et lecture des réponses : mêmes règles que OverpassRules.java (APK).
+  // overpass.kumi.systems = autre nom d'overpass.private.coffee (même machine) ; openstreetmap.fr = France seulement.
+  var OVERPASS_SERVERS = [
+    'https://overpass.openstreetmap.fr/api/interpreter',
+    'https://overpass-api.de/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter'
+  ];
+  function overpassRegional(url) { return /openstreetmap\.fr/.test(url); }
+  function overpassRetryable(code) { return code === 429 || code === 502 || code === 503 || code === 504; }
+  function textSnippet(b) {
+    var t = String(b || '').replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!t) return 'vide';
+    return t.length > 60 ? t.slice(0, 59).trim() + '…' : t;
+  }
+  function overpassAnswer(body) {
+    var b = String(body == null ? '' : body).replace(/﻿/g, '').trim();
+    if (b.charAt(0) !== '{') return { error: 'réponse illisible (' + textSnippet(b) + ')' };
+    var j;
+    try { j = JSON.parse(b); } catch (e) { return { error: 'réponse illisible (JSON incomplet)' }; }
+    if (j.remark && /runtime error|timed out|out of memory/i.test(j.remark)) return { error: 'serveur saturé (délai dépassé)' };
+    return { json: j, empty: !(j.elements && j.elements.length) };
+  }
+
   /* ---------- Mise à jour de l'application (APK) ---------- */
   var UPDATE_API = 'https://api.github.com/repos/sairus95/alerte-panier/releases/latest';
   var UPDATE_EVERY = 12 * 3600000; // deux recherches par jour au plus (limite anonyme de GitHub : 60 appels par heure)
@@ -808,6 +832,7 @@ var AP = (function () {
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance,
+    OVERPASS_SERVERS: OVERPASS_SERVERS, overpassRegional: overpassRegional, overpassRetryable: overpassRetryable, overpassAnswer: overpassAnswer, textSnippet: textSnippet,
     UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
     releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate
   };

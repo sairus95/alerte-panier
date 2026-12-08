@@ -110,3 +110,29 @@ test('chaque fichier du service worker est copié par la compilation web et par 
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   assert.ok(html.indexOf('version.js') < html.indexOf('app.js'), 'version.js chargé avant app.js');
 });
+
+test('serveurs Overpass : distincts, identiques côté APK (Java) et web', () => {
+  const s = Array.from(AP.OVERPASS_SERVERS);
+  const hosts = s.map((u) => new URL(u).host);
+  assert.strictEqual(new Set(hosts).size, hosts.length);
+  assert.ok(!hosts.includes('overpass.kumi.systems'), 'kumi.systems = private.coffee');
+  assert.ok(AP.overpassRegional(s[0]) && !AP.overpassRegional(s[1]));
+  const java = fs.readFileSync(path.join(root, 'android/app/src/main/java/io/github/sairus95/lotcheck/systeme/OverpassRules.java'), 'utf8');
+  const jl = java.match(/SERVERS = \{([\s\S]*?)\};/)[1].match(/"(https:[^"]+)"/g).map((x) => x.slice(1, -1));
+  assert.deepStrictEqual(jl, s);
+  for (const c of [429, 502, 503, 504]) assert.ok(AP.overpassRetryable(c));
+  for (const c of [200, 400, 406, 500]) assert.ok(!AP.overpassRetryable(c));
+});
+
+test('réponses Overpass : JSON, vide, page HTML d’erreur, délai du serveur', () => {
+  const ok = AP.overpassAnswer('﻿ {"version":0.6,"elements":[{"type":"node","id":1}]}');
+  assert.strictEqual(ok.error, undefined);
+  assert.strictEqual(ok.empty, false);
+  assert.strictEqual(AP.overpassAnswer('{"elements":[]}').empty, true);
+  assert.match(AP.overpassAnswer('<!DOCTYPE HTML><html><head><title>500 Internal Server Error</title></head><body><h1>Internal Server Error</h1></body></html>').error,
+    /^réponse illisible \(500 Internal Server Error/);
+  assert.strictEqual(AP.overpassAnswer('{"elements":[],"remark":"runtime error: Query timed out in \\"query\\" at line 1 after 26 seconds."}').error, 'serveur saturé (délai dépassé)');
+  assert.strictEqual(AP.overpassAnswer('').error, 'réponse illisible (vide)');
+  assert.strictEqual(AP.overpassAnswer('{"elements":[').error, 'réponse illisible (JSON incomplet)');
+  assert.ok(AP.textSnippet('x'.repeat(200)).length <= 60);
+});

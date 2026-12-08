@@ -1,0 +1,37 @@
+# LotCheck — règles de travail pour Claude
+
+Ce dépôt est **la seule source de vérité** de LotCheck. Plusieurs conversations du projet claude.ai font évoluer l'application, et elles ne partagent pas leurs fichiers : une évolution qui n'est pas sur `main` n'existe pas pour les autres conversations, ni pour l'APK, ni pour le site.
+
+## À chaque nouvelle version ou fonctionnalité (obligatoire, sans attendre qu'on le demande)
+
+1. **Partir de `main` à jour** (`git pull`, ou un nouveau clone). Ne jamais repartir de l'aperçu claude.ai, d'une archive ou d'une copie locale ancienne.
+2. Développer, ajouter les tests de la fonctionnalité dans `tests/`, puis lancer `npm test` : tout doit passer.
+3. **Monter la version** dans `package.json` : `1.3.0` pour une fonctionnalité, `1.2.1` pour une correction. Elle donne le numéro de l'APK et le nom de la release.
+4. Mettre à jour `README.md` (fonctions, fichiers, limites) et `docs/specification-technique.md`.
+5. **Commit en français et push sur `main`**, avec les lignes d'attribution demandées par la session.
+6. GitHub fait le reste, sans autre action :
+   - `Tests et mise en ligne` : tests, puis publication du site sur GitHub Pages (le cache du service worker change à chaque commit) ;
+   - `APK Android` : compilation de l'APK, publié dans les **Releases** sous le tag `v<version>`.
+7. Vérifier que les deux workflows ont réussi (`https://api.github.com/repos/sairus95/alerte-panier/actions/runs`), puis donner à l'utilisateur la version, ce qui a changé et le lien de la release.
+8. Si la conversation a accès au projet claude.ai, mettre à jour ses documents (`claude/application-v1-readme.md`, `claude/specification-technique.md`).
+
+Si le push direct sur `main` est refusé, pousser une branche `v<version>-<sujet>` et le dire à l'utilisateur.
+
+## Rapatrier un travail fait ailleurs
+
+Une évolution faite dans une conversation sans être envoyée (aperçu claude.ai, archive, branche locale) doit être **réappliquée sur `main` à jour**, en gardant les fonctions des deux côtés en cas de conflit. Ne jamais écraser `main` avec une version plus ancienne.
+
+## Repères techniques
+
+- **Web** : `index.html`, `styles.css`, `core.js` (données et règles, partagé avec `sw.js`, testable sous Node avec `vm`), `app.js` (interface). Pas de framework, pas de bundler.
+- **Aperçu claude.ai** (artefact « LotCheck ») : tout en un fichier, avec `window.AP_PREVIEW = true` (données d'exemple fictives, réseau bloqué) et `ocr/fra.js` à côté.
+- **Android** : Capacitor 8 dans `android/`. `npm run android:sync` copie le web dans l'APK. Dans l'APK, `NATIVE` est vrai : notifications via LocalNotifications, pas de service worker.
+- **Signature APK** : clé de test du dépôt, ou clé privée via les secrets `LOTCHECK_KEYSTORE_*`.
+- La base IndexedDB garde le nom `alerte-panier` : ne pas la renommer, les données des utilisateurs seraient perdues.
+
+## Règles du produit (à respecter dans toute évolution)
+
+- Relayer **uniquement** les rappels officiels (RappelConso) et citer la source.
+- Le filtre par magasin ou par profil **met en avant, ne masque jamais** un rappel.
+- Ne jamais écrire « produit sûr » : « aucun rappel officiel connu », « lot absent de la fiche ».
+- Les données personnelles (produits, tickets, lots, foyer, position) restent sur le téléphone.

@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/*.test.js
+      - run: npm test
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -42,6 +42,10 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html styles.css core.js app.js sw.js manifest.webmanifest lib icons ocr _site/
+          # Nouveau nom de cache à chaque commit : les téléphones récupèrent la nouvelle version.
+          VERSION="$(node -p "require('./package.json').version")"
+          sed -i "s/^const VERSION = '[^']*';/const VERSION = 'lotcheck-$VERSION-${GITHUB_SHA::7}';/" _site/sw.js
+          grep -q "lotcheck-$VERSION-${GITHUB_SHA::7}" _site/sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

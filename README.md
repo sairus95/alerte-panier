@@ -14,6 +14,10 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel concerne un produit, un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
+## Faire évoluer LotCheck
+
+Chaque nouvelle version ou fonctionnalité est envoyée sur `main` dès qu'elle est prête (règles détaillées dans `CLAUDE.md`) : version montée dans `package.json`, tests, README et spécification à jour. GitHub publie alors automatiquement le site et l'APK (`v<version>` dans les Releases).
+
 ## Mettre en ligne avec GitHub Pages
 
 Le dépôt contient un workflow (`.github/workflows/pages.yml`) qui lance les tests puis publie le site à chaque envoi sur `main`.

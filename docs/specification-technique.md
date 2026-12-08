@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.4 — 8 décembre 2026 (mise à jour automatique de l'APK §6.6 ; recherche des magasins réparée §6.3)*
 *Version 1.3 — 8 décembre 2026 (alerte à l'approche d'un magasin, application fermée, voir §6.3.1)*
 *Version 1.2 — 6 décembre 2026 (scan du ticket de caisse réalisé dans l'app V1.1, voir §12.1)*
 
@@ -151,6 +152,7 @@ Choix recommandés :
 4. Mise en avant des rappels dont la liste de distributeurs contient cette enseigne.
 5. ⚠️ **Règle de sécurité** : le filtre par magasin **met en avant**, il ne **masque** jamais. Les rappels nationaux ou sans distributeur précis restent visibles, car les listes de distributeurs sont parfois incomplètes.
 6. Option : « Mes magasins habituels » (2 à 3 enseignes) pour les notifications.
+7. **Exigences d'Overpass** (depuis juin 2026) : les appels depuis un navigateur doivent porter un Referer, les autres un User-Agent propre à l'application ; sinon HTTP 406. Dans l'APK, position et recherche passent par le plugin natif `LotCheckSysteme` (User-Agent `LotCheck/<version>`, Referer du site, serveurs overpass-api.de, overpass.private.coffee, overpass.kumi.systems). Requête sur toute la zone de 3 km (`out center tags;` sans limite), tri par distance, doublons nœud/bâtiment retirés (`AP.parseStores`). Message d'erreur précis à l'écran.
 
 #### 6.3.1 Alerte à l'approche d'un magasin ✅ (APK 1.3.0)
 
@@ -176,6 +178,15 @@ Déclencheurs :
 Paramètres : choix des catégories, mode silencieux la nuit, résumé quotidien ou alertes immédiates.
 
 ---
+
+### 6.6 Mise à jour automatique de l'application ✅ (APK 1.4.0)
+
+1. **Numéro de build** : `version.js` (`self.LOTCHECK_VERSION`) porte la version de `package.json` et le numéro de build, réécrit à la compilation (APK : numéro d'exécution du workflow ; site : idem). Les notes de chaque release contiennent `<!-- lotcheck-build: {"version":"1.4.0","build":42} -->`. Une version plus haute, ou la même avec un build plus haut (étiquette republiée), est une mise à jour.
+2. **APK** : `AP.checkUpdate` interroge `https://api.github.com/repos/sairus95/alerte-panier/releases/latest` au démarrage (sans attendre RappelConso) et au retour dans l'app, deux fois par jour au plus (limite anonyme : 60 appels/h). Bandeau « Mettre à jour (taille) » / « Plus tard » (3 jours), notification unique par version si les notifications sont activées. Le bouton ouvre l'APK dans le navigateur (`LotCheckSysteme.openUrl`) ; Android exige une confirmation pour installer.
+3. **Web** : le service worker change de nom de cache à chaque déploiement ; revérifié au retour dans l'app ; bandeau « Recharger maintenant » quand une nouvelle version a pris la main.
+4. **Réglage** « Mettre à jour LotCheck automatiquement » (activé par défaut) et bouton « Rechercher une mise à jour ».
+5. **Sécurité** : seul un `.apk` des Releases de `sairus95/alerte-panier` sur github.com est proposé. Même clé de signature obligatoire.
+6. **Tests** : `tests/maj-magasins.test.js` (versions, lecture des vraies notes générées par le workflow, APK refusé hors dépôt, fichiers du service worker présents dans les copies web et Pages).
 
 ## 7. Notifications : logique serveur
 

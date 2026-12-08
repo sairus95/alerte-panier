@@ -42,6 +42,7 @@
   <span id="net" class="net" role="status"></span>
 </header>
 <div id="banner" class="banner" hidden></div>
+<div id="updBanner" class="banner upd" role="status" hidden></div>
 
 <main id="main">
   <!-- RAPPELS -->
@@ -147,6 +148,7 @@
     <p class="lead">Les rappels vendus dans votre enseigne passent en tête de liste et déclenchent une alerte. <strong>Aucun rappel n'est masqué.</strong></p>
     <div id="current"></div>
     <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Trouver les magasins autour de moi</span></button>
+    <p class="muted err" id="storeErr" role="alert" hidden></p>
     <div id="stores" class="stores"></div>
     <div class="card-set" id="apCard" hidden>
       <h2 class="h2">Alerte à l'approche d'un magasin</h2>
@@ -191,6 +193,12 @@
       <p class="muted" id="idxInfo">Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.</p>
       <button class="btn ghost wide" id="idxBtn" type="button">Télécharger la base hors ligne</button>
     </div>
+    <div class="card-set">
+      <h2 class="h2">Mises à jour</h2>
+      <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mettre à jour LotCheck automatiquement</span></label>
+      <p class="muted" id="updTxt"></p>
+      <button class="btn ghost wide" id="updBtn" type="button">Rechercher une mise à jour</button>
+    </div>
     <div class="card-set" id="installSet" hidden>
       <h2 class="h2">Installer l'application</h2>
       <p class="muted" id="installTxt"></p>
@@ -226,6 +234,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/html5-qrcode.min.js"></script>
+<script src="version.js"></script>
 <script src="core.js"></script>
 <script src="approche.js"></script>
 <script src="app.js"></script>

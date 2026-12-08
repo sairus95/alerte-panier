@@ -4,7 +4,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const out = path.join(root, 'www');
-const files = ['index.html', 'styles.css', 'core.js', 'approche.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'lib', 'icons', 'ocr'];
+const files = ['index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'lib', 'icons', 'ocr'];
 
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out);

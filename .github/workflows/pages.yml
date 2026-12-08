@@ -41,7 +41,10 @@ jobs:
       - name: Préparer le site
         run: |
           mkdir _site
-          cp -r index.html styles.css core.js app.js sw.js manifest.webmanifest lib icons ocr _site/
+          cp -r index.html styles.css version.js core.js approche.js app.js sw.js manifest.webmanifest lib icons ocr _site/
+          # Chaque fichier listé dans le service worker doit exister, sinon il ne s'installe pas.
+          node -e "const s=require('fs').readFileSync('_site/sw.js','utf8');const l=s.match(/SHELL = \[([^\]]*)\]/)[1].match(/'([^']+)'/g).map(x=>x.slice(1,-1)).filter(x=>x!=='./');const m=l.filter(f=>!require('fs').existsSync('_site/'+f));if(m.length){console.error('Fichiers manquants :',m);process.exit(1)}"
+          sed -i "s/build: 0 }/build: ${{ github.run_number }} }/" _site/version.js
           # Nouveau nom de cache à chaque commit : les téléphones récupèrent la nouvelle version.
           VERSION="$(node -p "require('./package.json').version")"
           sed -i "s/^const VERSION = '[^']*';/const VERSION = 'lotcheck-$VERSION-${GITHUB_SHA::7}';/" _site/sw.js

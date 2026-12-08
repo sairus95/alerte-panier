@@ -276,3 +276,6 @@ main{max-width:720px;margin:0 auto}
 .res.maybe{border-color:var(--ink)}.res.maybe .res-head{background:var(--yellow);color:#16171b}
 .res-body p{margin:0}
 .lot-stamp{font-size:13px;color:var(--mute)}
+.err{color:var(--red)}
+.banner.upd{background:var(--redsoft);color:var(--ink)}
+.banner.upd .btn{margin-right:8px}

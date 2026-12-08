@@ -33,6 +33,10 @@ jobs:
           npm ci
           npm test
           echo "VERSION_NAME=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - name: Numéro de build dans l'application (mise à jour automatique)
+        run: |
+          sed -i "s/build: 0 }/build: $VERSION_CODE }/" version.js
+          grep -q "build: $VERSION_CODE }" version.js
       - name: Copier l'application web dans le projet Android
         run: npm run android:sync
       - name: Clé de signature privée (si elle est enregistrée dans les secrets)
@@ -74,6 +78,8 @@ jobs:
           3. Ouvrez LotCheck. Les autorisations (caméra, position, notifications) sont demandées au moment où une fonction en a besoin.
 
           Application indépendante et non officielle : elle relaie les rappels publiés sur RappelConso.
+
+          <!-- lotcheck-build: {"version":"$VERSION_NAME","build":$VERSION_CODE} -->
           NOTES
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" "LotCheck-$VERSION_NAME.apk" --title "LotCheck $VERSION_NAME (Android)" --notes-file notes.md --target "$GITHUB_SHA" --latest

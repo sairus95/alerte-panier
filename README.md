@@ -39,6 +39,11 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 - **Installer** : ouvrir l'APK sur le téléphone et autoriser l'installation depuis le navigateur (« sources inconnues »).
 - **Compiler soi-même** (Android Studio ou SDK Android + JDK 21) : `npm ci`, puis `npm run android:apk`. L'APK sort dans `android/app/build/outputs/apk/release/`.
 - **Signature** : par défaut, l'APK est signé avec la **clé de test** du dépôt (`android/app/lotcheck-test.keystore`), publique, réservée aux essais. Pour une diffusion réelle (Play Store ou mises à jour sûres), créez une clé privée et enregistrez-la dans **Settings → Secrets and variables → Actions** : `LOTCHECK_KEYSTORE_BASE64` (le fichier .keystore en base64), `LOTCHECK_KEYSTORE_PASSWORD`, `LOTCHECK_KEY_ALIAS`, `LOTCHECK_KEY_PASSWORD`. Changer de clé oblige à désinstaller l'ancienne version.
+- **Mises à jour automatiques** (depuis la 1.4.0) : au démarrage et au retour dans l'application (deux fois par jour au plus), LotCheck interroge GitHub (`releases/latest`). Si une version plus récente existe : bandeau **« Mettre à jour (taille) » / « Plus tard »** (masqué 3 jours) et une notification par version. Le bouton ouvre le téléchargement de l'APK dans le navigateur ; **Android demande toujours de confirmer l'installation** (obligatoire hors Play Store). Produits, tickets et réglages sont conservés. Réglage et bouton « Rechercher une mise à jour » dans **Alertes → Mises à jour**.
+  - *Détection* : `version.js` porte la version et le numéro de build, réécrit à la compilation. Les notes de chaque release contiennent une ligne cachée `<!-- lotcheck-build: {"version":"…","build":…} -->`. Chaque envoi sur `main` devient une mise à jour proposée.
+  - *Sécurité* : seul un APK des Releases de ce dépôt est proposé ; les mises à jour exigent la même clé de signature.
+  - *Une dernière fois à la main* : les téléphones en 1.2.0 ou 1.3.0 installent la 1.4.0 depuis les Releases ; les suivantes sont proposées par l'application.
+- **Magasins autour de moi** : dans l'APK, la position vient du téléphone (services Google, sinon dernière position connue) et la recherche OpenStreetMap est envoyée par le téléphone avec un User-Agent et un Referer propres à LotCheck (exigés par overpass-api.de depuis juin 2026, sinon erreur HTTP 406), sur trois serveurs. En cas d'échec, le message dit pourquoi (position refusée, localisation coupée, serveur en erreur).
 - **Différences avec la version web** : les alertes utilisent les notifications Android. Les nouveaux rappels sont vérifiés à l'ouverture et au retour dans l'application (pas encore de vérification quand l'application est fermée).
 
 ## Alerte à l'approche d'un magasin (APK)
@@ -65,6 +70,7 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 |---|---|
 | `index.html` | Structure des 6 écrans |
 | `styles.css` | Apparence (clair et sombre) |
+| `version.js` | Version et numéro de build (réécrit à la compilation) : mise à jour automatique |
 | `approche.js` | Alerte à l'approche d'un magasin : résumé des rappels par enseigne envoyé au téléphone, réglage (APK) |
 | `core.js` | Données : API RappelConso, reconnaissance des champs, enseignes, alertes, base hors ligne, lecture et rapprochement des tickets. Partagé avec le service worker. |
 | `app.js` | Interface : liste, scanner, ticket de caisse, magasins, mes produits, réglages |
@@ -109,6 +115,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
 - **Médicaments** : absents de RappelConso (rappelés par l'ANSM), non inclus.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
+- **Mises à jour** : Android demande toujours une confirmation pour installer un APK hors Play Store. Chaque envoi sur `main` produit une mise à jour proposée.
+- **Magasins** : dépend des magasins présents dans OpenStreetMap et de la disponibilité des serveurs Overpass publics (saturés à certaines heures).
 - **Alerte à l'approche** : APK Android avec services Google Play seulement ; dépend des magasins présents dans OpenStreetMap ; Android peut retarder l'alerte d'une à deux minutes (économie d'énergie).
 - **Magasins** : la correspondance repose sur le texte « distributeurs » des fiches, parfois incomplet.
 

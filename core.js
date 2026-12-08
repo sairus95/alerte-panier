@@ -720,6 +720,83 @@ var AP = (function () {
       });
   }
 
+  /* ---------- Magasins proches (OpenStreetMap / Overpass) ---------- */
+  var SHOP_TYPES = 'supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics';
+  // Toute la zone (pas de limite de nombre : « out … 80 » rendait 80 éléments au hasard, souvent sans enseigne connue).
+  function overpassQuery(lat, lon, radius) {
+    return '[out:json][timeout:25];(nwr["shop"~"^(' + SHOP_TYPES + ')$"](around:' + (radius || 3000) + ',' +
+      Number(lat).toFixed(4) + ',' + Number(lon).toFixed(4) + '););out center tags;';
+  }
+  function distance(a, b, c, d) {
+    if (a == null || b == null || c == null || d == null) return null;
+    var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
+    var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2);
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  // Magasins d'une enseigne identifiable, les plus proches d'abord, sans doublon (même nom à moins de 60 m).
+  function parseStores(json, lat, lon, max) {
+    var out = [];
+    ((json && json.elements) || []).forEach(function (el) {
+      var t = el.tags || {}, la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon;
+      var key = enseigneKey(t.brand || t.name || '');
+      var d = distance(lat, lon, la, lo);
+      if (!key || d == null) return;
+      out.push({ id: el.type + '/' + el.id, name: t.name || t.brand || 'Magasin', key: key, lat: la, lon: lo, dist: d,
+        addr: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' ') });
+    });
+    out.sort(function (a, b) { return a.dist - b.dist; }); // enseignes inconnues comprises
+    var kept = [];
+    out.forEach(function (s) {
+      if (!kept.some(function (k) { return k.name === s.name && distance(k.lat, k.lon, s.lat, s.lon) < 60; })) kept.push(s);
+    });
+    return kept.slice(0, max || 25);
+  }
+
+  /* ---------- Mise à jour de l'application (APK) ---------- */
+  var UPDATE_API = 'https://api.github.com/repos/sairus95/alerte-panier/releases/latest';
+  var UPDATE_EVERY = 12 * 3600000; // deux recherches par jour au plus (limite anonyme de GitHub : 60 appels par heure)
+  var UPDATE_LATER = 3 * 86400000; // « Plus tard » : 3 jours
+  function cmpVersion(a, b) {
+    var x = String(a || '0').split('.'), y = String(b || '0').split('.');
+    for (var i = 0; i < 3; i++) {
+      var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+  // Ligne cachée des notes de release : <!-- lotcheck-build: {"version":"1.4.0","build":42} -->
+  function releaseBuild(rel) {
+    var m = /<!--\s*lotcheck-build:\s*(\{[^}]*\})\s*-->/.exec((rel && rel.body) || '');
+    if (m) {
+      try {
+        var o = JSON.parse(m[1]);
+        if (o && o.version) return { version: String(o.version), build: parseInt(o.build, 10) || 0 };
+      } catch (e) { /* ligne abîmée */ }
+    }
+    var v = /^v?(\d+\.\d+\.\d+)/.exec((rel && rel.tag_name) || '');
+    return v ? { version: v[1], build: 0 } : null;
+  }
+  function isNewer(remote, local) {
+    if (!remote || !local) return false;
+    var c = cmpVersion(remote.version, local.version);
+    return c > 0 || (c === 0 && (remote.build || 0) > (local.build || 0));
+  }
+  // Seul un APK hébergé par GitHub est proposé.
+  function releaseApk(rel) {
+    var a = ((rel && rel.assets) || []).filter(function (x) {
+      return /\.apk$/i.test(x.name || '') && /^https:\/\/github\.com\/sairus95\/alerte-panier\/releases\/download\//.test(x.browser_download_url || '');
+    })[0];
+    return a ? { url: a.browser_download_url, size: a.size || 0, name: a.name } : null;
+  }
+  function updateFrom(rel, local) {
+    var b = releaseBuild(rel), apk = releaseApk(rel);
+    if (!b || !apk) return { available: false };
+    return { available: isNewer(b, local), version: b.version, build: b.build, url: apk.url, size: apk.size, page: rel.html_url || '' };
+  }
+  function checkUpdate(local) {
+    return getJSON(UPDATE_API, 15000, { headers: { Accept: 'application/vnd.github+json' } }).then(function (rel) { return updateFrom(rel, local); });
+  }
+
   return {
     API_BASE: API_BASE, DATASETS: DATASETS, norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema,
     query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate,
@@ -729,7 +806,10 @@ var AP = (function () {
     checkNew: checkNew, reasons: reasons, getJSON: getJSON,
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
-    findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate
+    findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
+    overpassQuery: overpassQuery, parseStores: parseStores, distance: distance,
+    UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
+    releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate
   };
 })();
 if (typeof self !== 'undefined') self.AP = AP;

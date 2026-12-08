@@ -7,11 +7,12 @@
   const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   const kv = AP.kv;
   const VIEWS = ['rappels', 'scanner', 'ticket', 'magasins', 'produits', 'reglages'];
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   // Application Android (APK Capacitor) : WebView sans service worker ni notifications web.
   // Les alertes y passent par le plugin natif LocalNotifications.
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
+  const SYS = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LotCheckSysteme || null : null;
   const IN_FRAME = window.AP_PREVIEW === true || (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
   const S = {
@@ -63,6 +64,7 @@
     route();
     renderStoreBar(); renderEnseignes(); renderSettings(); renderProducts(); renderAlerts(); initTicket();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
+    initUpdates(); // sans attendre les rappels : une mise à jour peut justement corriger leur chargement
     await startData();
     S.ready = true;
     if (S.pending) { showSheet(S.pending); S.pending = null; }
@@ -903,41 +905,68 @@
   }
 
   /* ---------- Magasins ---------- */
-  function hav(a, b, c, d) {
-    if (c == null || d == null) return null;
-    const R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r;
-    const h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2;
-    return 2 * R * Math.asin(Math.sqrt(h));
-  }
   const fmtDist = (m) => (m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km');
-  function locate() {
-    if (!('geolocation' in navigator)) { toast('Localisation indisponible sur cet appareil.'); return; }
-    const btn = $('#locBtn'), lbl = btn.querySelector('span'); btn.disabled = true; lbl.textContent = 'Recherche de votre position…';
-    const done = () => { btn.disabled = false; lbl.textContent = 'Trouver les magasins autour de moi'; };
-    navigator.geolocation.getCurrentPosition(async (pos) => {
+  const errMsg = (e) => String((e && (e.message || e.code)) || e || 'erreur inconnue');
+  // Position : dans l'APK, celle du téléphone (services Google) ; sinon celle du navigateur, avec un second essai précis.
+  async function getPosition() {
+    if (SYS) {
+      try { const p = await SYS.getPosition(); return { lat: p.lat, lon: p.lon }; }
+      catch (e) {
+        const c = e && e.code;
+        const err = new Error(c === 'DENIED' ? 'Localisation refusée. Autorisez la position pour LotCheck dans les réglages Android.'
+          : c === 'OFF' ? 'La localisation du téléphone est désactivée. Activez-la puis réessayez.'
+            : 'Position introuvable (' + errMsg(e) + '). Réessayez à l’extérieur ou près d’une fenêtre.');
+        err.code = c; throw err;
+      }
+    }
+    if (!('geolocation' in navigator)) throw new Error('Localisation indisponible sur cet appareil.');
+    const once = (high) => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
+      (p) => res({ lat: p.coords.latitude, lon: p.coords.longitude }), rej,
+      { enableHighAccuracy: high, timeout: high ? 20000 : 10000, maximumAge: 300000 }));
+    try { return await once(false); }
+    catch (e) {
+      if (e && e.code === 1) throw new Error('Localisation refusée. Autorisez la position pour ce site dans le navigateur.');
+      try { return await once(true); } catch (e2) { throw new Error('Position introuvable (' + (e2 && e2.message ? e2.message : 'délai dépassé') + ').'); }
+    }
+  }
+  // Recherche OpenStreetMap : par le téléphone dans l'APK (User-Agent et Referer propres, exigés par Overpass depuis juin 2026).
+  async function overpass(ql) {
+    if (SYS) {
+      try { const r = await SYS.overpass({ query: ql }); return JSON.parse(r.json); }
+      catch (e) { throw new Error(errMsg(e)); }
+    }
+    const errs = [];
+    for (const ep of OVERPASS) {
+      try {
+        return await AP.getJSON(ep, 30000, { method: 'POST', referrerPolicy: 'strict-origin-when-cross-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' }, body: 'data=' + encodeURIComponent(ql) });
+      } catch (e) { errs.push(new URL(ep).host + ' : ' + (e && e.name === 'AbortError' ? 'délai dépassé' : errMsg(e))); }
+    }
+    throw new Error(errs.join(' ; '));
+  }
+  async function locate() {
+    const btn = $('#locBtn'), lbl = btn.querySelector('span');
+    btn.disabled = true; lbl.textContent = 'Recherche de votre position…';
+    try {
+      const p = await getPosition();
       lbl.textContent = 'Recherche des magasins…';
-      try { await findStores(pos.coords.latitude, pos.coords.longitude); } finally { done(); }
-    }, (err) => {
-      done();
-      toast(err && err.code === 1 ? 'Localisation refusée. Choisissez vos enseignes ci-dessous.' : 'Position introuvable. Réessayez ou choisissez vos enseignes ci-dessous.');
-    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+      await findStores(p.lat, p.lon);
+    } catch (e) {
+      $('#storeErr').hidden = false;
+      $('#storeErr').textContent = errMsg(e) + ' Vous pouvez aussi choisir vos enseignes ci-dessous.';
+    } finally {
+      btn.disabled = false; lbl.textContent = 'Trouver les magasins autour de moi';
+    }
   }
   async function findStores(lat, lon) {
-    const ql = '[out:json][timeout:20];(nwr["shop"~"^(supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics)$"](around:3000,' +
-      lat.toFixed(5) + ',' + lon.toFixed(5) + '););out center tags 80;';
-    let j = null;
-    for (const ep of OVERPASS) {
-      try { j = await AP.getJSON(ep, 25000, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(ql) }); break; }
-      catch (e) { /* serveur suivant */ }
-    }
-    if (!j) { toast('Recherche de magasins indisponible. Choisissez vos enseignes ci-dessous.'); return; }
-    S.stores = (j.elements || []).map((el) => {
-      const t = el.tags || {}, la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon;
-      const brand = t.brand || t.name || '';
-      return { name: t.name || t.brand || 'Magasin', key: AP.enseigneKey(brand), addr: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' '), dist: hav(lat, lon, la, lo) };
-    }).filter((s) => s.key && s.dist != null).sort((a, b) => a.dist - b.dist).slice(0, 25);
+    $('#storeErr').hidden = true;
+    let j;
+    try { j = await overpass(AP.overpassQuery(lat, lon, 3000)); }
+    catch (e) { throw new Error('Recherche des magasins impossible : ' + errMsg(e) + '.'); }
+    S.stores = AP.parseStores(j, lat, lon, 25);
     renderStores();
-    if (!S.stores.length) toast('Aucun magasin trouvé à moins de 3 km.');
+    if (!S.stores.length) { $('#storeErr').hidden = false; $('#storeErr').textContent = 'Aucun magasin d’une enseigne connue à moins de 3 km dans OpenStreetMap. Choisissez vos enseignes ci-dessous.'; }
+    else toast(S.stores.length + ' magasin' + (S.stores.length > 1 ? 's' : '') + ' trouvé' + (S.stores.length > 1 ? 's' : '') + ' autour de vous.');
   }
   function renderStores() {
     const items = (S.latest && S.latest.items) || [], cur = S.prefs.store;
@@ -1023,6 +1052,86 @@
       const id = a && a.notification && a.notification.extra && a.notification.extra.id;
       if (id && /^[A-Za-z0-9-]+$/.test(String(id))) location.hash = 'rappel-' + id;
     });
+  }
+
+  /* ---------- Mises à jour de l'application ---------- */
+  const LOCAL = Object.assign({ version: '0.0.0', build: 0 }, window.LOTCHECK_VERSION || {});
+  const fmtSize = (b) => (b ? ' (' + (b / 1048576).toFixed(1).replace('.', ',') + ' Mo)' : '');
+  function renderUpdate() {
+    $('#autoUpd').checked = S.prefs.autoUpdate !== false;
+    $('#updTxt').textContent = 'Version installée : ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : '') + '. ' +
+      (NATIVE ? 'LotCheck cherche les nouvelles versions sur GitHub deux fois par jour au plus. Android demande toujours de confirmer l’installation.'
+        : 'La version web se met à jour d’elle-même à chaque ouverture.');
+  }
+  function updateBanner(u) {
+    const b = $('#updBanner');
+    if (!u) { b.hidden = true; b.innerHTML = ''; return; }
+    b.innerHTML = '<b>' + (u.web ? 'Nouvelle version de LotCheck' : 'LotCheck ' + esc(u.version) + ' est disponible') + '</b><br>' +
+      (u.web ? 'Une nouvelle version a été chargée.' : 'Vos produits, tickets et réglages sont conservés.') + '<br>' +
+      '<button class="btn sm primary" type="button" id="updGo">' + (u.web ? 'Recharger maintenant' : 'Mettre à jour' + esc(fmtSize(u.size))) + '</button>' +
+      '<button class="btn sm ghost" type="button" id="updLater">Plus tard</button>';
+    b.hidden = false;
+    $('#updGo').onclick = () => (u.web ? location.reload() : installUpdate(u));
+    $('#updLater').onclick = async () => {
+      updateBanner(null);
+      if (!u.web) { const st = (await kv.get('update')) || {}; st.later = Date.now() + AP.UPDATE_LATER; st.laterFor = u.version + '+' + u.build; await kv.set('update', st); }
+    };
+  }
+  async function installUpdate(u) {
+    try {
+      if (SYS) await SYS.openUrl({ url: u.url }); else window.open(u.url, '_blank', 'noopener');
+      toast('Téléchargement lancé. Ouvrez le fichier LotCheck, puis confirmez l’installation.');
+    } catch (e) { toast('Ouverture impossible : ' + errMsg(e)); }
+  }
+  // manual : bouton « Rechercher une mise à jour » (sans délai, avec réponse dans tous les cas).
+  async function checkUpdate(manual) {
+    if (!NATIVE) {
+      if (manual) {
+        const r = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration().catch(() => null);
+        if (r) { await r.update().catch(() => {}); toast('Vérification faite : la nouvelle version, s’il y en a une, se charge toute seule.'); }
+        else toast('La version web se met à jour à chaque ouverture.');
+      }
+      return;
+    }
+    if (!manual && (S.prefs.autoUpdate === false || S.mode === 'demo')) return;
+    const st = (await kv.get('update')) || {};
+    if (!manual && st.at && Date.now() - st.at < AP.UPDATE_EVERY) {
+      if (st.last && st.last.available && AP.isNewer(st.last, LOCAL) && !(st.later > Date.now() && st.laterFor === st.last.version + '+' + st.last.build)) updateBanner(st.last);
+      return;
+    }
+    const b = $('#updBtn'); if (manual) { b.disabled = true; b.textContent = 'Recherche…'; }
+    try {
+      const u = await AP.checkUpdate(LOCAL);
+      st.at = Date.now(); st.last = u;
+      if (u.available) {
+        const later = st.later > Date.now() && st.laterFor === u.version + '+' + u.build;
+        if (manual || !later) updateBanner(u);
+        const tag = u.version + '+' + u.build;
+        if (LN && S.prefs.notif && st.notified !== tag) {
+          st.notified = tag;
+          LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour de LotCheck', body: 'La version ' + u.version + ' est disponible. Ouvrez LotCheck pour l’installer.' }] }).catch(() => {});
+        }
+        if (manual) toast('LotCheck ' + u.version + ' est disponible.');
+      } else if (manual) toast('LotCheck est à jour (' + LOCAL.version + ').');
+      await kv.set('update', st);
+    } catch (e) {
+      if (manual) toast('Recherche impossible : ' + errMsg(e) + '.');
+    } finally { if (manual) { b.disabled = false; b.textContent = 'Rechercher une mise à jour'; } }
+  }
+  function initUpdates() {
+    renderUpdate();
+    $('#updBtn').addEventListener('click', () => checkUpdate(true));
+    $('#autoUpd').addEventListener('change', (e) => { S.prefs.autoUpdate = e.target.checked; saveP(); if (e.target.checked) checkUpdate(false); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(false); });
+    if (!NATIVE && !IN_FRAME && 'serviceWorker' in navigator) {
+      // Version web : un nouveau service worker a pris la main → proposer de recharger.
+      let had = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) updateBanner({ web: true }); had = true; });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+      });
+    }
+    checkUpdate(false);
   }
 
   /* ---------- Service worker ---------- */

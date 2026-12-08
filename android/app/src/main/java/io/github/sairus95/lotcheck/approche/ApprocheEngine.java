@@ -35,13 +35,6 @@ import com.google.android.gms.tasks.Tasks;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -53,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 
 import io.github.sairus95.lotcheck.MainActivity;
 import io.github.sairus95.lotcheck.R;
+import io.github.sairus95.lotcheck.systeme.Overpass;
 
 /**
  * Alerte à l'approche d'un magasin, application fermée : géorepérage du système (Google Play
@@ -68,9 +62,6 @@ public final class ApprocheEngine {
     static final String ZONE_ID = "zone";
     static final String EXTRA_STORE = "lotcheck_approche_store";
     static final int JOB_ID = 46017;
-    private static final String[] OVERPASS = {
-        "https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"
-    };
     private static final String SHOPS = "^(supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics)$";
 
     /** Application au premier plan : l'alerte est affichée dans l'app plutôt qu'en notification. */
@@ -257,7 +248,7 @@ public final class ApprocheEngine {
         }
         // Position arrondie à ~100 m avant d'être envoyée à OpenStreetMap.
         double rl = Math.round(lat * 1000) / 1000.0, ro = Math.round(lon * 1000) / 1000.0;
-        List<ApprocheRules.Store> found = fetchStores(rl, ro, brands(c));
+        List<ApprocheRules.Store> found = fetchStores(c, rl, ro, brands(c));
         JSONArray a = new JSONArray();
         for (ApprocheRules.Store s : found) a.put(storeJson(s));
         prefs(c).edit()
@@ -269,29 +260,10 @@ public final class ApprocheEngine {
         apply(c);
     }
 
-    static List<ApprocheRules.Store> fetchStores(double lat, double lon, List<ApprocheRules.Brand> brands) throws Exception {
+    static List<ApprocheRules.Store> fetchStores(Context c, double lat, double lon, List<ApprocheRules.Brand> brands) throws Exception {
         String ql = "[out:json][timeout:25];(nwr[\"shop\"~\"" + SHOPS + "\"](around:" + ApprocheRules.SEARCH_RADIUS_M + ","
             + String.format(Locale.ROOT, "%.3f,%.3f", lat, lon) + "););out center tags;";
-        byte[] body = ("data=" + URLEncoder.encode(ql, "UTF-8")).getBytes(StandardCharsets.UTF_8);
-        Exception last = null;
-        for (String ep : OVERPASS) {
-            HttpURLConnection h = null;
-            try {
-                h = (HttpURLConnection) new URL(ep).openConnection();
-                h.setConnectTimeout(15000); h.setReadTimeout(40000);
-                h.setRequestMethod("POST"); h.setDoOutput(true);
-                h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-                h.setRequestProperty("User-Agent", "LotCheck (Android; github.com/sairus95/alerte-panier)");
-                try (OutputStream os = h.getOutputStream()) { os.write(body); }
-                if (h.getResponseCode() != 200) throw new IllegalStateException("Overpass " + h.getResponseCode());
-                return parseStores(read(h.getInputStream()), brands);
-            } catch (Exception e) {
-                last = e;
-            } finally {
-                if (h != null) h.disconnect();
-            }
-        }
-        throw last != null ? last : new IllegalStateException("Overpass indisponible");
+        return parseStores(Overpass.query(c, ql), brands);
     }
 
     static List<ApprocheRules.Store> parseStores(String json, List<ApprocheRules.Brand> brands) throws Exception {
@@ -317,14 +289,6 @@ public final class ApprocheEngine {
         StringBuilder b = new StringBuilder();
         for (String s : parts) if (s != null && !s.isEmpty()) { if (b.length() > 0) b.append(' '); b.append(s); }
         return b.toString();
-    }
-
-    private static String read(InputStream in) throws Exception {
-        try (InputStream i = in; ByteArrayOutputStream o = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[16384]; int n;
-            while ((n = i.read(buf)) > 0) o.write(buf, 0, n);
-            return o.toString("UTF-8");
-        }
     }
 
     /* ---------- Événements du système ---------- */

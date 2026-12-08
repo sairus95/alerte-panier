@@ -1,0 +1,112 @@
+// Tests de la recherche des magasins (OpenStreetMap) et de la mise à jour automatique de l'APK.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const ctx = { self: {}, console, URLSearchParams, setTimeout, clearTimeout };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'version.js'), 'utf8'), ctx);
+vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\nself.AP = AP;', ctx);
+const AP = ctx.self.AP;
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
+test('requête Overpass : toute la zone, sans limite de nombre', () => {
+  const q = AP.overpassQuery(48.85661, 2.35222, 3000);
+  assert.match(q, /^\[out:json\]\[timeout:25\];/);
+  assert.match(q, /around:3000,48\.8566,2\.3522\)/);
+  assert.match(q, /out center tags;$/);
+  assert.doesNotMatch(q, /out center tags \d+/);
+  assert.match(q, /supermarket\|convenience/);
+});
+
+test('magasins : enseignes reconnues, triés par distance, doublons retirés', () => {
+  const lat = 48.8566, lon = 2.3522;
+  const json = { elements: [
+    { type: 'node', id: 1, lat: 48.8600, lon: 2.3522, tags: { shop: 'supermarket', name: 'Carrefour Market', brand: 'Carrefour Market' } },
+    { type: 'way', id: 2, center: { lat: 48.8570, lon: 2.3522 }, tags: { shop: 'supermarket', name: 'Lidl' } },
+    { type: 'node', id: 3, lat: 48.8571, lon: 2.3522, tags: { shop: 'supermarket', name: 'Lidl' } }, // même magasin (nœud + bâtiment)
+    { type: 'node', id: 4, lat: 48.8580, lon: 2.3522, tags: { shop: 'convenience', name: 'Épicerie du coin' } },
+    { type: 'node', id: 5, lat: 48.8590, lon: 2.3522, tags: { shop: 'supermarket' } }, // sans nom : écarté
+    { type: 'node', id: 6, tags: { shop: 'supermarket', name: 'Auchan' } } // sans position : écarté
+  ] };
+  const s = plain(AP.parseStores(json, lat, lon, 25));
+  assert.deepStrictEqual(s.map((x) => x.name), ['Lidl', 'Épicerie du coin', 'Carrefour Market']);
+  assert.strictEqual(s[0].key, 'lidl');
+  assert.strictEqual(s[2].key, 'carrefour');
+  assert.ok(s[1].key.startsWith('x:')); // enseigne inconnue proposée quand même
+  assert.ok(Math.abs(s[2].dist - 378) < 5);
+  assert.strictEqual(AP.parseStores({ elements: [] }, lat, lon).length, 0);
+  assert.strictEqual(AP.parseStores(null, lat, lon).length, 0);
+});
+
+test('version.js et package.json ont la même version', () => {
+  const pkg = require(path.join(root, 'package.json'));
+  assert.strictEqual(ctx.self.LOTCHECK_VERSION.version, pkg.version);
+  assert.strictEqual(ctx.self.LOTCHECK_VERSION.build, 0); // réécrit à la compilation
+  assert.match(fs.readFileSync(path.join(root, 'version.js'), 'utf8'), /build: 0 }/); // motif remplacé par les workflows
+});
+
+test('comparaison des versions', () => {
+  assert.strictEqual(AP.cmpVersion('1.4.0', '1.3.9'), 1);
+  assert.strictEqual(AP.cmpVersion('1.10.0', '1.9.0'), 1);
+  assert.strictEqual(AP.cmpVersion('1.4', '1.4.0'), 0);
+  assert.strictEqual(AP.cmpVersion('1.3.0', '1.4.0'), -1);
+  assert.ok(AP.isNewer({ version: '1.4.0', build: 3 }, { version: '1.3.0', build: 50 }));
+  assert.ok(AP.isNewer({ version: '1.4.0', build: 51 }, { version: '1.4.0', build: 50 })); // même version republiée
+  assert.ok(!AP.isNewer({ version: '1.4.0', build: 50 }, { version: '1.4.0', build: 50 }));
+  assert.ok(!AP.isNewer({ version: '1.3.0', build: 99 }, { version: '1.4.0', build: 1 }));
+  assert.ok(!AP.isNewer(null, { version: '1.4.0', build: 1 }));
+});
+
+// Notes telles que les écrit le workflow APK (bloc heredoc), avec des valeurs d'exemple.
+function notesFromWorkflow(version, build) {
+  const y = fs.readFileSync(path.join(root, '.github', 'workflows', 'android.yml'), 'utf8');
+  const block = y.split('cat > notes.md <<NOTES')[1].split(/\n\s*NOTES\n/)[0];
+  return block.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n')
+    .replace(/\$VERSION_NAME/g, version).replace(/\$VERSION_CODE/g, build)
+    .replace(/\$\{GITHUB_SHA::7\}/g, 'abc1234').replace(/\$SIGNING/g, 'cle de test');
+}
+
+test('release : ligne lotcheck-build lue dans les vraies notes du workflow', () => {
+  const rel = { tag_name: 'v1.4.0', body: notesFromWorkflow('1.4.0', 57), html_url: 'https://github.com/sairus95/alerte-panier/releases/tag/v1.4.0',
+    assets: [{ name: 'LotCheck-1.4.0.apk', size: 4600000, browser_download_url: 'https://github.com/sairus95/alerte-panier/releases/download/v1.4.0/LotCheck-1.4.0.apk' }] };
+  assert.deepStrictEqual(plain(AP.releaseBuild(rel)), { version: '1.4.0', build: 57 });
+  const u = plain(AP.updateFrom(rel, { version: '1.4.0', build: 40 }));
+  assert.strictEqual(u.available, true);
+  assert.strictEqual(u.url, rel.assets[0].browser_download_url);
+  assert.strictEqual(u.size, 4600000);
+  assert.strictEqual(AP.updateFrom(rel, { version: '1.4.0', build: 57 }).available, false);
+});
+
+test('release sans ligne (anciennes versions) : version de l’étiquette, build 0', () => {
+  const rel = { tag_name: 'v1.3.0', body: 'LotCheck 1.3.0', assets: [{ name: 'LotCheck-1.3.0.apk', browser_download_url: 'https://github.com/sairus95/alerte-panier/releases/download/v1.3.0/LotCheck-1.3.0.apk' }] };
+  assert.deepStrictEqual(plain(AP.releaseBuild(rel)), { version: '1.3.0', build: 0 });
+  assert.strictEqual(AP.updateFrom(rel, { version: '1.4.0', build: 3 }).available, false);
+});
+
+test('sécurité : seul un APK hébergé dans les releases du dépôt est proposé', () => {
+  const bad = { tag_name: 'v9.0.0', body: '<!-- lotcheck-build: {"version":"9.0.0","build":1} -->', assets: [
+    { name: 'LotCheck.apk', browser_download_url: 'https://exemple.com/LotCheck.apk' },
+    { name: 'notes.txt', browser_download_url: 'https://github.com/sairus95/alerte-panier/releases/download/v9/notes.txt' },
+    { name: 'x.apk', browser_download_url: 'https://github.com/autre/depot/releases/download/v9/x.apk' }] };
+  assert.strictEqual(AP.releaseApk(bad), null);
+  assert.strictEqual(AP.updateFrom(bad, { version: '1.0.0', build: 0 }).available, false);
+  assert.strictEqual(AP.releaseBuild({ body: '<!-- lotcheck-build: {abîmé} -->', tag_name: 'v2.0.0' }).version, '2.0.0');
+});
+
+test('chaque fichier du service worker est copié par la compilation web et par GitHub Pages', () => {
+  const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const shell = sw.match(/SHELL = \[([^\]]*)\]/)[1].match(/'([^']+)'/g).map((x) => x.slice(1, -1)).filter((x) => x !== './' && !x.includes('/'));
+  const web = fs.readFileSync(path.join(root, 'scripts', 'build-web.js'), 'utf8');
+  const pages = fs.readFileSync(path.join(root, '.github', 'workflows', 'pages.yml'), 'utf8');
+  for (const f of shell) {
+    assert.ok(fs.existsSync(path.join(root, f)), f + ' existe');
+    assert.ok(web.includes("'" + f + "'"), f + ' dans build-web.js');
+    assert.ok(new RegExp('cp -r [^\\n]*\\b' + f.replace('.', '\\.') + '\\b').test(pages), f + ' dans pages.yml');
+  }
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('version.js') < html.indexOf('app.js'), 'version.js chargé avant app.js');
+});

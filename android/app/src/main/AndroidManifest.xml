@@ -65,6 +65,8 @@
     <!-- Alerte à l'approche d'un magasin, application fermée (option, autorisation « Toujours ») -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Mise à jour en un geste : ouvrir l'installateur d'Android pour l'APK téléchargé (confirmation toujours demandée) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Alertes de rappel -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

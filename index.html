@@ -177,6 +177,13 @@
   <!-- RÉGLAGES -->
   <section id="view-reglages" class="view" aria-labelledby="t-reg" hidden>
     <h1 id="t-reg" class="vt">Alertes et réglages</h1>
+    <div class="card-set" id="updSet">
+      <h2 class="h2">Mises à jour</h2>
+      <p class="muted" id="updTxt"></p>
+      <button class="btn primary wide" id="updBtn" type="button">Mettre à jour LotCheck</button>
+      <p class="fine" id="updProg" role="status" hidden></p>
+      <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mise à jour automatique : chercher les nouvelles versions et me les proposer</span></label>
+    </div>
     <div class="card-set">
       <h2 class="h2">Alertes</h2>
       <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
@@ -192,12 +199,6 @@
       <h2 class="h2">Scanner sans réseau</h2>
       <p class="muted" id="idxInfo">Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.</p>
       <button class="btn ghost wide" id="idxBtn" type="button">Télécharger la base hors ligne</button>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Mises à jour</h2>
-      <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mettre à jour LotCheck automatiquement</span></label>
-      <p class="muted" id="updTxt"></p>
-      <button class="btn ghost wide" id="updBtn" type="button">Rechercher une mise à jour</button>
     </div>
     <div class="card-set" id="installSet" hidden>
       <h2 class="h2">Installer l'application</h2>

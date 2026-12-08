@@ -1092,17 +1092,22 @@
   /* ---------- Mises à jour de l'application ---------- */
   const LOCAL = Object.assign({ version: '0.0.0', build: 0 }, window.LOTCHECK_VERSION || {});
   const fmtSize = (b) => (b ? ' (' + (b / 1048576).toFixed(1).replace('.', ',') + ' Mo)' : '');
-  function renderUpdate() {
+  function renderUpdate(st) {
     $('#autoUpd').checked = S.prefs.autoUpdate !== false;
-    $('#updTxt').textContent = 'Version installée : ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : '') + '. ' +
-      (NATIVE ? 'LotCheck cherche les nouvelles versions sur GitHub deux fois par jour au plus. Android demande toujours de confirmer l’installation.'
-        : 'La version web se met à jour d’elle-même à chaque ouverture.');
+    const inst = 'Version installée : ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : '') + '.';
+    const last = st && st.last;
+    let txt;
+    if (!NATIVE) txt = inst + ' La version web se met à jour d’elle-même à chaque ouverture.';
+    else if (last && last.available && AP.isNewer(last, LOCAL)) txt = inst + ' La version ' + last.version + ' est disponible' + fmtSize(last.size) + ' : touchez le bouton pour la télécharger et l’installer.';
+    else if (st && st.at) txt = inst + ' À jour (vérifié ' + new Date(st.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ').';
+    else txt = inst;
+    $('#updTxt').textContent = txt;
   }
   function updateBanner(u) {
     const b = $('#updBanner');
     if (!u) { b.hidden = true; b.innerHTML = ''; return; }
     b.innerHTML = '<b>' + (u.web ? 'Nouvelle version de LotCheck' : 'LotCheck ' + esc(u.version) + ' est disponible') + '</b><br>' +
-      (u.web ? 'Une nouvelle version a été chargée.' : 'Vos produits, tickets et réglages sont conservés.') + '<br>' +
+      '<span id="updState">' + (u.web ? 'Une nouvelle version a été chargée.' : 'Un geste suffit : téléchargement puis installation. Vos produits, tickets et réglages sont conservés.') + '</span><br>' +
       '<button class="btn sm primary" type="button" id="updGo">' + (u.web ? 'Recharger maintenant' : 'Mettre à jour' + esc(fmtSize(u.size))) + '</button>' +
       '<button class="btn sm ghost" type="button" id="updLater">Plus tard</button>';
     b.hidden = false;
@@ -1112,13 +1117,38 @@
       if (!u.web) { const st = (await kv.get('update')) || {}; st.later = Date.now() + AP.UPDATE_LATER; st.laterFor = u.version + '+' + u.build; await kv.set('update', st); }
     };
   }
-  async function installUpdate(u) {
-    try {
-      if (SYS) await SYS.openUrl({ url: u.url }); else window.open(u.url, '_blank', 'noopener');
-      toast('Téléchargement lancé. Ouvrez le fichier LotCheck, puis confirmez l’installation.');
-    } catch (e) { toast('Ouverture impossible : ' + errMsg(e)); }
+  let installing = false;
+  function updProgress(msg) {
+    const p = $('#updProg'); p.hidden = !msg; p.textContent = msg || '';
+    const s = $('#updState'); if (s && msg) s.textContent = msg;
   }
-  // manual : bouton « Rechercher une mise à jour » (sans délai, avec réponse dans tous les cas).
+  // Un geste : téléchargement dans l'application, vérification, puis installateur d'Android (confirmation obligatoire).
+  async function installUpdate(u) {
+    if (installing) return;
+    if (!SYS || !SYS.installApk) {
+      try { if (SYS) await SYS.openUrl({ url: u.url }); else window.open(u.url, '_blank', 'noopener'); toast('Téléchargement lancé. Ouvrez le fichier LotCheck, puis confirmez l’installation.'); }
+      catch (e) { toast('Ouverture impossible : ' + errMsg(e)); }
+      return;
+    }
+    installing = true;
+    const btns = ['#updBtn', '#updGo'].map((x) => $(x)).filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; });
+    updProgress('Téléchargement de LotCheck ' + u.version + '…');
+    try {
+      const r = await SYS.installApk({ url: u.url });
+      updProgress('Téléchargé. Touchez « Mettre à jour » (ou « Installer ») dans la fenêtre d’Android pour terminer.');
+      toast('LotCheck ' + (r.version || u.version) + ' est prêt : confirmez l’installation.');
+    } catch (e) {
+      const c = e && e.code;
+      updProgress(c === 'PERMISSION' ? 'Dans le réglage qui vient de s’ouvrir, activez « Autoriser depuis cette source » pour LotCheck, revenez ici et touchez de nouveau « Mettre à jour ».'
+        : c === 'SAME' ? 'Cette version est déjà installée.'
+          : 'Mise à jour impossible : ' + errMsg(e) + '. Réessayez, ou téléchargez-la depuis la page GitHub de LotCheck.');
+    } finally {
+      installing = false;
+      btns.forEach((b) => { b.disabled = false; });
+    }
+  }
+  // manual : bouton « Mettre à jour LotCheck » : recherche immédiate, puis installation si une version existe.
   async function checkUpdate(manual) {
     if (!NATIVE) {
       if (manual) {
@@ -1132,29 +1162,38 @@
     const st = (await kv.get('update')) || {};
     if (!manual && st.at && Date.now() - st.at < AP.UPDATE_EVERY) {
       if (st.last && st.last.available && AP.isNewer(st.last, LOCAL) && !(st.later > Date.now() && st.laterFor === st.last.version + '+' + st.last.build)) updateBanner(st.last);
+      renderUpdate(st);
       return;
     }
-    const b = $('#updBtn'); if (manual) { b.disabled = true; b.textContent = 'Recherche…'; }
+    const b = $('#updBtn'); if (manual) { b.disabled = true; updProgress('Recherche d’une nouvelle version…'); }
+    let found = null;
     try {
       const u = await AP.checkUpdate(LOCAL);
       st.at = Date.now(); st.last = u;
       if (u.available) {
+        found = u;
         const later = st.later > Date.now() && st.laterFor === u.version + '+' + u.build;
         if (manual || !later) updateBanner(u);
         const tag = u.version + '+' + u.build;
-        if (LN && S.prefs.notif && st.notified !== tag) {
+        if (!manual && LN && S.prefs.notif && st.notified !== tag) {
           st.notified = tag;
-          LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour de LotCheck', body: 'La version ' + u.version + ' est disponible. Ouvrez LotCheck pour l’installer.' }] }).catch(() => {});
+          LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour de LotCheck', body: 'La version ' + u.version + ' est disponible. Ouvrez LotCheck et touchez « Mettre à jour ».' }] }).catch(() => {});
         }
-        if (manual) toast('LotCheck ' + u.version + ' est disponible.');
-      } else if (manual) toast('LotCheck est à jour (' + LOCAL.version + ').');
+      } else if (manual) updProgress('LotCheck est à jour (' + LOCAL.version + ').');
       await kv.set('update', st);
+      renderUpdate(st);
     } catch (e) {
-      if (manual) toast('Recherche impossible : ' + errMsg(e) + '.');
-    } finally { if (manual) { b.disabled = false; b.textContent = 'Rechercher une mise à jour'; } }
+      if (manual) updProgress('Recherche impossible : ' + errMsg(e) + '. Vérifiez la connexion.');
+    } finally { if (manual) b.disabled = false; }
+    if (manual && found) await installUpdate(found);
   }
   function initUpdates() {
     renderUpdate();
+    if (SYS && SYS.addListener) SYS.addListener('updateProgress', (p) => {
+      if (!installing || !p) return;
+      const pc = p.total > 0 ? Math.min(100, Math.round(p.loaded / p.total * 100)) + ' %' : (p.loaded / 1048576).toFixed(1).replace('.', ',') + ' Mo';
+      updProgress('Téléchargement… ' + pc);
+    });
     $('#updBtn').addEventListener('click', () => checkUpdate(true));
     $('#autoUpd').addEventListener('change', (e) => { S.prefs.autoUpdate = e.target.checked; saveP(); if (e.target.checked) checkUpdate(false); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(false); });

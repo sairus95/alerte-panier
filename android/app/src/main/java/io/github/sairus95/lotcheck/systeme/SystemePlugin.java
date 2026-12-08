@@ -9,6 +9,7 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
 
@@ -117,6 +118,41 @@ public class SystemePlugin extends Plugin {
                 call.reject(String.valueOf(e.getMessage()), "NETWORK");
             }
         }, "lotcheck-overpass").start();
+    }
+
+    /**
+     * Mise à jour en un geste : { url } d'un APK des releases du dépôt. Progression : événement « updateProgress »
+     * { loaded, total }. Erreurs : PERMISSION (réglage « Installer des applications inconnues » ouvert), URL, FILE, SAME.
+     */
+    @PluginMethod
+    public void installApk(PluginCall call) {
+        final String url = call.getString("url", "");
+        if (!Updater.allowed(url)) { call.reject("Lien de mise à jour refusé", "URL"); return; }
+        final Context c = getContext();
+        if (!Updater.canInstall(c)) {
+            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { c.startActivity(i); } catch (Exception e) { /* réglage introuvable */ }
+            call.reject("Autorisez LotCheck à installer des applications, puis revenez et touchez de nouveau « Mettre à jour ».", "PERMISSION");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                String v = Updater.run(c, url, (loaded, total) -> {
+                    JSObject p = new JSObject();
+                    p.put("loaded", loaded);
+                    p.put("total", total);
+                    notifyListeners("updateProgress", p);
+                });
+                JSObject o = new JSObject();
+                o.put("version", v);
+                call.resolve(o);
+            } catch (Updater.Refused e) {
+                call.reject(e.getMessage(), e.code);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()), "DOWNLOAD");
+            }
+        }, "lotcheck-maj").start();
     }
 
     /** Ouvre un lien https dans le navigateur du téléphone (téléchargement de la mise à jour, fiche officielle…). */

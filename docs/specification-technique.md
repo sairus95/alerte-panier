@@ -309,7 +309,8 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 - **Licence des données** : vérifier la licence affichée sur le jeu de données (généralement la Licence Ouverte Etalab). Elle impose de **citer la source** (« Source : RappelConso — DGCCRF ») et la date de mise à jour.
 - **RGPD** : la géolocalisation (y compris l'alerte à l'approche, traitée sur le téléphone ; seule une position arrondie à ~100 m part vers OpenStreetMap, et l'heure des alertes envoyées est gardée 24 h), l'historique de scan et les tickets de caisse sont des données personnelles. Il faut un consentement explicite, le traitement local quand c'est possible, une durée de conservation limitée (90 jours pour les tickets), une politique de confidentialité et une suppression de compte simple.
 - **Responsabilité** : mention dans l'app et les CGU. L'application relaie les informations officielles. Une absence de rappel ne garantit pas qu'un produit est sans danger. En cas de symptômes, il faut consulter un médecin ou appeler le 15.
-- **Médicaments** : ne pas les présenter comme couverts tant que la source ANSM n'est pas intégrée.
+- **Médicaments** : rappels de l'ANSM relayés depuis la 1.8.0 (§6.8), avec la source, la date et l'encadré « N'arrêtez pas un traitement de vous-même ». Ne pas présenter la liste comme complète (historique depuis le premier relevé).
+- **INC, 60 Millions de consommateurs** : aucun contenu repris sans accord écrit ; demandes d'autorisation à envoyer (liens et extraits).
 
 ---
 

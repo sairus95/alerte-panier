@@ -1,0 +1,48 @@
+# Liste européenne (Safety Gate) : convertit chaque jour les rapports de la Commission européenne en un fichier
+# compact, publié sur la branche « donnees » du dépôt. L'application le lit sur raw.githubusercontent.com :
+# cela fonctionne même sans GitHub Pages. La branche ne garde qu'un seul commit (pas d'historique qui grossit).
+name: Données européennes
+
+on:
+  schedule:
+    - cron: '23 5 * * *' # chaque jour (nouveau rapport européen chaque vendredi)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/safetygate.js', 'scripts/build-eu.js', '.github/workflows/donnees.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: donnees
+  cancel-in-progress: false
+
+jobs:
+  safety-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Lire les 52 derniers rapports Safety Gate
+        run: node scripts/build-eu.js out 52
+      - name: Publier sur la branche « donnees »
+        run: |
+          cd out
+          cat > README.md <<'TXT'
+          # Données de LotCheck
+
+          Branche mise à jour chaque jour par le workflow « Données européennes ». Ne pas modifier à la main.
+
+          - `eu/alertes.json` : alertes Safety Gate (produits non alimentaires dangereux signalés dans l'Union européenne)
+            des 12 derniers mois, au format compact de l'application. Source : Commission européenne, licence CC0 1.0.
+          TXT
+          git init -q -b donnees
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Liste européenne du $(date -u +%Y-%m-%d)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" donnees
+          echo "Publié : $(node -p "require('./eu/alertes.json').count") alertes"

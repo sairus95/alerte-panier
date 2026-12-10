@@ -9,10 +9,11 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Scanner un produit** : code-barres par caméra, photo ou saisie. Le résultat est « rappel trouvé » ou « aucun rappel officiel connu », jamais « produit sûr ».
 - **Vérifier son lot** : le numéro de lot et la date limite de l'emballage, recopiés ou photographiés, disent si **votre** produit est concerné par le rappel.
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
-- **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie.
+- **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
+- **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate, 12 derniers mois), en français, avec recherche et catégories. Le scan et les produits suivis en tiennent compte.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
 - **Alerte à l'approche d'un magasin** (APK Android, option) : en approchant d'un magasin dont l'enseigne est citée par un rappel en cours, une notification le signale, **même application fermée**.
-- **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel concerne un produit, un achat, une enseigne ou une catégorie suivie.
+- **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
 ## Faire évoluer LotCheck
@@ -75,21 +76,56 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 | `styles.css` | Apparence (clair et sombre) |
 | `version.js` | Version et numéro de build (réécrit à la compilation) : mise à jour automatique |
 | `approche.js` | Alerte à l'approche d'un magasin : résumé des rappels par enseigne envoyé au téléphone, réglage (APK) |
-| `core.js` | Données : API RappelConso, reconnaissance des champs, enseignes, alertes, base hors ligne, lecture et rapprochement des tickets. Partagé avec le service worker. |
-| `app.js` | Interface : liste, scanner, ticket de caisse, magasins, mes produits, réglages |
+| `core.js` | Données : API RappelConso (deux jeux), reconnaissance des champs, qualité des codes-barres, synchronisation et surveillance des produits suivis, liste européenne, enseignes, alertes, base hors ligne, tickets, vérification du lot, magasins, mise à jour. Partagé avec le service worker. |
+| `app.js` | Interface : listes France et Europe, scanner, ticket de caisse, magasins, mes produits, réglages |
 | `sw.js` | Service worker : hors ligne, vérification en arrière-plan, clic sur les notifications |
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests des tickets, du rapprochement et de la vérification du lot (`node --test tests/*.test.js`) |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
+| `scripts/build-eu.js`, `scripts/safetygate.js` | Liste européenne : lecture des rapports Safety Gate, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données
 
-- Jeu de données : `rappelconso-v2-gtin-espaces` sur data.economie.gouv.fr, avec repli sur `rappelconso-v2-gtin-trie`.
-- Les noms techniques des champs ne sont pas codés en dur : `core.js` les reconnaît d'après leur nom ou leur libellé (`RULES`). Si un champ s'affiche vide alors qu'il existe sur RappelConso, ajoutez son nom dans `RULES`.
+Deux jeux RappelConso V2 de data.economie.gouv.fr, chacun pour ce qu'il fait le mieux (chacun se replie sur l'autre) :
+
+| Jeu | Contenu | Utilisé pour |
+|---|---|---|
+| `rappelconso-v2-gtin-espaces` | Une ligne par fiche, **y compris les fiches sans code-barres** (vrac, automobiles…). Pas de colonne `gtin` : les codes sont dans `identification_produits`. | Liste, recherche, catégories, nouveaux rappels, tickets |
+| `rappelconso-v2-gtin-trie` | Une ligne par fiche et par code-barres, colonne `gtin` de type entier (zéros de tête perdus). | Scan, base hors ligne, surveillance des produits suivis |
+
+Ce qui est fait à chaque récupération :
+
+- **Champs** : les noms techniques ne sont pas codés en dur, `core.js` les reconnaît (`RULES`). Après un changement de `RULES`, augmentez `SCHEMA_V` pour que les téléphones relisent les champs. Les vrais noms ont été vérifiés sur une fiche réelle (`tests/data.test.js`) : `id`, `numero_fiche`, `numero_version`, `libelle`, `gtin`, `identification_produits`, `date_publication`, `date_de_fin_de_la_procedure_de_rappel`…
+- **Codes-barres** : lus dans la colonne `gtin` ou dans le **premier** sous-champ de chaque produit de `identification_produits` (`GTIN$lot$type de date$date1$date2`), jamais dans un numéro de lot. Les codes impossibles (0, trop courts, mauvaise clé) sont écartés. Les codes internes de magasin (préfixes 02x, 04x, 2xx) et les suites factices sont gardés, mais le scan **avertit** de vérifier marque et nom.
+- **Statut** : « en cours » jusqu'à la date de fin de procédure. Sans date de fin valable (absente ou antérieure à la publication), le rappel est considéré en cours **90 jours** après sa publication, puis « fin non communiquée ».
+- **Textes** : les champs à valeurs multiples (`|`, `¤`) sont mis en forme, les majuscules remises, les dates écrites à la française.
+- **Synchronisation** (`AP.checkNew`) :
+  - les 100 dernières fiches, puis **rattrapage** jusqu'à 500 fiches publiées depuis la dernière visite ;
+  - **surveillance ciblée** des produits suivis, au plus toutes les 6 h (ou sur « Vérifier tous mes produits ») : une requête groupée par 20 codes, qui trouve aussi les rappels anciens ;
+  - **fiche modifiée** (nouvelle version, nouveaux lots) : le lot déjà vérifié comme « absent » est revérifié, avec une alerte « Fiche mise à jour : votre lot est concerné » s'il y figure désormais ;
+  - la **base hors ligne** reçoit les codes des nouvelles fiches à chaque passage ;
+  - un nouvel essai en cas de serveur saturé (429) ou en panne (5xx).
+
+## Liste européenne (Safety Gate)
+
+Safety Gate (ex-RAPEX) est le système d'alerte rapide de l'Union européenne pour les produits **non alimentaires** dangereux : jouets, cosmétiques, appareils électriques, puériculture, vêtements… Chaque autorité nationale y signale les produits dangereux trouvés et les mesures prises. Données de la Commission européenne, **licence CC0**.
+
+- **Source** : un rapport par semaine (publié le vendredi), en XML, en anglais et en français : `https://ec.europa.eu/safety-gate-alerts/api/download/weeklyReport/list/xml/en`. Pas d'export complet ni d'API documentée pour la recherche.
+- **Conversion** : `scripts/build-eu.js` (sans dépendance, lecture dans `scripts/safetygate.js`) lit les 52 derniers rapports, prend les identifiants dans le rapport anglais et les textes dans le rapport français (produit, danger), traduit catégories, risques, mesures et pays, et écrit `eu/alertes.json` (~1 Ko par alerte, ~700 Ko compressé pour l'année).
+  - Codes-barres : codes collés sans séparateur découpés, chaînes GS1 `(01)…` lues, « Unknown » et clés fausses écartés.
+  - Vente en ligne : seulement le nom des plateformes (Amazon, Shein, Cdiscount…), jamais l'identifiant du vendeur.
+  - Alerte dont la seule mesure est un refus à la frontière : marquée « Refusé à la frontière » (le produit n'a pas atteint le marché).
+- **Publication** : le workflow `donnees.yml` génère le fichier **chaque jour** (et quand les scripts changent) et le publie sur la branche **`donnees`** du dépôt (un seul commit, remplacé chaque jour). Cela ne dépend pas de GitHub Pages. Si la Commission ne répond pas, la version de la veille reste en ligne. L'APK en embarque une copie à sa compilation.
+- **Application** (`AP.loadEurope`) : télécharge `https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/eu/alertes.json`, sinon sa copie embarquée, au plus toutes les 6 h, et le garde pour le mode hors ligne. Jamais de retour à des données plus anciennes.
+  - Onglet **Europe** dans Rappels : recherche (marque, produit, modèle, code-barres, lot, pays), catégories, fiche détail (danger, risques, mesures, pays qui a signalé, pays d'origine, vente en ligne, lien vers l'alerte officielle).
+  - **Scan** : un code-barres signalé en Europe s'affiche, même sans fiche RappelConso (« Produit signalé dangereux en Europe »).
+  - **Produits suivis** : alerte « Un de vos produits est signalé dangereux en Europe », une fois par alerte, et mention dans Mes produits.
+- Formulation prudente : un produit signalé dans un autre pays n'est pas forcément vendu en France ; l'application invite à comparer marque, modèle, lot et code-barres.
+- Le format XML a été vérifié sur le rapport réel 2026-43 (67 alertes, `tests/fixtures/`). Le rapport français n'a pas pu être relevé : s'il manque ou diffère, les textes restent en anglais (« Description disponible en anglais seulement »), les libellés traduits par l'application restent en français.
 
 ## Vérification du lot
 
@@ -114,7 +150,9 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 ## Limites connues
 
 - **Alertes application fermée** : sur Android installé, vérification quelques fois par jour (Periodic Background Sync). Sur iPhone, à l'ouverture. Des alertes instantanées demandent un petit serveur de notifications push (voir la spécification, §7).
-- **Produits sans code-barres** (vrac, coupe) : à chercher par nom ; rarement identifiables sur un ticket.
+- **Produits sans code-barres** (vrac, coupe) : présents dans la liste et la recherche, mais pas trouvables par scan ; rarement identifiables sur un ticket.
+- **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
+- **Europe** : Safety Gate ne couvre pas l'alimentation (système RASFF, non inclus) ; 12 derniers mois seulement ; environ la moitié des alertes ont un code-barres ; pas de rapprochement avec RappelConso (les deux s'affichent, chacun avec sa source).
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
 - **Médicaments** : absents de RappelConso (rappelés par l'ANSM), non inclus.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
@@ -125,7 +163,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 
 ## Sources et mentions
 
-- Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr. Gardez la mention de la source.
+- Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr, Licence Ouverte v2.0. Gardez la mention de la source.
+- Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0).
 - Magasins : © contributeurs OpenStreetMap (ODbL).
 - Noms des produits scannés : Open Food Facts (ODbL).
 - Lecture des codes-barres : html5-qrcode (Apache 2.0). Lecture des tickets : Tesseract.js et modèle `fra` de tesseract-ocr (Apache 2.0).

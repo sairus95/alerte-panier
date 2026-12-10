@@ -3,8 +3,19 @@
 var AP = (function () {
   'use strict';
   var API_BASE = 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/';
-  // Jeu principal (une ligne par fiche, GTIN séparés par des espaces), puis la variante triée par GTIN.
+  /* Deux jeux de données, chacun pour ce qu'il fait le mieux (mesures publiques du 08/11/2026 sur les exports complets) :
+     - « liste » : rappelconso-v2-gtin-espaces, une ligne par fiche, y compris les ~6 600 fiches SANS code-barres
+       (vrac, automobiles…). Pas de colonne gtin : les codes sont dans « identification_produits ».
+     - « codes » : rappelconso-v2-gtin-trie, une ligne par fiche ET par code-barres, colonne `gtin` de type entier
+       (les zéros de tête sont perdus : on compare toujours sans eux). Sert au scan, à la base hors ligne et à la
+       surveillance des produits suivis.
+     Chacun se replie sur l'autre si besoin. */
   var DATASETS = ['rappelconso-v2-gtin-espaces', 'rappelconso-v2-gtin-trie'];
+  var CODE_DATASETS = ['rappelconso-v2-gtin-trie', 'rappelconso-v2-gtin-espaces'];
+  var ACTIVE_DAYS = 90;     // fiche sans date de fin valable : « en cours » pendant 90 jours (90e centile mesuré)
+  var WATCH_EVERY = 6 * 3600000; // surveillance ciblée des produits suivis : au plus toutes les 6 h
+  var SCHEMA_V = 2;          // à augmenter quand RULES change
+  var CATCHUP_PAGES = 5;    // rattrapage après une absence : jusqu'à 500 lignes publiées depuis la dernière synchro
 
   function norm(s) {
     return String(s == null ? '' : s).toLowerCase().normalize('NFD')
@@ -25,7 +36,10 @@ var AP = (function () {
     brand: [/^(nom_de_la_)?marque(_du)?_produit$/, /^nom_de_la_marque/, /^marque$/],
     models: [/modeles?_ou_references?/, /noms_des_modeles/],
     ident: [/identification_(des_)?produits?/],
-    gtin: [/^gtin$/, /gtin/],
+    // Seulement une vraie colonne de codes : le libellé d'« identification des produits » peut citer le GTIN,
+    // et ses numéros de lot ne doivent jamais être pris pour des codes-barres.
+    gtin: [/^gtins?$/, /^code_?(gtin|ean|barres?)$/],
+    ver: [/^numero_?(de_)?version$/, /^version$/],
     pack: [/conditionnements?/],
     temp: [/temperature/],
     salub: [/salubrite/],
@@ -65,7 +79,7 @@ var AP = (function () {
     return { map: map, types: types };
   }
 
-  function getJSON(url, timeout, init) {
+  function getOnce(url, timeout, init) {
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var t = ctl ? setTimeout(function () { ctl.abort(); }, timeout || 15000) : null;
     var opts = Object.assign({}, init || {}, ctl ? { signal: ctl.signal } : {});
@@ -73,6 +87,14 @@ var AP = (function () {
       if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
       return r.json();
     }).finally(function () { if (t) clearTimeout(t); });
+  }
+  // Un nouvel essai après une seconde et demie si le serveur est saturé (429) ou en panne (5xx).
+  // Pas de nouvel essai hors réseau ni après un délai dépassé : l'app passe alors en mode hors ligne.
+  function getJSON(url, timeout, init) {
+    return getOnce(url, timeout, init).catch(function (e) {
+      if (!(e.status === 429 || e.status >= 500)) throw e;
+      return new Promise(function (res) { setTimeout(res, 1500); }).then(function () { return getOnce(url, timeout, init); });
+    });
   }
 
   /* ---------- Stockage clé/valeur (IndexedDB, repli en mémoire) ---------- */
@@ -125,13 +147,22 @@ var AP = (function () {
   })();
 
   /* ---------- Schéma du jeu de données ---------- */
-  function loadSchema(force) {
-    return kv.get('schema').then(function (cached) {
+  /* kind : 'list' (par défaut) ou 'codes'. Pour 'codes', un jeu sans vraie colonne gtin est sauté :
+     on se rabat alors sur le jeu « liste » (codes lus dans « identification des produits »). */
+  function loadSchema(force, kind) {
+    var codes = kind === 'codes', list = codes ? CODE_DATASETS : DATASETS, key = codes ? 'schema-codes' : 'schema';
+    return kv.get(key).then(function (cached) {
+      // SCHEMA_V : un schéma enregistré par une version antérieure (autres règles de champs) est relu.
+      if (cached && cached.v !== SCHEMA_V) cached = null;
       if (!force && cached && Date.now() - cached.at < 3 * 86400000) return cached;
       var lastErr = null, i = 0;
       function tryNext() {
-        if (i >= DATASETS.length) { if (cached) return cached; throw lastErr || new Error('schema'); }
-        var ds = DATASETS[i++];
+        if (i >= list.length) {
+          if (cached) return cached;
+          if (codes) return loadSchema(force);
+          throw lastErr || new Error('schema');
+        }
+        var ds = list[i++];
         return getJSON(API_BASE + ds).then(function (j) {
           var fields = (j.fields || (j.dataset && j.dataset.fields) || [])
             .map(function (f) { return { name: f.name, label: f.label, type: f.type }; });
@@ -148,8 +179,9 @@ var AP = (function () {
             });
           });
         }).then(function (fields) {
-          var s = mapFields(fields); s.ds = ds; s.at = Date.now();
-          return kv.set('schema', s).then(function () { return s; });
+          var s = mapFields(fields); s.ds = ds; s.at = Date.now(); s.v = SCHEMA_V;
+          if (codes && !s.map.gtin) throw new Error('pas de colonne gtin dans ' + ds);
+          return kv.set(key, s).then(function () { return s; });
         }).catch(function (e) { lastErr = e; return tryNext(); });
       }
       return tryNext();
@@ -188,6 +220,66 @@ var AP = (function () {
     var d = m ? new Date(+m[3], +m[2] - 1, +m[1]) : new Date(s);
     return isNaN(d) ? null : d;
   }
+  function frDate(v) {
+    var d = parseDate(v);
+    return d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear() : '';
+  }
+
+  /* ---------- Qualité des codes-barres ----------
+     Mesuré sur l'export complet : des GTIN à 0, trop courts, des suites factices (1111111111649) et ~870 codes
+     « de diffusion restreinte » (préfixes 02x, 04x, 2xx) : codes internes aux magasins, réattribués d'une enseigne
+     à l'autre. Un tel code peut désigner un autre produit ailleurs. Règle de sécurité : on n'en masque aucun
+     (sauf les codes impossibles), on avertit.
+     'ok' | 'interne' (diffusion restreinte) | 'suspect' (suite factice probable) | 'invalide' (impossible) */
+  function gtinKind(code) {
+    var k = stripZ(code);
+    if (!k || k.length < 7 || k.length > 14 || !validGTIN(k.padStart(14, '0'))) return 'invalide';
+    if (k.length === 7 || (k.length === 8 && k.charAt(0) === '2')) return 'interne'; // EAN-8 commençant par 0 ou 2
+    if (k.length <= 13) {
+      var p = +k.padStart(13, '0').slice(0, 3);
+      if ((p >= 20 && p <= 29) || (p >= 40 && p <= 49) || (p >= 200 && p <= 299)) return 'interne';
+    }
+    if (/(\d)\1{7}/.test(k) || /(\d\d)\1{3}/.test(k)) return 'suspect';
+    return 'ok';
+  }
+  // Affichage : 13 chiffres (8 pour un EAN-8), les zéros perdus par la colonne entière sont remis.
+  function gtinShow(code) {
+    var k = stripZ(code);
+    if (!k) return '';
+    if (k.length <= 8 && validGTIN(k.padStart(8, '0'))) return k.padStart(8, '0');
+    return k.length <= 13 ? k.padStart(13, '0') : k;
+  }
+  /* « identification des produits » : produits séparés par « | », sous-champs par « $ » dans l'ordre
+     GTIN $ lot $ type de date $ date 1 $ date 2 (vérifié sur une fiche réelle : « 3760289220694$ken134f$non concerné$$ »).
+     Le code-barres est le PREMIER sous-champ : on ne prend que lui, jamais un numéro de lot. */
+  function identGtins(ident) {
+    var out = [], src = String(ident || '');
+    if (src.indexOf('$') >= 0) {
+      src.split('|').forEach(function (seg) {
+        var p = seg.split('$')[0].replace(/\s/g, '');
+        if (/^\d{8,14}$/.test(p) && validGTIN(p.padStart(14, '0'))) out.push(p);
+      });
+    } else {
+      // Format inconnu (ancien jeu V1) : tout nombre de 8 à 14 chiffres à clé de contrôle juste.
+      out = (src.match(/\b\d{8,14}\b/g) || []).filter(validGTIN);
+    }
+    return out;
+  }
+  // Les champs à valeurs multiples utilisent « | » (conduite à tenir, compensation, risques) ou « ¤ » (modèles,
+  // conditionnements). Le texte de l'export est en minuscules : on remet une majuscule à chaque élément.
+  function cap(s) { s = String(s || '').trim(); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+  function multi(s) {
+    return String(s || '').split(/\s*(?:\|+|¤+)\s*/).map(cap).filter(Boolean)
+      .filter(function (v, i, a) { return a.indexOf(v) === i; }).join(' · ');
+  }
+  function lifecycle(pubTxt, finTxt) {
+    var pub = parseDate(pubTxt), fin = parseDate(finTxt);
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var pubDay = pub ? new Date(pub.getFullYear(), pub.getMonth(), pub.getDate()) : null;
+    // 194 fiches mesurées ont une fin ANTÉRIEURE à la publication : elle n'est pas fiable.
+    if (fin && (!pubDay || fin >= pubDay)) return { ended: fin < today, finUnknown: false };
+    return { ended: !!(pub && today - pub > ACTIVE_DAYS * 86400000), finUnknown: true };
+  }
   function toRecall(r, s) {
     var m = s.map;
     function txt(k) {
@@ -197,24 +289,29 @@ var AP = (function () {
       if (typeof v === 'object') return JSON.stringify(v);
       return String(v).trim();
     }
-    var gtins = txt('gtin').match(/\d{8,14}/g) || [];
-    if (!gtins.length) gtins = (txt('ident').match(/\b\d{8,14}\b/g) || []).filter(validGTIN);
-    var finDate = parseDate(txt('fin'));
-    var today = new Date(); today.setHours(0, 0, 0, 0);
-    var title = txt('title') || [txt('models'), txt('brand')].filter(Boolean).join(' — ') || txt('cat') || 'Rappel de produit';
+    var ident = txt('ident');
+    var raw = (txt('gtin').match(/\d{6,14}/g) || []).concat(identGtins(ident)), seen = {}, gtins = [];
+    raw.forEach(function (g) {
+      var k = stripZ(g);
+      if (seen[k] || gtinKind(k) === 'invalide') return;
+      seen[k] = 1; gtins.push(gtinShow(k));
+    });
+    var life = lifecycle(txt('date'), txt('fin'));
+    var title = cap(txt('title')) || [multi(txt('models')), cap(txt('brand'))].filter(Boolean).join(' — ') || cap(txt('cat')) || 'Rappel de produit';
+    var com = (m.comAll || []).map(function (f) { return frDate(r[f]); }).filter(Boolean);
     return {
       id: String(txt('id') || txt('ref') || txt('fiche') || (title + txt('date'))),
-      ref: txt('ref'), title: title, date: txt('date'), cat: txt('cat'), subcat: txt('subcat'),
-      brand: txt('brand'), models: txt('models'), ident: txt('ident'),
-      gtins: Array.from(new Set(gtins)),
-      pack: txt('pack'), temp: txt('temp'), salub: txt('salub'), zone: txt('zone'),
-      com: (m.comAll || []).map(function (f) { return r[f]; }).filter(Boolean).join(' – '),
-      distrib: txt('distrib'), motif: txt('motif'), risques: txt('risques'), precos: txt('precos'),
-      descRisque: txt('descRisque'), conduite: txt('conduite'), contact: txt('contact'),
-      compensation: txt('compensation'), fin: txt('fin'), infos: txt('infos'), nature: txt('nature'),
+      ref: txt('ref'), ver: txt('ver'), title: title, date: txt('date'), cat: cap(txt('cat')), subcat: cap(txt('subcat')),
+      brand: cap(txt('brand')), models: multi(txt('models')), ident: ident,
+      gtins: gtins,
+      pack: multi(txt('pack')), temp: cap(txt('temp')), salub: txt('salub'), zone: cap(txt('zone')),
+      com: com.length === 2 ? 'Du ' + com[0] + ' au ' + com[1] : com.join(' – '),
+      distrib: cap(txt('distrib')), motif: multi(txt('motif')), risques: multi(txt('risques')), precos: cap(txt('precos')),
+      descRisque: cap(txt('descRisque')), conduite: multi(txt('conduite')), contact: txt('contact'),
+      compensation: multi(txt('compensation')), fin: txt('fin'), infos: cap(txt('infos')), nature: cap(txt('nature')),
       images: txt('images').match(/https?:\/\/[^\s|,;"'<>]+/g) || [],
       fiche: txt('fiche'), pdf: txt('pdf'), distribLink: txt('distribLink'), prodLink: txt('prodLink'),
-      ended: !!(finDate && finDate < today)
+      ended: life.ended, finUnknown: life.finUnknown
     };
   }
   function dedupe(list) {
@@ -225,6 +322,17 @@ var AP = (function () {
       else o.gtins = Array.from(new Set(o.gtins.concat(r.gtins)));
     });
     return Array.from(by.values());
+  }
+  // Lignes lisibles de l'identification des produits (« Code 3760289220694 · Lot ken134f · DLC 15/01/2027 »).
+  function identLines(ident) {
+    return String(ident || '').split(/\s*\|\s*/).filter(Boolean).map(function (seg) {
+      var p = seg.split('$').map(function (x) { return x.trim(); });
+      if (p.length < 4) return p.filter(Boolean).join(' · ');
+      var typ = /non concern/i.test(p[2] || '') ? '' : cap(p[2]);
+      var ds = [p[3], p[4]].map(function (d) { return frDate(d) || d; }).filter(Boolean);
+      return [p[0] ? 'Code ' + p[0] : '', p[1] ? 'Lot ' + p[1] : '',
+        ds.length ? (typ || 'Date') + ' ' + ds.join(ds.length === 2 ? ' au ' : '') : ''].filter(Boolean).join(' · ');
+    }).filter(Boolean);
   }
 
   /* ---------- Enseignes ---------- */
@@ -289,7 +397,19 @@ var AP = (function () {
     });
     return out;
   }
+  // Condition « ce champ vaut ce code » adaptée au type de la colonne (entier : zéros de tête perdus).
+  function gtinWhere(s, codes) {
+    var f = s.map.gtin, t = s.types[f];
+    if (t === 'int' || t === 'double') return codes.map(function (c) { return f + '=' + stripZ(c); }).join(' or ');
+    return codes.map(function (c) { return variants(c).map(function (v) { return f + '=' + q(v); }).join(' or '); }).join(' or ');
+  }
+  // Scan : on cherche dans le jeu « codes » (colonne gtin exacte), repli sur le schéma fourni.
   function lookupOnline(s, code) {
+    return loadSchema(false, 'codes').catch(function () { return s; }).then(function (cs) {
+      return lookupWith(cs && cs.map.gtin ? cs : s, code);
+    });
+  }
+  function lookupWith(s, code) {
     var key = stripZ(code), f = s.map.gtin, vs = variants(code), wheres = [];
     if (f) {
       var t = s.types[f];
@@ -321,25 +441,34 @@ var AP = (function () {
   }
 
   /* ---------- Base hors ligne (codes-barres de tous les rappels) ---------- */
+  // Ajoute les codes d'une fiche à la base hors ligne. Retourne le nombre de codes ajoutés.
+  function indexAdd(idx, r) {
+    var added = 0;
+    r.gtins.forEach(function (g) {
+      var k = stripZ(g), rows = idx[k] = idx[k] || [], row = [r.id, r.title, r.date, r.ended ? 1 : 0, r.brand];
+      for (var i = 0; i < rows.length; i++) if (rows[i][0] === r.id) { rows[i] = row; return; }
+      rows.push(row); added++;
+    });
+    return added;
+  }
   function downloadIndex() {
-    return loadSchema().then(function (s) {
-      if (!s.map.gtin) throw new Error('Ce jeu de données ne fournit pas de codes-barres.');
-      var sel = [s.map.id || s.map.ref, s.map.gtin, s.map.title, s.map.date, s.map.fin, s.map.brand]
+    return loadSchema(false, 'codes').then(function (s) {
+      var gf = s.map.gtin || s.map.ident;
+      if (!gf) throw new Error('Ce jeu de données ne fournit pas de codes-barres.');
+      // Colonnes utiles seulement (l'export complet pèse ~50 Mo en JSON).
+      var sel = [s.map.id || s.map.ref, gf, s.map.title, s.map.date, s.map.fin, s.map.brand]
         .filter(Boolean).filter(function (v, i, a) { return a.indexOf(v) === i; });
       var base = API_BASE + s.ds + '/exports/json?select=' + encodeURIComponent(sel.join(','));
-      return getJSON(base + '&where=' + encodeURIComponent(s.map.gtin + ' is not null'), 180000)
+      return getJSON(base + '&where=' + encodeURIComponent(gf + ' is not null'), 180000)
         .catch(function () { return getJSON(base, 180000); })
         .then(function (arr) {
-          var idx = {}, n = 0;
+          var idx = {}, n = 0, ids = {};
           arr.forEach(function (row) {
             var r = toRecall(row, s);
-            r.gtins.forEach(function (g) {
-              var k = stripZ(g);
-              (idx[k] = idx[k] || []).push([r.id, r.title, r.date, r.ended ? 1 : 0, r.brand]);
-              n++;
-            });
+            ids[r.id] = 1;
+            n += indexAdd(idx, r);
           });
-          var out = { at: Date.now(), fiches: arr.length, codes: n, map: idx };
+          var out = { at: Date.now(), ds: s.ds, fiches: Object.keys(ids).length, codes: n, map: idx };
           return kv.set('index', out).then(function () { return out; });
         });
     });
@@ -347,7 +476,7 @@ var AP = (function () {
   function lookupIndex(index, code) {
     var rows = (index && index.map[stripZ(code)]) || [];
     return rows.map(function (x) {
-      return { id: x[0], title: x[1], date: x[2], ended: !!x[3], brand: x[4] || '', gtins: [String(code)], partial: true };
+      return { id: x[0], title: x[1], date: x[2], ended: !!x[3], brand: x[4] || '', gtins: [gtinShow(code)], partial: true };
     });
   }
 
@@ -571,7 +700,25 @@ var AP = (function () {
     if (!src) return [];
     return src.split(/\s*\|\s*/).filter(Boolean).map(function (seg) {
       var e = { raw: seg, gtin: '', lots: [], ranges: [], prefixes: [], all: false, dates: [], dateRanges: [], dateType: '' };
-      seg.split('$').map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (p) {
+      var parts = seg.split('$').map(function (p) { return p.trim(); });
+      if (parts.length >= 4) {
+        /* Format officiel : GTIN $ lot $ type de date $ date 1 $ date 2. Lecture par position : une date
+           (même au format 2027-01-15T00:00:00+00:00) ne peut plus être prise pour un numéro de lot. */
+        var g = parts[0].replace(/\s/g, '');
+        if (/^\d{8,14}$/.test(g) && validGTIN(g.padStart(14, '0'))) e.gtin = g;
+        else if (parts[0]) addLotText(parts[0], e);
+        // Une heure de fabrication (« L2412A 14:32 ») n'est pas un numéro de lot.
+        if (parts[1]) addLotText(parts[1].replace(/\b\d{1,2}[:h]\d{2}\b/g, ' '), e);
+        var tn = norm(parts[2]);
+        if (tn && !/non concern/.test(tn)) e.dateType = tn;
+        var ds = [parts[3], parts[4]].map(function (d) { return d ? findDates(d)[0] : null; }).filter(Boolean);
+        if (ds.length === 2 && dateKey(ds[0]) !== dateKey(ds[1])) e.dateRanges.push(dateKey(ds[0]) < dateKey(ds[1]) ? ds : [ds[1], ds[0]]);
+        else if (ds.length) e.dates.push(ds[0]);
+        // Texte libre éventuel au-delà du 5e sous-champ.
+        parts.slice(5).filter(Boolean).forEach(function (p) { addLotText(p, e); });
+        return e;
+      }
+      parts.filter(Boolean).forEach(function (p) {
         var digits = p.replace(/\s/g, '');
         if (!e.gtin && /^\d{8,14}$/.test(digits) && validGTIN(digits)) { e.gtin = digits; return; }
         var n = norm(p), ds = findDates(p);
@@ -693,31 +840,224 @@ var AP = (function () {
     if (prefs.store && prefs.store.key && k.indexOf(prefs.store.key) < 0) k.unshift(prefs.store.key);
     return k;
   }
-  function checkNew() {
-    return Promise.all([loadSchema(), kv.get('seen'), kv.get('prefs'), kv.get('products'), kv.get('history'), kv.get('alerts'), kv.get('tickets')])
-      .then(function (v) {
-        var s = v[0], seen = new Set(v[1] || []), prefs = v[2] || {}, alerts = v[5] || [], tickets = activeTickets(v[6]);
-        var prodSet = new Set((v[3] || []).map(function (p) { return stripZ(p.code); }));
-        (v[4] || []).forEach(function (h) { prodSet.add(stripZ(h.code)); });
-        return query(s, { limit: 100 }).then(function (j) {
-          var recs = dedupe((j.results || []).map(function (r) { return toRecall(r, s); }));
-          var first = seen.size === 0, alerted = new Set(alerts.map(function (a) { return a.id; })), hits = [];
-          recs.forEach(function (r) {
-            if (alerted.has(r.id)) return;
-            var why = reasons(r, prefs, prodSet, tickets);
-            // Premier lancement : on n'alerte que sur les produits et les achats de l'utilisateur.
-            if (first) why = why.filter(function (w) { return w === 'produit' || w === 'ticket'; });
-            else if (seen.has(r.id)) why = why.filter(function (w) { return w === 'produit'; });
-            if (why.length) hits.push({ id: r.id, title: r.title, why: why, at: Date.now(), read: false, recall: r });
+
+  /* Rattrapage : les 100 dernières lignes, puis les pages suivantes tant qu'elles restent plus récentes que la
+     dernière synchronisation (téléphone resté éteint, application pas ouverte depuis des semaines…). */
+  function fetchRecent(s, since) {
+    return query(s, { limit: 100 }).then(function (j) {
+      var first = (j.results || []).map(function (r) { return toRecall(r, s); });
+      var res = { total: j.total_count, page: dedupe(first), extra: [], truncated: false };
+      var sinceD = parseDate(since);
+      if (!sinceD) return res;
+      var newer = function (r) { var d = parseDate(r.date); return d && d > sinceD; };
+      var reached = function (list) { return list.length < 100 || list.some(function (r) { return !newer(r); }); };
+      if (reached(first)) return res;
+      var page = 1;
+      function next() {
+        if (page >= CATCHUP_PAGES) { res.truncated = true; return res; }
+        return query(s, { limit: 100, offset: 100 * page++ }).then(function (k) {
+          var rs = (k.results || []).map(function (r) { return toRecall(r, s); });
+          res.extra = res.extra.concat(rs.filter(newer));
+          return reached(rs) ? res : next();
+        }).catch(function () { res.truncated = true; return res; });
+      }
+      return next();
+    });
+  }
+  /* Surveillance ciblée : on demande directement au jeu « codes » les fiches qui portent un code-barres suivi,
+     quelle que soit leur date. Rattrape un rappel publié hors de la fenêtre des dernières lignes, et
+     détecte les fiches MODIFIÉES (nouveaux lots) grâce à leur empreinte. */
+  function watchProducts(products, force, lastAt) {
+    var codes = [];
+    (products || []).forEach(function (p) { var k = stripZ(p.code); if (k && codes.indexOf(k) < 0) codes.push(k); });
+    codes = codes.slice(0, 120);
+    if (!codes.length || (!force && lastAt && Date.now() - lastAt < WATCH_EVERY)) return Promise.resolve(null);
+    return loadSchema(false, 'codes').then(function (cs) {
+      if (!cs.map.gtin) return null; // pas de colonne de codes : vérification manuelle (« Vérifier tous mes produits »)
+      var out = [], chunks = [];
+      for (var i = 0; i < codes.length; i += 20) chunks.push(codes.slice(i, i + 20));
+      return chunks.reduce(function (p, ch) {
+        return p.then(function () {
+          return query(cs, { where: gtinWhere(cs, ch), limit: 100 }).then(function (j) {
+            out = out.concat((j.results || []).map(function (r) { return toRecall(r, cs); }));
           });
-          var newSeen = recs.map(function (r) { return r.id; }).concat(Array.from(seen)).slice(0, 1500);
-          var all = hits.concat(alerts).slice(0, 60);
-          return Promise.all([
-            kv.set('seen', newSeen), kv.set('latest', { at: Date.now(), total: j.total_count, items: recs }),
-            hits.length ? kv.set('alerts', all) : null
-          ]).then(function () { return { schema: s, recs: recs, total: j.total_count, hits: hits, alerts: all, prefs: prefs }; });
+        });
+      }, Promise.resolve()).then(function () { return dedupe(out); });
+    });
+  }
+  // Empreinte d'une fiche : change quand la DGCCRF publie une nouvelle version (lots, distributeurs…).
+  function fingerprint(r) {
+    var s = String(r.ident || '') + '#' + r.gtins.join(','), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+    return (r.ver || '') + ':' + (h >>> 0).toString(36);
+  }
+  /* Compare les produits suivis aux fiches trouvées par la surveillance ciblée.
+     - rappel publié après la dernière vérification du produit → alerte « produit » ;
+     - fiche modifiée et lot de l'utilisateur jusque-là absent → nouvelle vérification du lot, alerte « lot »
+       si le lot figure désormais sur la fiche.
+     Ne fait jamais repasser un produit rappelé en « aucun rappel » (une fiche peut manquer au jeu « codes »). */
+  function compareWatched(products, watched, versions, prefs, alerted) {
+    var hits = [], updates = [], now = Date.now(), nv = {};
+    products.forEach(function (p) {
+      var k = stripZ(p.code), up = { code: p.code, checked: now }, since = p.checked || p.added || 0;
+      var mine = watched.filter(function (r) { return r.gtins.some(function (g) { return stripZ(g) === k; }); });
+      if (mine.length) up.status = 'rappel';
+      else if (p.status !== 'rappel') up.status = 'ok';
+      mine.forEach(function (r) {
+        var fp = fingerprint(r), old = versions[r.id];
+        nv[r.id] = fp;
+        var pub = parseDate(r.date);
+        if (prefs.alertProducts !== false && !alerted.has(r.id) && (p.status !== 'rappel' || (pub && pub.getTime() > since))) {
+          alerted.add(r.id);
+          hits.push({ id: r.id, title: r.title, why: ['produit'], at: now, read: false, recall: r });
+        }
+        var lc = p.lotCheck;
+        if (old && old !== fp && lc && lc.rid === r.id && (lc.verdict === 'absent' || lc.verdict === 'probable')) {
+          var x = lotCheck(r, { lot: lc.lot, date: lc.date, gtin: p.code });
+          if (x.verdict === 'concerne' || x.verdict === 'sanslot' || (x.verdict === 'probable' && lc.verdict === 'absent')) {
+            up.lotCheck = Object.assign({}, lc, { verdict: x.verdict, at: now, auto: true, before: lc.verdict });
+            if (prefs.alertProducts !== false) {
+              hits.push({ id: r.id, title: r.title, why: ['lot'], at: now, read: false, recall: r, lot: lc.lot || lc.date });
+            }
+          }
+        }
+      });
+      updates.push(up);
+    });
+    return { hits: hits, updates: updates, versions: nv };
+  }
+  function applyUpdates(products, updates) {
+    var by = {};
+    updates.forEach(function (u) { by[stripZ(u.code)] = u; });
+    (products || []).forEach(function (p) {
+      var u = by[stripZ(p.code)];
+      if (!u) return;
+      p.checked = u.checked;
+      if (u.status) p.status = u.status;
+      if (u.lotCheck) p.lotCheck = u.lotCheck;
+    });
+    return products;
+  }
+  function newestDate(list, prev) {
+    var best = prev, bd = parseDate(prev);
+    list.forEach(function (r) { var d = parseDate(r.date); if (d && (!bd || d > bd)) { bd = d; best = r.date; } });
+    return best || '';
+  }
+  // opts.force : surveillance ciblée même si la dernière a moins de 6 h (bouton « Vérifier tous mes produits »).
+  function checkNew(opts) {
+    opts = opts || {};
+    return Promise.all([loadSchema(), kv.get('seen'), kv.get('prefs'), kv.get('products'), kv.get('history'), kv.get('alerts'),
+      kv.get('tickets'), kv.get('sync'), kv.get('versions')])
+      .then(function (v) {
+        var s = v[0], seen = new Set(v[1] || []), prefs = v[2] || {}, products = v[3] || [], alerts = v[5] || [];
+        var tickets = activeTickets(v[6]), sync = Object.assign({}, v[7] || {}), versions = v[8] || {};
+        var prodSet = new Set(products.map(function (p) { return stripZ(p.code); }));
+        (v[4] || []).forEach(function (h) { prodSet.add(stripZ(h.code)); });
+        return fetchRecent(s, sync.last).then(function (got) {
+          return watchProducts(products, opts.force, sync.watchAt).catch(function () { return null; }).then(function (watched) {
+            var recs = got.page, pool = dedupe(recs.concat(got.extra));
+            var first = seen.size === 0, alerted = new Set(alerts.map(function (a) { return a.id; })), hits = [];
+            pool.forEach(function (r) {
+              if (alerted.has(r.id)) return;
+              var why = reasons(r, prefs, prodSet, tickets);
+              // Premier lancement : on n'alerte que sur les produits et les achats de l'utilisateur.
+              if (first) why = why.filter(function (w) { return w === 'produit' || w === 'ticket'; });
+              else if (seen.has(r.id)) why = why.filter(function (w) { return w === 'produit'; });
+              if (why.length) { alerted.add(r.id); hits.push({ id: r.id, title: r.title, why: why, at: Date.now(), read: false, recall: r }); }
+            });
+            var updates = [], writes = [];
+            if (watched) {
+              var w = compareWatched(products, watched, versions, prefs, alerted);
+              hits = hits.concat(w.hits); updates = w.updates;
+              sync.watchAt = Date.now();
+              writes.push(kv.set('versions', Object.assign({}, versions, w.versions)));
+              writes.push(kv.set('products', applyUpdates(products, updates)));
+            }
+            sync.last = newestDate(pool, sync.last);
+            sync.at = Date.now();
+            var newSeen = pool.map(function (r) { return r.id; }).concat(Array.from(seen))
+              .filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 1500);
+            var all = hits.concat(alerts).slice(0, 60);
+            // La base hors ligne reçoit les codes des nouvelles fiches : elle ne vieillit plus entre deux téléchargements.
+            writes.push(kv.get('index').then(function (idx) {
+              if (!idx || !idx.map) return;
+              var n = 0;
+              pool.concat(watched || []).forEach(function (r) { n += indexAdd(idx.map, r); });
+              if (n) { idx.codes += n; idx.upd = Date.now(); return kv.set('index', idx); }
+            }));
+            writes.push(kv.set('seen', newSeen), kv.set('sync', sync),
+              kv.set('latest', { at: Date.now(), total: got.total, items: recs }), hits.length ? kv.set('alerts', all) : null);
+            return Promise.all(writes).then(function () {
+              return {
+                schema: s, recs: recs, total: got.total, hits: hits, alerts: all, prefs: prefs, updates: updates,
+                catchup: got.extra.length, truncated: got.truncated, watched: !!watched
+              };
+            });
+          });
         });
       });
+  }
+
+  /* ---------- Union européenne : alertes Safety Gate ----------
+     Produits non alimentaires dangereux signalés par les autorités des pays de l'UE (Commission européenne,
+     licence CC0). GitHub Actions convertit chaque jour les rapports hebdomadaires en un fichier compact
+     (scripts/build-eu.js, workflow donnees.yml) publié sur la branche « donnees » du dépôt : le téléphone ne
+     télécharge que ce fichier, sans dépendre de GitHub Pages. L'APK en embarque une copie (eu/alertes.json). */
+  var EU_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/eu/alertes.json';
+  var EU_FILE = 'eu/alertes.json';
+  var EU_EVERY = 6 * 3600000;
+  // Données du jour (branche « donnees »), sinon copie embarquée dans l'APK ou publiée avec le site.
+  function loadEurope(force) {
+    return kv.get('europe').then(function (c) {
+      if (!force && c && c.data && Date.now() - c.at < EU_EVERY) return c;
+      var urls = [EU_DATA_URL, EU_FILE], i = 0;
+      function next() {
+        if (i >= urls.length) { if (c && c.data) return c; throw new Error('Liste européenne indisponible'); }
+        return getJSON(urls[i++], 30000).then(function (d) {
+          if (!d || !Array.isArray(d.alerts)) throw new Error('format');
+          // Jamais de retour en arrière (copie embarquée plus ancienne que les données déjà reçues).
+          if (c && c.data && String(c.data.generated) > String(d.generated)) return next();
+          var n = { at: Date.now(), data: d };
+          return kv.set('europe', n).then(function () { return n; });
+        }).catch(next);
+      }
+      return next();
+    });
+  }
+  function euRoute(id) { return 'eu-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
+  function euByCode(data, code) {
+    var k = stripZ(code);
+    if (!k || !data) return [];
+    return (data.alerts || []).filter(function (a) { return (a.g || []).some(function (g) { return stripZ(g) === k; }); });
+  }
+  function euText(a) { return norm([a.p, a.b, a.n, a.m, a.cat, a.lot, (a.g || []).join(' '), (a.r || []).join(' '), a.nc, (a.web || []).join(' ')].join(' ')); }
+  // Recherche (marque, produit, modèle, code-barres, lot, pays…) et catégorie ; plus récentes d'abord.
+  function euFilter(data, q, cat) {
+    var n = norm(q), words = n ? n.split(' ') : [];
+    return ((data && data.alerts) || []).filter(function (a) {
+      if (cat && a.cat !== cat) return false;
+      if (!words.length) return true;
+      var t = euText(a);
+      return words.every(function (w) { return t.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  }
+  function euCats(data) {
+    var c = {};
+    ((data && data.alerts) || []).forEach(function (a) { if (a.cat) c[a.cat] = (c[a.cat] || 0) + 1; });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
+  }
+  // Alertes européennes portant le code-barres d'un produit suivi, pas encore signalées à l'utilisateur.
+  function euProductHits(data, products, alerted) {
+    var set = new Set((products || []).map(function (p) { return stripZ(p.code); })), hits = [];
+    ((data && data.alerts) || []).forEach(function (a) {
+      var id = euRoute(a.id);
+      if (alerted.has(id)) return;
+      if ((a.g || []).some(function (g) { return set.has(stripZ(g)); })) {
+        alerted.add(id);
+        hits.push({ id: id, title: [a.p, a.b].filter(Boolean).join(' — '), why: ['europe'], at: Date.now(), read: false, eu: a });
+      }
+    });
+    return hits;
   }
 
   /* ---------- Magasins proches (OpenStreetMap / Overpass) ---------- */
@@ -822,8 +1162,14 @@ var AP = (function () {
   }
 
   return {
-    API_BASE: API_BASE, DATASETS: DATASETS, norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema,
-    query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate,
+    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope, euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
+    euCats: euCats, euProductHits: euProductHits,
+    API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,
+    norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,
+    query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate, frDate: frDate,
+    gtinKind: gtinKind, gtinShow: gtinShow, identGtins: identGtins, identLines: identLines, lifecycle: lifecycle,
+    fetchRecent: fetchRecent, watchProducts: watchProducts, compareWatched: compareWatched, fingerprint: fingerprint,
+    applyUpdates: applyUpdates,
     ENSEIGNES: ENSEIGNES, enseigneKey: enseigneKey, enseigneLabel: enseigneLabel, soldAt: soldAt,
     isBroad: isBroad, storeRank: storeRank, storeKeys: storeKeys, matchesProducts: matchesProducts,
     lookupOnline: lookupOnline, downloadIndex: downloadIndex, lookupIndex: lookupIndex,

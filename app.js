@@ -19,7 +19,8 @@
     cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, byId: new Map(),
     stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
     tickets: [], tkCur: null, tkBusy: false,
-    lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null
+    lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
+    zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50
   };
 
   /* ---------- Outils ---------- */
@@ -74,6 +75,7 @@
     window.addEventListener('online', () => { if (S.mode === 'offline') { banner(''); startData(); } });
     window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
     registerSW();
+    if (S.mode === 'live' || S.mode === 'offline') loadEU(false);
     if (window.Approche) Approche.init({
       prefs: () => S.prefs, save: saveP, latest: () => S.latest, toast, banner,
       chooseStore: (s) => { S.prefs.store = { name: s.name, key: s.key, addr: s.addr || '' }; storesChanged(); },
@@ -88,7 +90,8 @@
       const r = await AP.checkNew();
       S.schema = r.schema; S.lastCheck = Date.now();
       S.latest = { at: Date.now(), total: r.total, items: r.recs };
-      S.alerts = r.alerts; r.recs.forEach(reg);
+      S.alerts = r.alerts; r.recs.forEach(reg); adopt(r);
+      if (r.catchup) toast(r.catchup + ' rappel(s) publié(s) depuis votre dernière visite ont été vérifiés.');
       setNet('live'); banner('');
       S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
       if (S.q || S.cat) loadList(true); else renderList();
@@ -116,12 +119,20 @@
     }
   }
 
+  // Résultat de la surveillance ciblée (core.js l'a déjà enregistré) : on met à jour la copie en mémoire.
+  function adopt(r) {
+    (r.hits || []).forEach((h) => { if (h.recall) reg(h.recall); });
+    if (!r.updates || !r.updates.length) return;
+    AP.applyUpdates(S.products, r.updates);
+    if (S.ready || S.products.length) renderProducts();
+  }
+
   async function refresh() {
     if (S.mode !== 'live') return;
     try {
       const r = await AP.checkNew();
       S.lastCheck = Date.now(); S.latest = { at: Date.now(), total: r.total, items: r.recs }; S.alerts = r.alerts;
-      r.recs.forEach(reg);
+      r.recs.forEach(reg); adopt(r);
       if (!S.q && !S.cat) {
         const have = new Set(S.list.map((x) => x.id));
         const fresh = r.recs.filter((x) => !have.has(x.id));
@@ -135,7 +146,7 @@
   /* ---------- Mode démonstration (aperçu sans réseau) ---------- */
   function demoData() {
     const ck = (b) => { let s = 0; b.split('').reverse().forEach((d, i) => { s += +d * (i % 2 === 0 ? 3 : 1); }); return b + ((10 - (s % 10)) % 10); };
-    const g = (i) => ck('2000000000' + String(i).padStart(2, '0'));
+    const g = (i) => ck('3999990000' + String(i).padStart(2, '0'));
     const day = (n) => { const x = new Date(); x.setDate(x.getDate() - n); return x.toISOString().slice(0, 10); };
     const base = { ref: '', subcat: '', pack: '', temp: '', salub: '', zone: 'France entière', com: '', descRisque: '', contact: '', compensation: 'Remboursement au point de vente', fin: '', infos: '', nature: 'Volontaire', images: [], fiche: '', pdf: '', distribLink: '', prodLink: '', ended: false };
     const mk = (i, o) => Object.assign({}, base, { id: 'demo-' + i, gtins: [g(i)], date: day(o.ago), ident: [].concat(o.lot).map((x) => g(i) + '$' + x).join('|') }, o);
@@ -211,11 +222,12 @@
       (r.motif ? '<p class="motif">' + esc(r.motif) + '</p>' : '') +
       '<div class="badges">' + (mine ? '<span class="badge fill">Dans mes produits</span>' : '') +
       at.map((k) => '<span class="badge red">Chez ' + esc(AP.enseigneLabel(k)) + '</span>').join('') +
-      (r.ended ? '<span class="badge grey">Procédure terminée</span>' : '<span class="badge red">Rappel en cours</span>') +
+      (r.ended ? '<span class="badge grey">' + (r.finUnknown ? 'Fin non communiquée' : 'Procédure terminée') + '</span>' : '<span class="badge red">Rappel en cours</span>') +
       '</div></div>' + (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
       '</article>';
   }
   function renderList() {
+    if (S.zone === 'eu') { renderEU(); return; }
     const keys = AP.storeKeys(S.prefs), items = S.list, box = $('#list');
     if (!items.length) {
       box.innerHTML = '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : 'Aucun rappel à afficher.') + '</p>';
@@ -266,6 +278,10 @@
     renderCats();
   }
   function renderCats() {
+    if (S.zone === 'eu') {
+      $('#cats').innerHTML = ['', ...AP.euCats(S.eu)].map((c) => '<button class="chip" type="button" data-eucat="' + esc(c) + '" aria-pressed="' + (S.euCat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
+      renderFollowCats(); return;
+    }
     $('#cats').innerHTML = ['', ...S.cats].map((c) => '<button class="chip" type="button" data-cat="' + esc(c) + '" aria-pressed="' + (S.cat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
     renderFollowCats();
   }
@@ -278,7 +294,9 @@
 
   /* ---------- Alertes ---------- */
   function whyText(w) {
-    return w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
+    return w.indexOf('europe') >= 0 ? 'Un de vos produits est signalé dangereux en Europe'
+      : w.indexOf('lot') >= 0 ? 'Fiche mise à jour : votre lot est concerné'
+      : w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
       : w.indexOf('ticket') >= 0 ? 'Un rappel pourrait concerner un de vos achats'
       : w.indexOf('enseigne') >= 0 ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
   }
@@ -286,7 +304,7 @@
     const unread = S.alerts.filter((a) => !a.read);
     $('#dot').hidden = !unread.length;
     $('#alerts').innerHTML = unread.slice(0, 4).map((a) =>
-      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(a.title) + '</span></div></button>'
+      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(a.title + (a.lot ? ' · lot ' + a.lot : '')) + '</span></div></button>'
     ).join('') + (unread.length ? '<div class="alerts-foot"><button class="linkbtn" type="button" id="readAll">Tout marquer comme lu</button></div>' : '');
   }
   function markRead(id) {
@@ -300,7 +318,7 @@
     if (LN) { if (S.prefs.notif) nativeNotify(hits); return; }
     if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
     hits.slice(0, 3).forEach((h) => {
-      const opt = { body: h.title, tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
+      const opt = { body: h.title + (h.lot ? ' · lot ' + h.lot : ''), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
       const t = whyText(h.why);
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(t, opt)).catch(() => {});
       else { try { new Notification(t, opt); } catch (e) { /* non pris en charge */ } }
@@ -313,6 +331,17 @@
     else showSheet(id);
   }
   async function showSheet(id) {
+    if (String(id).indexOf('eu-') === 0) {
+      let a = S.euById.get(id);
+      if (!a) { const al = S.alerts.find((x) => x.id === id); if (al && al.eu) a = al.eu; }
+      if (!a && !S.eu) { await euFor(''); a = S.euById.get(id); }
+      if (!a) { toast('Alerte introuvable.'); closeSheet(); return; }
+      markRead(id);
+      $('#sheet').innerHTML = detailEU(a);
+      $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
+      const c = $('#sheet [data-close]'); if (c) c.focus();
+      return;
+    }
     let r = S.byId.get(id);
     if (!r) { const a = S.alerts.find((x) => x.id === id); if (a && a.recall) { r = a.recall; reg(r); } }
     if (!r && S.mode === 'live' && S.schema && S.schema.map.id) {
@@ -341,16 +370,17 @@
   }
   function ficheUrl(r) { return safeUrl(r.fiche) || 'https://rappel.conso.gouv.fr/'; }
   function detail(r) {
-    const lines = r.ident ? r.ident.split(/\s*\|\s*/).map((l) => l.replace(/\$/g, ' · ')).join('\n') : (r.models || '');
+    const lines = r.ident ? AP.identLines(r.ident).join('\n') : (r.models || '');
     const rows = [['Que faire ?', r.conduite], ['Motif du rappel', r.motif], ['Risques encourus', r.risques],
       ['Description du risque', r.descRisque], ['Préconisations sanitaires', r.precos], ['Compensation', r.compensation],
       ['Distributeurs', r.distrib], ['Zone de vente', r.zone], ['Commercialisation', r.com], ['Modèles ou références', r.models],
       ['Conditionnement', r.pack], ['Conservation', r.temp], ['Marque de salubrité', r.salub],
-      ['Fin de la procédure de rappel', fmtDate(r.fin) || r.fin], ['Contact', r.contact],
+      ['Fin de la procédure de rappel', r.finUnknown ? 'Non communiquée' + (r.ended ? '' : ' : rappel considéré en cours 90 jours après sa publication') : (fmtDate(r.fin) || r.fin)],
+      ['Contact', r.contact],
       ['Informations complémentaires', r.infos], ['Nature du rappel', r.nature]].filter((x) => x[1]);
     const imgs = S.mode === 'live' ? (r.images || []).map(safeUrl).filter(Boolean).slice(0, 6) : [];
     const pdf = safeUrl(r.pdf), dl = safeUrl(r.distribLink);
-    return '<div class="sh-top"><b><svg class="ico"><use href="#i-alert"/></svg>' + (r.ended ? 'Rappel – procédure terminée' : 'Rappel en cours') + '</b>' +
+    return '<div class="sh-top"><b><svg class="ico"><use href="#i-alert"/></svg>' + (r.ended ? (r.finUnknown ? 'Rappel – fin non communiquée' : 'Rappel – procédure terminée') : 'Rappel en cours') + '</b>' +
       '<button type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>' +
       '<div class="sh-body"><span class="tag">' + esc(r.cat || 'Rappel') + '</span>' +
       '<h2 id="sheetTitle">' + esc(r.title) + '</h2>' +
@@ -368,6 +398,95 @@
       (pdf ? '<p><a href="' + esc(pdf) + '" target="_blank" rel="noopener">Affichette de rappel (PDF)</a></p>' : '') +
       '<p class="fine">Source : RappelConso' + (S.mode === 'demo' ? ' (exemple fictif)' : '') + '. En cas de symptômes, consultez un médecin. Urgence : 15 ou 112.</p></div>';
   }
+  /* ---------- Europe : alertes Safety Gate ---------- */
+  const euTitle = (a) => [a.p, a.b].filter(Boolean).join(' — ') || a.n || 'Produit signalé';
+  const euMine = (a) => { const s = myCodes(); return (a.g || []).some((g) => s.has(AP.stripZ(g))); };
+  async function loadEU(force) {
+    try { setEU(await AP.loadEurope(force)); }
+    catch (e) { S.euErr = true; if (S.zone === 'eu') renderEU(); }
+  }
+  async function setEU(c) {
+    S.eu = c.data; S.euAt = c.at; S.euErr = false;
+    S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a]));
+    // Un produit suivi signalé dans l'UE : alerte, une seule fois par alerte.
+    const done = new Set((await kv.get('euAlerted')) || []);
+    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products, done);
+    if (hits.length) {
+      kv.set('euAlerted', Array.from(done).slice(-800));
+      S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
+      notifyHits(hits); renderProducts();
+    }
+    if (S.zone === 'eu') { renderCats(); renderEU(); }
+  }
+  function euCard(a) {
+    const mine = euMine(a), img = S.mode === 'live' ? safeUrl(a.img && a.img[0]) : '';
+    const meta = [a.n && a.n !== a.p ? a.n : '', 'signalé par ' + (a.nc || 'un pays de l’UE'), fmtDate(a.d)].filter(Boolean).join(' · ');
+    return '<article class="card' + (mine ? ' hot' : '') + '" role="button" tabindex="0" data-id="' + esc(AP.euRoute(a.id)) + '">' +
+      '<div><span class="tag">' + esc(a.cat || 'Produit') + '</span><h3>' + esc(euTitle(a)) + '</h3>' +
+      '<p class="meta">' + esc(meta) + '</p>' +
+      (a.r ? '<p class="motif">Risque : ' + esc(a.r.join(', ').toLowerCase()) + '</p>' : '') +
+      '<div class="badges">' + (mine ? '<span class="badge fill">Dans mes produits</span>' : '') +
+      (a.front ? '<span class="badge grey">Refusé à la frontière</span>' : '<span class="badge red">' + esc(a.lv || 'Produit dangereux') + '</span>') +
+      (a.web ? '<span class="badge grey">Vendu sur ' + esc(a.web.join(', ')) + '</span>' : '') +
+      '</div></div>' + (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '</article>';
+  }
+  function renderEU() {
+    const box = $('#list');
+    if (!S.eu) {
+      box.innerHTML = S.euErr ? '<p class="empty">Liste européenne indisponible pour le moment. Vérifiez la connexion et réessayez.</p>'
+        : '<div class="skel"></div><div class="skel"></div>';
+      $('#more').hidden = true; return;
+    }
+    const items = AP.euFilter(S.eu, S.q, S.euCat), last = S.eu.reports && S.eu.reports[0];
+    box.innerHTML = '<p class="muted eu-head">' + items.length.toLocaleString('fr-FR') + ' produit' + (items.length > 1 ? 's' : '') +
+      ' signalé' + (items.length > 1 ? 's' : '') + ' dangereux dans l’Union européenne (12 derniers mois)' +
+      (last ? ' · rapport du ' + esc(fmtDate(last.d)) : '') + '</p>' +
+      (items.length ? items.slice(0, S.euShown).map(euCard).join('') : '<p class="empty">Aucune alerte européenne ne correspond à cette recherche.</p>');
+    $('#more').hidden = items.length <= S.euShown;
+  }
+  function setZone(z) {
+    if (S.zone === z) return;
+    S.zone = z; S.euShown = 50;
+    $$('#zone [data-zone]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.zone === z)));
+    $('#q').placeholder = z === 'eu' ? 'Marque, produit, code-barres, pays…' : 'Marque, produit, numéro de lot…';
+    $('#storeBar').hidden = z === 'eu';
+    $('#listSrc').textContent = z === 'eu'
+      ? 'Données : Safety Gate, système d’alerte rapide de l’Union européenne pour les produits non alimentaires dangereux (Commission européenne, licence CC0). Mise à jour chaque semaine.'
+      : 'Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.';
+    renderCats();
+    if (z === 'eu') { renderEU(); if (!S.eu || Date.now() - (S.euAt || 0) > 6 * 3600000) loadEU(false); }
+    else if (S.mode === 'live') loadList(true); else localFilter();
+  }
+  function detailEU(a) {
+    const rows = [['Danger', a.dg], ['Risques', [(a.r || []).join(', '), a.lv].filter(Boolean).join(' · ')],
+      ['Mesures prises', (a.ms || []).join(' · ') + (a.imp ? ' (imposées par les autorités)' : '')],
+      ['Marque', a.b], ['Produit', a.n], ['Modèle ou référence', a.m], ['Lot', a.lot], ['Description', a.desc],
+      ['Signalé par', a.nc], ['Pays d’origine', a.co], ['Vendu en ligne sur', (a.web || []).join(', ')],
+      ['Numéro d’alerte', a.id + (a.d ? ' · rapport européen du ' + fmtDate(a.d) : '')]].filter((x) => x[1]);
+    const imgs = S.mode === 'live' ? (a.img || []).map(safeUrl).filter(Boolean) : [];
+    const url = safeUrl(a.u);
+    return '<div class="sh-top"><b><svg class="ico"><use href="#i-alert"/></svg>Alerte européenne – Safety Gate</b>' +
+      '<button type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>' +
+      '<div class="sh-body"><span class="tag">' + esc(a.cat || 'Produit') + '</span>' +
+      '<h2 id="sheetTitle">' + esc(euTitle(a)) + '</h2>' +
+      '<p class="meta">' + esc(['signalé par ' + (a.nc || 'un pays de l’UE'), a.d ? fmtDate(a.d) : ''].filter(Boolean).join(' · ')) + '</p>' +
+      (imgs.length ? '<div class="gal">' + imgs.map((u) => '<img src="' + esc(u) + '" alt="Photo du produit signalé" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>' : '') +
+      '<div class="callout"><b>Comparez avec votre produit</b>Une autorité d’un pays de l’Union européenne a jugé ce produit dangereux. ' +
+      'Il n’est pas forcément vendu en France : vérifiez la marque, le modèle, le lot et le code-barres.' +
+      (a.g ? '<div>Codes-barres : <span class="code">' + esc(a.g.join(', ')) + '</span></div>' : '') +
+      (a.front ? '<div>Ce lot a été refusé à la frontière : il n’a pas atteint le marché européen.</div>' : '') + '</div>' +
+      (!a.fr && a.dg ? '<p class="fine">Description du danger disponible en anglais seulement.</p>' : '') +
+      '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
+      (a.g && a.g.length === 1 ? '<div class="acts-row">' + followBtn(a.g[0]) + '</div>' : '') +
+      (url ? '<a class="btn ghost wide" href="' + esc(url) + '" target="_blank" rel="noopener">Alerte officielle (Commission européenne) <svg class="ico s"><use href="#i-out"/></svg></a>' : '') +
+      '<p class="fine">Source : Safety Gate, Commission européenne (CC0). En cas d’accident ou de symptômes, consultez un médecin. Urgence : 15 ou 112.</p></div>';
+  }
+  // Alertes européennes pour un code-barres (données enregistrées ; chargement si besoin).
+  async function euFor(code) {
+    if (!S.eu) { try { const c = await AP.loadEurope(false); S.eu = c.data; S.euAt = c.at; S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a])); } catch (e) { return null; } }
+    return AP.euByCode(S.eu, code);
+  }
+
   /* ---------- Vérification du lot ---------- */
   function lotBox(r) {
     const g = S.lotGtin && r.gtins.some((x) => AP.stripZ(x) === AP.stripZ(S.lotGtin)) ? S.lotGtin : '';
@@ -538,27 +657,45 @@
     addHistory(code);
     box.innerHTML = '<div class="skel"></div>';
     let recs = [], how = 'live';
+    // Alertes européennes (Safety Gate) : fichier déjà enregistré sur le téléphone, disponible aussi hors ligne.
+    const euP = S.mode === 'demo' ? Promise.resolve([]) : euFor(code).catch(() => null);
     try {
       if (S.mode === 'demo') recs = S.demo.filter((r) => AP.matchesProducts(r, new Set([AP.stripZ(code)])));
       else if (S.mode === 'live' && S.schema) recs = await AP.lookupOnline(S.schema, code);
       else throw new Error('hors ligne');
     } catch (e) {
       if (S.index) { recs = AP.lookupIndex(S.index, code); how = 'index'; }
-      else { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans l’onglet Alertes pour vérifier sans réseau.'); return; }
+      else how = 'none';
     }
+    const eu = (await euP) || [];
+    if (how === 'none' && !eu.length) { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans l’onglet Alertes pour vérifier sans réseau.'); return; }
     recs.forEach((r) => { if (!r.partial) reg(r); });
-    setStatus(code, recs.length ? 'rappel' : 'ok');
+    if (how !== 'none') setStatus(code, recs.length ? 'rappel' : 'ok');
+    const euBlock = eu.length ? '<h3 class="h2">Signalé dangereux dans l’Union européenne</h3>' +
+      '<p class="muted">Alerte' + (eu.length > 1 ? 's' : '') + ' Safety Gate : une autorité européenne a signalé ce code-barres. Comparez la marque et le modèle avec votre produit.</p>' +
+      eu.map(euCard).join('') : '';
     const name = '<p class="muted" id="resName">' + esc(nameOf(code) || '') + '</p>';
+    // Codes de diffusion restreinte (préfixes 02x, 04x, 2xx) : internes aux magasins, réattribués d'une enseigne à l'autre.
+    const kind = AP.gtinKind(code);
+    const warn = kind === 'interne'
+      ? '<p class="callout">Code interne de magasin (produit à la coupe, pesé ou marque d’enseigne) : '
+        + (recs.length ? 'le même code peut désigner un autre produit dans une autre enseigne. Vérifiez que la marque, le nom et le magasin correspondent avant de conclure.' : 'les fiches de rappel le citent rarement. Cherchez aussi le produit par son nom dans la liste.') + '</p>'
+      : kind === 'suspect' && recs.length ? '<p class="callout">Ce code ressemble à un code factice. Vérifiez que la marque et le nom correspondent à votre produit.</p>' : '';
     if (recs.length) {
       const all = recs.every((r) => r.ended);
       box.innerHTML = resBox('bad', 'i-alert', all ? 'Ce produit a fait l’objet d’un rappel' : 'Ce produit fait l’objet d’un rappel',
         'Code <span class="code">' + esc(code) + '</span>',
-        name + '<p>Un rappel ne concerne parfois que certains lots. Vérifiez le vôtre :</p>' +
-        recs.map((r) => card(r, AP.storeKeys(S.prefs)) + (r.partial ? '' : '<button class="btn red wide" type="button" data-lot="' + esc(r.id) + '" data-lot-g="' + esc(code) + '"><svg class="ico"><use href="#i-check"/></svg>Vérifier mon lot</button>')).join('') + followBtn(code));
+        name + warn + '<p>Un rappel ne concerne parfois que certains lots. Vérifiez le vôtre :</p>' +
+        recs.map((r) => card(r, AP.storeKeys(S.prefs)) + (r.partial ? '' : '<button class="btn red wide" type="button" data-lot="' + esc(r.id) + '" data-lot-g="' + esc(code) + '"><svg class="ico"><use href="#i-check"/></svg>Vérifier mon lot</button>')).join('') + euBlock + followBtn(code));
+    } else if (eu.length) {
+      box.innerHTML = resBox('bad', 'i-alert', 'Produit signalé dangereux en Europe', 'Code <span class="code">' + esc(code) + '</span>',
+        name + warn + '<p>' + (how === 'none' ? 'Vérification RappelConso impossible hors ligne. ' : 'Aucune fiche RappelConso en France, mais ') +
+        'ce code-barres figure dans une alerte européenne. Le produit n’est pas forcément vendu en France : vérifiez la marque, le modèle et le lot.</p>' +
+        eu.map(euCard).join('') + followBtn(code));
     } else {
       const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
       box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
-        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres. Cela ne garantit pas que le produit est sans danger.</p>' + followBtn(code));
+        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + followBtn(code));
     }
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     fetchName(code);
@@ -869,10 +1006,13 @@
       const st = statusOf(p);
       const lc = st === 'rappel' && p.lotCheck ? p.lotCheck : null;
       const LV = { concerne: 'concerné par le rappel', probable: 'peut-être concerné', absent: 'absent de la fiche de rappel', sanslot: 'fiche sans lot précis : concerné' };
-      const txt = lc && LV[lc.verdict] ? 'Rappel pour ce code-barres · votre lot ' + (lc.lot || lc.date) + ' : ' + LV[lc.verdict]
+      const txt = lc && LV[lc.verdict] ? 'Rappel pour ce code-barres · votre lot ' + (lc.lot || lc.date) + ' : ' + LV[lc.verdict] +
+          (lc.auto ? ' (fiche mise à jour, revérifié ' + fmtAgo(lc.at) + ')' : '')
         : st === 'rappel' ? 'Rappel trouvé : touchez Vérifier, puis vérifiez votre lot'
         : st === 'ok' ? 'Aucun rappel officiel connu · vérifié ' + fmtAgo(p.checked) : 'Pas encore vérifié';
-      return '<div class="prod' + (st === 'rappel' && !(lc && lc.verdict === 'absent') ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small></div>' +
+      const eu = S.eu ? AP.euByCode(S.eu, p.code) : [];
+      return '<div class="prod' + ((st === 'rappel' && !(lc && lc.verdict === 'absent')) || eu.length ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small>' +
+        (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') + '</div>' +
         '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
         '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
     }).join('') : '<p class="empty">Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit ».</p>';
@@ -886,6 +1026,20 @@
     if (!S.products.length) { toast('Aucun produit à vérifier.'); return; }
     const btn = $('#checkAll'), lbl = btn.querySelector('span'); btn.disabled = true;
     let bad = 0, done = 0, fail = 0;
+    // En ligne : une seule surveillance groupée (20 codes par requête) au lieu d'une requête par produit.
+    if (S.mode === 'live') {
+      lbl.textContent = 'Vérification groupée…';
+      try {
+        const r = await AP.checkNew({ force: true });
+        if (r.watched) {
+          S.alerts = r.alerts; r.recs.forEach(reg); adopt(r); renderAlerts(); notifyHits(r.hits);
+          bad = S.products.filter((p) => p.status === 'rappel').length;
+          btn.disabled = false; lbl.textContent = 'Vérifier tous mes produits'; renderProducts();
+          toast(bad ? bad + ' produit(s) rappelé(s) : ouvrez-les pour voir la fiche.' : 'Aucun rappel officiel connu pour vos produits.');
+          return;
+        }
+      } catch (e) { /* repli : vérification produit par produit */ }
+    }
     for (const p of S.products.slice(0, 60)) {
       lbl.textContent = 'Vérification ' + (++done) + ' / ' + Math.min(60, S.products.length) + '…';
       try {
@@ -1078,7 +1232,7 @@
   function notifId(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) || 1; }
   function nativeNotify(hits) {
     LN.schedule({ notifications: hits.slice(0, 3).map((h) => ({
-      id: notifId(h.id), title: whyText(h.why), body: h.title, extra: { id: h.id }
+      id: notifId(h.id), title: whyText(h.why), body: h.title + (h.lot ? ' · lot ' + h.lot : ''), extra: { id: h.id }
     })) }).catch(() => {});
   }
   function initNative() {
@@ -1277,12 +1431,14 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-ens],[data-try],#readAll,#unstore');
+      const t = e.target.closest('[data-zone],[data-eucat],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-ens],[data-try],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
       else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
       else if (d.close !== undefined) closeSheet();
+      else if (d.zone) setZone(d.zone);
+      else if (d.eucat !== undefined) { S.euCat = d.eucat; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.alert) open(d.alert);
       else if (d.id) open(d.id);
       else if (d.cat !== undefined) { S.cat = d.cat; renderCats(); loadList(true); }
@@ -1310,9 +1466,10 @@
     });
     $('#storeBar').addEventListener('click', () => { location.hash = 'magasins'; });
     let deb = 0;
-    $('#q').addEventListener('input', (e) => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); loadList(true); }, 380); });
-    $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(deb); S.q = $('#q').value.trim(); $('#q').blur(); loadList(true); });
-    $('#more').addEventListener('click', () => loadList(false));
+    const search = () => { if (S.zone === 'eu') { S.euShown = 50; renderEU(); } else loadList(true); };
+    $('#q').addEventListener('input', (e) => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); search(); }, S.zone === 'eu' ? 200 : 380); });
+    $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(deb); S.q = $('#q').value.trim(); $('#q').blur(); search(); });
+    $('#more').addEventListener('click', () => { if (S.zone === 'eu') { S.euShown += 50; renderEU(); } else loadList(false); });
     $('#camBtn').addEventListener('click', toggleCam);
     $('#photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanPhoto(f); });
     $('#manual').addEventListener('submit', (e) => { e.preventDefault(); $('#code').blur(); checkCode($('#code').value); });

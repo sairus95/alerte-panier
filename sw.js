@@ -4,7 +4,7 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.6.1';
+const VERSION = 'lotcheck-v1.7.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
@@ -28,6 +28,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Données RappelConso, OpenStreetMap, Open Food Facts : toujours en direct (l'app gère le hors ligne).
   if (url.origin === self.location.origin) {
+    if (url.pathname.indexOf('/eu/') >= 0) return; // liste européenne : déjà enregistrée par l'application
     if (req.mode === 'navigate') {
       e.respondWith(fetch(req).then((r) => { const copy = r.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)); return r; })
         .catch(() => caches.match('index.html')));
@@ -49,7 +50,9 @@ self.addEventListener('fetch', (e) => {
 });
 
 function whyText(w) {
-  return w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
+  return w.indexOf('europe') >= 0 ? 'Un de vos produits est signalé dangereux en Europe'
+    : w.indexOf('lot') >= 0 ? 'Fiche mise à jour : votre lot est concerné'
+    : w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
     : w.indexOf('ticket') >= 0 ? 'Un rappel pourrait concerner un de vos achats'
     : w.indexOf('enseigne') >= 0 ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
 }
@@ -60,7 +63,7 @@ async function backgroundCheck() {
   const prefs = r.prefs || {};
   if (prefs.notif) {
     await Promise.all(r.hits.slice(0, 3).map((h) => self.registration.showNotification(whyText(h.why), {
-      body: h.title, tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id }
+      body: h.title + (h.lot ? ' · lot ' + h.lot : ''), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id }
     })));
   }
   const clients = await self.clients.matchAll({ type: 'window' });

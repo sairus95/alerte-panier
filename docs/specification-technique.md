@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.6.1 — 10 décembre 2026 (recherche limitée aux supermarchés, §6.3 point 7)*
 *Version 1.6 — 10 décembre 2026 (bouton de mise à jour dans la barre du haut, §6.6)*
 *Version 1.5 — 8 décembre 2026 (bouton de mise à jour en un geste, §6.6)*
 *Version 1.4.1 — 8 décembre 2026 (serveurs OpenStreetMap fiabilisés, §6.3 point 7)*
@@ -155,7 +156,8 @@ Choix recommandés :
 4. Mise en avant des rappels dont la liste de distributeurs contient cette enseigne.
 5. ⚠️ **Règle de sécurité** : le filtre par magasin **met en avant**, il ne **masque** jamais. Les rappels nationaux ou sans distributeur précis restent visibles, car les listes de distributeurs sont parfois incomplètes.
 6. Option : « Mes magasins habituels » (2 à 3 enseignes) pour les notifications.
-7. **Exigences d'Overpass** (depuis juin 2026) : les appels depuis un navigateur doivent porter un Referer, les autres un User-Agent propre à l'application ; sinon HTTP 406. Dans l'APK, position et recherche passent par le plugin natif `LotCheckSysteme` (User-Agent `LotCheck/<version>`, Referer du site). Depuis la 1.4.1, serveurs dans l'ordre : overpass.openstreetmap.fr (France seulement, réponse vide → serveur suivant), overpass-api.de, maps.mail.ru (VK), overpass.private.coffee (overpass.kumi.systems en est un autre nom : retiré). Second essai après 4 s sur 429/502/503/504, budget total 100 s ; page HTML d'erreur ou remarque « runtime error » = échec du serveur (`OverpassRules.java`, `AP.overpassAnswer`). Repli : derniers magasins trouvés à moins de 1 km (60 jours), affichés avec leur date. Requête sur toute la zone de 3 km (`out center tags;` sans limite), tri par distance, doublons nœud/bâtiment retirés (`AP.parseStores`). Message d'erreur précis à l'écran.
+7. **Types de magasins** (1.6.1) : `shop=supermarket|hypermarket` quelle que soit l'enseigne, `shop=convenience|organic` seulement si l'enseigne est reconnue (`AP.ENSEIGNES`). Jouets, bricolage, animalerie, parfumerie, sport, électronique, grands magasins : exclus, dans la recherche comme dans l'alerte à l'approche (`ApprocheEngine.SHOPS`).
+8. **Exigences d'Overpass** (depuis juin 2026) : les appels depuis un navigateur doivent porter un Referer, les autres un User-Agent propre à l'application ; sinon HTTP 406. Dans l'APK, position et recherche passent par le plugin natif `LotCheckSysteme` (User-Agent `LotCheck/<version>`, Referer du site). Depuis la 1.4.1, serveurs dans l'ordre : overpass.openstreetmap.fr (France seulement, réponse vide → serveur suivant), overpass-api.de, maps.mail.ru (VK), overpass.private.coffee (overpass.kumi.systems en est un autre nom : retiré). Second essai après 4 s sur 429/502/503/504, budget total 100 s ; page HTML d'erreur ou remarque « runtime error » = échec du serveur (`OverpassRules.java`, `AP.overpassAnswer`). Repli : derniers magasins trouvés à moins de 1 km (60 jours), affichés avec leur date. Requête sur toute la zone de 3 km (`out center tags;` sans limite), tri par distance, doublons nœud/bâtiment retirés (`AP.parseStores`). Message d'erreur précis à l'écran.
 
 #### 6.3.1 Alerte à l'approche d'un magasin ✅ (APK 1.3.0)
 

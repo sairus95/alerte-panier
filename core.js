@@ -721,7 +721,11 @@ var AP = (function () {
   }
 
   /* ---------- Magasins proches (OpenStreetMap / Overpass) ---------- */
-  var SHOP_TYPES = 'supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics';
+  // Grandes surfaces alimentaires seulement (1.6.1) : supermarchés et hypermarchés, quelle que soit l'enseigne ;
+  // supérettes (Carrefour City, Franprix, U Express…) et magasins bio seulement d'une enseigne connue
+  // (pas les épiceries indépendantes). Plus de jouets, bricolage, animalerie, parfumerie…
+  var SHOP_TYPES = 'supermarket|hypermarket|convenience|organic';
+  var SHOP_ANY_BRAND = { supermarket: 1, hypermarket: 1 };
   // Toute la zone (pas de limite de nombre : « out … 80 » rendait 80 éléments au hasard, souvent sans enseigne connue).
   function overpassQuery(lat, lon, radius) {
     return '[out:json][timeout:25];(nwr["shop"~"^(' + SHOP_TYPES + ')$"](around:' + (radius || 3000) + ',' +
@@ -733,18 +737,20 @@ var AP = (function () {
     var h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2);
     return 2 * R * Math.asin(Math.sqrt(h));
   }
-  // Magasins d'une enseigne identifiable, les plus proches d'abord, sans doublon (même nom à moins de 60 m).
+  // Supermarchés et hypermarchés (toute enseigne), supérettes et magasins bio d'une enseigne connue ;
+  // les plus proches d'abord, sans doublon (même nom à moins de 60 m).
   function parseStores(json, lat, lon, max) {
     var out = [];
     ((json && json.elements) || []).forEach(function (el) {
       var t = el.tags || {}, la = el.lat != null ? el.lat : el.center && el.center.lat, lo = el.lon != null ? el.lon : el.center && el.center.lon;
       var key = enseigneKey(t.brand || t.name || '');
       var d = distance(lat, lon, la, lo);
-      if (!key || d == null) return;
-      out.push({ id: el.type + '/' + el.id, name: t.name || t.brand || 'Magasin', key: key, lat: la, lon: lo, dist: d,
+      if (!key || d == null || !t.shop || SHOP_TYPES.split('|').indexOf(t.shop) < 0) return;
+      if (!SHOP_ANY_BRAND[t.shop] && key.indexOf('x:') === 0) return; // supérette ou bio indépendante
+      out.push({ id: el.type + '/' + el.id, name: t.name || t.brand || 'Magasin', key: key, shop: t.shop, lat: la, lon: lo, dist: d,
         addr: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' ') });
     });
-    out.sort(function (a, b) { return a.dist - b.dist; }); // enseignes inconnues comprises
+    out.sort(function (a, b) { return a.dist - b.dist; });
     var kept = [];
     out.forEach(function (s) {
       if (!kept.some(function (k) { return k.name === s.name && distance(k.lat, k.lon, s.lat, s.lon) < 60; })) kept.push(s);

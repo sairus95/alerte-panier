@@ -19,7 +19,31 @@ test('requête Overpass : toute la zone, sans limite de nombre', () => {
   assert.match(q, /around:3000,48\.8566,2\.3522\)/);
   assert.match(q, /out center tags;$/);
   assert.doesNotMatch(q, /out center tags \d+/);
-  assert.match(q, /supermarket\|convenience/);
+  assert.match(q, /"\^\(supermarket\|hypermarket\|convenience\|organic\)\$"/);
+  for (const t of ['toys', 'pet', 'chemist', 'doityourself', 'cosmetics', 'sports', 'electronics']) assert.ok(!q.includes(t), t);
+  const java = fs.readFileSync(path.join(root, 'android/app/src/main/java/io/github/sairus95/lotcheck/approche/ApprocheEngine.java'), 'utf8');
+  assert.ok(java.includes('"^(supermarket|hypermarket|convenience|organic)$"'), 'même liste dans l’alerte à l’approche');
+});
+
+test('magasins : seulement supermarchés, hypermarchés, supérettes et bio d’enseigne', () => {
+  const lat = 48.8566, lon = 2.3522;
+  const N = (id, dLat, tags) => ({ type: 'node', id, lat: lat + dLat, lon, tags });
+  const json = { elements: [
+    N(1, 0.001, { shop: 'supermarket', name: 'Intermarché Super' }),
+    N(2, 0.002, { shop: 'supermarket', name: 'Supermarché Chez Paul' }), // supermarché indépendant : gardé
+    N(3, 0.003, { shop: 'hypermarket', name: 'E.Leclerc' }),
+    N(4, 0.004, { shop: 'convenience', name: 'Carrefour City' }), // supérette d'enseigne : gardée
+    N(5, 0.005, { shop: 'convenience', name: 'Alimentation générale' }), // indépendante : écartée
+    N(6, 0.006, { shop: 'organic', name: 'Biocoop' }),
+    N(7, 0.007, { shop: 'toys', name: 'King Jouet' }),
+    N(8, 0.008, { shop: 'doityourself', name: 'Leroy Merlin' }),
+    N(9, 0.009, { shop: 'pet', name: 'Maxi Zoo' }),
+    N(10, 0.010, { name: 'Carrefour' }) // sans type de magasin
+  ] };
+  const s = plain(AP.parseStores(json, lat, lon, 25));
+  assert.deepStrictEqual(s.map((x) => x.name), ['Intermarché Super', 'Supermarché Chez Paul', 'E.Leclerc', 'Carrefour City', 'Biocoop']);
+  assert.deepStrictEqual(s.map((x) => x.shop), ['supermarket', 'supermarket', 'hypermarket', 'convenience', 'organic']);
+  assert.strictEqual(s[0].key, 'intermarche');
 });
 
 test('magasins : enseignes reconnues, triés par distance, doublons retirés', () => {
@@ -33,11 +57,11 @@ test('magasins : enseignes reconnues, triés par distance, doublons retirés', (
     { type: 'node', id: 6, tags: { shop: 'supermarket', name: 'Auchan' } } // sans position : écarté
   ] };
   const s = plain(AP.parseStores(json, lat, lon, 25));
-  assert.deepStrictEqual(s.map((x) => x.name), ['Lidl', 'Épicerie du coin', 'Carrefour Market']);
+  // L'épicerie indépendante (supérette sans enseigne connue) n'est plus proposée.
+  assert.deepStrictEqual(s.map((x) => x.name), ['Lidl', 'Carrefour Market']);
   assert.strictEqual(s[0].key, 'lidl');
-  assert.strictEqual(s[2].key, 'carrefour');
-  assert.ok(s[1].key.startsWith('x:')); // enseigne inconnue proposée quand même
-  assert.ok(Math.abs(s[2].dist - 378) < 5);
+  assert.strictEqual(s[1].key, 'carrefour');
+  assert.ok(Math.abs(s[1].dist - 378) < 5);
   assert.strictEqual(AP.parseStores({ elements: [] }, lat, lon).length, 0);
   assert.strictEqual(AP.parseStores(null, lat, lon).length, 0);
 });

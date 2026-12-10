@@ -279,3 +279,10 @@ main{max-width:720px;margin:0 auto}
 .err{color:var(--red)}
 .banner.upd{background:var(--redsoft);color:var(--ink)}
 .banner.upd .btn{margin-right:8px}
+.topr{display:flex;align-items:center;gap:8px}
+.topupd{position:relative;display:flex;align-items:center;gap:6px;min-height:34px;padding:4px 12px;border:0;border-radius:99px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.topupd svg{width:18px;height:18px}
+.topupd:active{background:rgba(255,255,255,.3)}
+.topupd:disabled{opacity:.7}
+.topupd.new{background:#ffd23f;color:#16171b}
+@media (max-width:360px){.topupd span{display:none}}

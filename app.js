@@ -1102,6 +1102,25 @@
     else if (st && st.at) txt = inst + ' À jour (vérifié ' + new Date(st.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ').';
     else txt = inst;
     $('#updTxt').textContent = txt;
+    topButton(last && last.available && AP.isNewer(last, LOCAL) ? last : null);
+  }
+  // Bouton « Mise à jour » toujours visible dans la barre du haut ; jaune quand une version est disponible.
+  let topAvail = null;
+  function topButton(u) {
+    topAvail = u;
+    const b = $('#topUpd');
+    b.classList.toggle('new', !!u);
+    $('#topUpdTxt').textContent = u ? 'Mettre à jour ' + u.version : 'Mise à jour';
+    b.setAttribute('aria-label', u ? 'Installer LotCheck ' + u.version : 'Rechercher une mise à jour de LotCheck');
+  }
+  async function topClick() {
+    const b = $('#topUpd');
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      if (topAvail && NATIVE) { updateBanner(topAvail); await installUpdate(topAvail); }
+      else await checkUpdate(true, true);
+    } finally { b.disabled = false; }
   }
   function updateBanner(u) {
     const b = $('#updBanner');
@@ -1149,7 +1168,7 @@
     }
   }
   // manual : bouton « Mettre à jour LotCheck » : recherche immédiate, puis installation si une version existe.
-  async function checkUpdate(manual) {
+  async function checkUpdate(manual, fromTop) {
     if (!NATIVE) {
       if (manual) {
         const r = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration().catch(() => null);
@@ -1179,11 +1198,11 @@
           st.notified = tag;
           LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour de LotCheck', body: 'La version ' + u.version + ' est disponible. Ouvrez LotCheck et touchez « Mettre à jour ».' }] }).catch(() => {});
         }
-      } else if (manual) updProgress('LotCheck est à jour (' + LOCAL.version + ').');
+      } else if (manual) { updProgress('LotCheck est à jour (' + LOCAL.version + ').'); if (fromTop) toast('LotCheck est à jour (version ' + LOCAL.version + ').'); }
       await kv.set('update', st);
       renderUpdate(st);
     } catch (e) {
-      if (manual) updProgress('Recherche impossible : ' + errMsg(e) + '. Vérifiez la connexion.');
+      if (manual) { updProgress('Recherche impossible : ' + errMsg(e) + '. Vérifiez la connexion.'); if (fromTop) toast('Recherche de mise à jour impossible : ' + errMsg(e) + '.'); }
     } finally { if (manual) b.disabled = false; }
     if (manual && found) await installUpdate(found);
   }
@@ -1195,6 +1214,7 @@
       updProgress('Téléchargement… ' + pc);
     });
     $('#updBtn').addEventListener('click', () => checkUpdate(true));
+    $('#topUpd').addEventListener('click', topClick);
     $('#autoUpd').addEventListener('change', (e) => { S.prefs.autoUpdate = e.target.checked; saveP(); if (e.target.checked) checkUpdate(false); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(false); });
     if (!NATIVE && !IN_FRAME && 'serviceWorker' in navigator) {

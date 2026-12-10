@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.6 — 10 décembre 2026 (bouton de mise à jour dans la barre du haut, §6.6)*
 *Version 1.5 — 8 décembre 2026 (bouton de mise à jour en un geste, §6.6)*
 *Version 1.4.1 — 8 décembre 2026 (serveurs OpenStreetMap fiabilisés, §6.3 point 7)*
 *Version 1.4 — 8 décembre 2026 (mise à jour automatique de l'APK §6.6 ; recherche des magasins réparée §6.3)*
@@ -184,7 +185,7 @@ Paramètres : choix des catégories, mode silencieux la nuit, résumé quotidien
 ### 6.6 Mise à jour automatique de l'application ✅ (APK 1.4.0)
 
 1. **Numéro de build** : `version.js` (`self.LOTCHECK_VERSION`) porte la version de `package.json` et le numéro de build, réécrit à la compilation (APK : numéro d'exécution du workflow ; site : idem). Les notes de chaque release contiennent `<!-- lotcheck-build: {"version":"1.4.0","build":42} -->`. Une version plus haute, ou la même avec un build plus haut (étiquette republiée), est une mise à jour.
-2. **Bouton « Mettre à jour LotCheck »** (1.5.0, en haut d'Alertes et réglages, et bouton du bandeau) : recherche, puis `LotCheckSysteme.installApk` télécharge l'APK dans le cache de l'app (progression `updateProgress`), vérifie le nom de paquet et un `versionCode` plus élevé, et ouvre l'installateur via FileProvider. Sans l'autorisation « Installer des applications inconnues », le réglage s'ouvre (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`). Android confirme toujours. Seules les URL `https://github.com/sairus95/alerte-panier/releases/download/…apk` sont acceptées.
+2. **Bouton « Mise à jour » de la barre du haut** (1.6.0, tous les écrans ; jaune « Mettre à jour 1.x.y » si une version est disponible ; icône seule sous 360 px de large), **bouton « Mettre à jour LotCheck »** (1.5.0, en haut d'Alertes et réglages) et bouton du bandeau : recherche, puis `LotCheckSysteme.installApk` télécharge l'APK dans le cache de l'app (progression `updateProgress`), vérifie le nom de paquet et un `versionCode` plus élevé, et ouvre l'installateur via FileProvider. Sans l'autorisation « Installer des applications inconnues », le réglage s'ouvre (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`). Android confirme toujours. Seules les URL `https://github.com/sairus95/alerte-panier/releases/download/…apk` sont acceptées.
 3. **Recherche automatique** : `AP.checkUpdate` interroge `https://api.github.com/repos/sairus95/alerte-panier/releases/latest` au démarrage (sans attendre RappelConso) et au retour dans l'app, deux fois par jour au plus (limite anonyme : 60 appels/h). Bandeau « Mettre à jour (taille) » / « Plus tard » (3 jours), notification unique par version si les notifications sont activées. Le bouton ouvre l'APK dans le navigateur (`LotCheckSysteme.openUrl`) ; Android exige une confirmation pour installer.
 3. **Web** : le service worker change de nom de cache à chaque déploiement ; revérifié au retour dans l'app ; bandeau « Recharger maintenant » quand une nouvelle version a pris la main.
 4. **Réglage** « Mettre à jour LotCheck automatiquement » (activé par défaut) et bouton « Rechercher une mise à jour ».

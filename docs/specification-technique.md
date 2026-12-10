@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.6 — 10 décembre 2026 (acquisition des données renforcée : champs vérifiés, deux jeux RappelConso, codes-barres contrôlés, rattrapage, surveillance des produits suivis, revérification des lots §2, §5, §6.5 ; liste européenne Safety Gate §6.7)*
 *Version 1.5 — 8 décembre 2026 (bouton de mise à jour en un geste, §6.6)*
 *Version 1.4.1 — 8 décembre 2026 (serveurs OpenStreetMap fiabilisés, §6.3 point 7)*
 *Version 1.4 — 8 décembre 2026 (mise à jour automatique de l'APK §6.6 ; recherche des magasins réparée §6.3)*
@@ -24,44 +25,62 @@ Principe directeur : l'application **ne fabrique pas sa propre liste**. Elle rel
 |---|---|---|---|
 | **RappelConso V2** (DGCCRF, DGAL, DGEC, DGPR) — data.economie.gouv.fr | Rappels alimentaires et non alimentaires en France depuis le 31/03/2021, mis à jour en temps réel, avec code-barres (GTIN) | Source principale | MVP |
 | **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso) | Source secondaire | V2 |
-| **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux | Source complémentaire | V3 |
+| **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux (≈ 75 par semaine, CC0) | Source complémentaire ✅ (app 1.6.0, §6.7) | V3 |
 
 ### Jeux de données RappelConso V2
 
-- `rappelconso-v2-gtin-trie` : produits triés par GTIN.
-- `rappelconso-v2-gtin-espaces` : même contenu, les codes GTIN y sont séparés par des espaces.
+Mesures publiques du 08/11/2026 sur les exports complets (plan d'intégration RappelConso du projet open4goods), et fiche réelle n° 2021-05-0242 publiée par Open Food Facts (dépôt openfoodfacts/food-recall).
+
+| Jeu | Contenu mesuré | Rôle dans l'app (1.6.0) |
+|---|---|---|
+| `rappelconso-v2-gtin-espaces` | 19 207 fiches, **une ligne par fiche**, y compris ~6 600 fiches **sans code-barres** (vrac, automobiles : 1 922 fiches). **Pas de colonne `gtin`** : les codes sont dans `identification_produits`. | « Liste » : liste, recherche, catégories, détection des nouveaux rappels, tickets |
+| `rappelconso-v2-gtin-trie` | 18 862 lignes, 12 619 fiches, **une ligne par fiche et par code-barres**. Colonne `gtin` de type **entier** : les zéros de tête sont perdus (UPC-A à 11 chiffres). 35 colonnes. | « Codes » : scan, base hors ligne, surveillance des produits suivis |
+
+- Chaque jeu se replie sur l'autre s'il est indisponible.
 - L'ancien jeu de données V1 (`rappelconso0`) est **déprécié** : ne pas l'utiliser.
-- ⚠️ Le jeu de données ne contient **que les produits dotés d'un GTIN**. Les produits sans code-barres (vrac, à la coupe, boucherie) ne sont pas trouvables par scan. Il faut une recherche texte en complément.
+- ⚠️ Les produits sans code-barres ne sont pas trouvables par scan : ils restent dans la liste et la recherche texte.
+
+### Qualité des codes-barres (mesurée)
+
+- 89 lignes ont un GTIN à `0`, 259 un GTIN de 1 à 7 chiffres, des suites factices existent.
+- ~870 lignes portent un code de **diffusion restreinte** (préfixes GS1 02x, 04x et 2xx après remise à 13 chiffres) : codes internes aux magasins (produits pesés, à la coupe, marques d'enseigne), **réattribués d'une enseigne à l'autre**. Un même code peut désigner un autre produit ailleurs.
+- 1 826 GTIN figurent sur plusieurs fiches : un même produit peut avoir plusieurs rappels.
+- Règles de l'app (`AP.gtinKind`) : code impossible (0, moins de 7 chiffres, mauvaise clé) → écarté ; code interne ou suite factice à clé juste → **gardé**, le scan **avertit** de vérifier marque, nom et magasin. Rien de plausible n'est masqué.
 
 ### Accès
 
 - API Opendatasoft : `https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/{dataset_id}/records`
-- Exports complets (CSV / JSON) : `.../datasets/{dataset_id}/exports/json`
-- ⚠️ Limite connue de l'API `records` : **10 000 résultats maximum** en pagination (`offset`). Le chargement initial doit donc passer par l'**export**, pas par la pagination.
+- Exports complets : `.../datasets/{dataset_id}/exports/json` (aussi `csv`, `jsonl`, `parquet`). L'export CSV complet pèse ~32 Mo (4,6 Mo compressé) ; l'app ne demande que les colonnes utiles.
+- ⚠️ Limite documentée de l'API `records` : **10 000 résultats maximum** en pagination (`offset`). Le chargement complet passe donc par l'**export**.
+- Aucune authentification. Licence affichée : **Licence Ouverte v2.0 (Etalab)**. Quotas anonymes : non vérifiés.
 - ⚠️ Un retard d'environ **1 h** de l'API V2 par rapport à la publication a été signalé par des développeurs. À intégrer dans les promesses faites à l'utilisateur (« alertes sous 1 à 2 h »).
+- ⚠️ L'API n'est pas joignable depuis l'environnement de développement (refus du proxy) : les noms et formats ci-dessous viennent des sources publiques citées, pas d'un appel direct.
 
-### Champs utiles (libellés officiels)
+### Champs utiles (noms techniques vérifiés)
 
-Les identifiants techniques exacts sont à relever sur un échantillon JSON (voir §11).
-
-| Libellé | Usage |
+| Nom technique | Usage |
 |---|---|
-| ID de la fiche / Référence fiche | Clé unique du rappel |
-| Titre de la fiche | Affichage liste |
-| Date de publication | Tri, synchronisation incrémentale |
-| GTIN (code-barres) | Correspondance avec le scan |
-| Identifiant unique produit | Clé produit |
-| Catégorie / sous-catégorie | Filtres |
-| Marque, modèle / référence, lots | Affichage et vérification par l'utilisateur |
-| Date de début / fin de commercialisation | Rappel « actif » ou non |
-| Zone géographique de vente | Filtre géographique |
-| Lien vers la liste des distributeurs | Filtre par enseigne / magasin |
-| Motif du rappel, risques encourus, description complémentaire du risque | Fiche détail |
-| Préconisations sanitaires | Fiche détail (affichées telles quelles) |
-| Conduite à tenir par le consommateur, modalités de compensation | Fiche détail |
-| Nature juridique du rappel | Fiche détail (volontaire / imposé) |
-| Marque de salubrité | Fiche détail (produits animaux) |
-| Liens vers les images, affichette PDF, lien vers la fiche RappelConso | Visuels + lien vers la source |
+| `id` (ex. « 556 ») | Clé du rappel dans l'app, identique dans les deux jeux, présente dans l'URL de la fiche |
+| `numero_fiche` (ex. « 2021-05-0242 »), `numero_version` | Référence officielle ; la version augmente quand la fiche est modifiée (1 361 lignes en version 2 ou plus) |
+| `rappel_guid` | Identifiant technique |
+| `libelle` | Titre, affichage liste |
+| `date_publication` (horodatage ISO) | Tri, synchronisation incrémentale |
+| `gtin` (jeu « codes » seulement, entier) | Correspondance avec le scan |
+| `identification_produits` | `GTIN$lot$type de date$date 1$date 2`, produits séparés par `\|` (ex. `3760289220694$ken134f$non concerné$$`) : base de la vérification du lot (§6.5) et des codes du jeu « liste » |
+| `categorie_produit` (10 valeurs), `sous_categorie_produit` | Filtres |
+| `marque_produit`, `modeles_ou_references` (valeurs séparées par `¤`) | Affichage et vérification par l'utilisateur |
+| `date_debut_commercialisation`, `date_date_fin_commercialisation` | Période de vente |
+| `date_de_fin_de_la_procedure_de_rappel` | Rappel « en cours » ou non (§5) |
+| `zone_geographique_de_vente` | Filtre géographique |
+| `distributeurs` (texte libre), `lien_vers_la_liste_des_distributeurs` (document, ~24 % des lignes) | Filtre par enseigne / magasin |
+| `motif_rappel`, `risques_encourus`, `description_complementaire_risque` | Fiche détail |
+| `preconisations_sanitaires` | Fiche détail (affichées telles quelles) |
+| `conduites_a_tenir_par_le_consommateur`, `modalites_de_compensation` (valeurs séparées par `\|`), `numero_contact` | Fiche détail |
+| `nature_juridique_rappel` | Fiche détail (volontaire / imposé par arrêté préfectoral) |
+| `marque_salubrite`, `temperature_conservation`, `conditionnements` | Fiche détail (produits alimentaires) |
+| `liens_vers_les_images` (séparés par `\|`), `lien_vers_affichette_pdf`, `lien_vers_la_fiche_rappel` (page HTML publique) | Visuels + lien vers la source |
+
+Le texte de l'export est en **minuscules** : l'app remet les majuscules à l'affichage.
 
 ---
 
@@ -116,14 +135,24 @@ Choix recommandés :
 
 ## 5. Synchronisation
 
-1. **Chargement initial** : téléchargement de l'export JSON complet, puis insertion en base.
-2. **Mise à jour incrémentale** toutes les 15 minutes : requête `records` filtrée sur `date_publication > dernière_synchro`, triée par date décroissante.
-3. **Rafraîchissement complet** chaque nuit via l'export, pour récupérer les fiches *modifiées* (une fiche peut être mise à jour après publication : nouveaux lots, nouveaux distributeurs).
-4. **Normalisation** :
-   - éclater les GTIN multiples en une ligne par GTIN ;
-   - compléter chaque GTIN à 14 chiffres (zéros à gauche) pour comparer EAN-8, EAN-13 et UPC-A ;
-   - normaliser les noms d'enseignes (minuscules, sans accents, table de correspondance des variantes).
-5. **Détection des nouveautés** : chaque nouvelle fiche déclenche le moteur de notifications (§7).
+Réalisé dans l'app 1.6.0 (`AP.checkNew`, à l'ouverture, toutes les 15 min app ouverte, et en arrière-plan sur Android) :
+
+1. **Dernières fiches** : les 100 lignes les plus récentes du jeu « liste ».
+2. **Rattrapage** : si ces 100 lignes sont toutes plus récentes que la dernière synchronisation, les pages suivantes sont lues jusqu'à la retrouver (500 lignes au plus, environ 3 mois de publications). Un téléphone resté éteint ne rate plus les rappels publiés entre-temps.
+3. **Surveillance ciblée des produits suivis** : au plus toutes les 6 h (ou sur « Vérifier tous mes produits »), une requête groupée par 20 codes sur la colonne `gtin` du jeu « codes » (120 produits au plus). Elle trouve aussi les rappels **anciens** et ceux sortis de la fenêtre des dernières fiches.
+   - Alerte « produit » si un rappel est trouvé pour un produit jugé sans rappel, ou publié après sa dernière vérification.
+   - Un produit rappelé ne repasse jamais en « aucun rappel » (une fiche peut manquer au jeu « codes »).
+4. **Fiches modifiées** : chaque fiche liée à un produit suivi a une empreinte (version + identification des produits). Si elle change et que le lot de l'utilisateur était « absent » (ou « peut-être »), le lot est **revérifié automatiquement**. S'il figure désormais sur la fiche : alerte « Fiche mise à jour : votre lot est concerné ».
+5. **Statut** : « en cours » jusqu'à `date_de_fin_de_la_procedure_de_rappel`. Si cette date est absente (3 096 lignes) ou antérieure à la publication (194 lignes), le rappel est considéré en cours **90 jours** après publication (90e centile mesuré de la durée des procédures), puis affiché « fin non communiquée ».
+6. **Normalisation** : codes-barres lus dans la colonne `gtin` ou dans le **premier** sous-champ de chaque produit de `identification_produits` (jamais dans un lot), comparés sans zéros de tête ; codes impossibles écartés (§2) ; valeurs multiples (`|`, `¤`) mises en forme ; majuscules remises ; dates à la française.
+7. **Base hors ligne** : téléchargée depuis l'export du jeu « codes » (colonnes utiles seulement), puis complétée à chaque synchronisation avec les codes des nouvelles fiches.
+8. **Réseau** : un nouvel essai après 1,5 s en cas de serveur saturé (429) ou en panne (5xx).
+
+Pour un futur backend (§3) :
+- chargement initial par l'export complet, mise à jour incrémentale toutes les 15 min (`date_publication >= dernière_synchro`) ;
+- rafraîchissement complet chaque nuit via l'export, pour récupérer les fiches *modifiées* (`numero_version`) et *retirées* (`numero_fiche` absent du nouvel export) ;
+- normaliser les noms d'enseignes (minuscules, sans accents, table de correspondance des variantes) ;
+- chaque nouvelle fiche déclenche le moteur de notifications (§7).
 
 ---
 
@@ -179,7 +208,25 @@ Déclencheurs :
 
 Paramètres : choix des catégories, mode silencieux la nuit, résumé quotidien ou alertes immédiates.
 
----
+### 6.5 Vérification du lot : authentifier le produit défectueux ✅ (app V1.2, revérification automatique 1.6.0)
+
+Objectif : passer de « ce code-barres est rappelé » à « **mon** produit est concerné, ou non ».
+
+1. **Accès** : bouton « Vérifier mon lot » au scan et sur chaque correspondance de ticket, bloc « Mon produit est-il concerné ? » dans chaque fiche.
+2. **Saisie** : numéro de lot et date limite (DLC ou DDM, au jour ou au mois), recopiés ou **photographiés**. La photo est lue sur le téléphone (OCR) et les lots et dates lus sont proposés à toucher ; l'utilisateur confirme.
+3. **Lecture de la fiche** : le champ `identification_produits` est découpé (produits séparés par `|`, sous-champs par `$`). Le format officiel `GTIN$lot$type de date$date 1$date 2` est lu **par position** depuis la 1.6.0 : une date ISO ou une heure de fabrication ne peut plus être prise pour un lot. Deux dates différentes sont lues comme une plage (sens de la prudence). Les autres formats restent lus de façon tolérante : lots simples et multiples, plages (« 2025-14 à 2025-22 »), préfixes (« commençant par 2506 »), « tous les lots », dates simples, au mois, et plages de dates. Si le scan a donné le GTIN, seules les lignes de ce GTIN sont comparées.
+4. **Verdicts** (formulations prudentes, jamais « produit sûr ») :
+   - 🔴 **Concerné** : lot identique, dans la plage, au bon préfixe, ou « tous les lots », sans date contradictoire ;
+   - 🟡 **Peut-être concerné** : lot à un caractère près (O/0, I/1, S/5, B/8, Z/2), lot partiellement présent, bon lot mais autre date, bonne date sans lot ;
+   - ⚪ **Lot absent de la fiche** : invite à relire, rappelle que la fiche peut être complétée, propose de suivre le produit ;
+   - 🔴 **Fiche sans lot précis** : tous les produits du rappel sont à considérer comme concernés ;
+   - **Incomplet** : demande le lot ou la date nécessaire.
+5. **Traçabilité** : chaque résultat est horodaté et cite la fiche RappelConso. Le dernier contrôle est gardé avec le produit suivi (« votre lot L2412A : absent de la fiche »).
+6. ✅ **Revérification automatique** (1.6.0) : quand une fiche liée à un produit suivi change, les lots « absents » sont revérifiés, et l'utilisateur est alerté si son lot apparaît (§5, point 4).
+7. **Tests** : `tests/lot.test.js`, `tests/data.test.js` (fiche réelle, revérification après mise à jour), `test-lot.js` (42 cas).
+
+À faire ensuite :
+- Rattacher le lot à un achat de ticket (pour le guide du remboursement, §12.3).
 
 ### 6.6 Mise à jour automatique de l'application ✅ (APK 1.4.0)
 
@@ -190,6 +237,23 @@ Paramètres : choix des catégories, mode silencieux la nuit, résumé quotidien
 4. **Réglage** « Mettre à jour LotCheck automatiquement » (activé par défaut) et bouton « Rechercher une mise à jour ».
 5. **Sécurité** : seul un `.apk` des Releases de `sairus95/alerte-panier` sur github.com est proposé. Même clé de signature obligatoire.
 6. **Tests** : `tests/maj-magasins.test.js` (versions, lecture des vraies notes générées par le workflow, APK refusé hors dépôt, fichiers du service worker présents dans les copies web et Pages).
+
+### 6.7 Liste européenne : Safety Gate ✅ (app 1.6.0)
+
+Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ailleurs dans l'Union européenne. Mesures publiques (08/11/2026) : 91 % des codes-barres de Safety Gate depuis 2021 ne figurent pas dans RappelConso ; quand la France notifie, le rappel est en général aussi sur RappelConso.
+
+1. **Source** : rapports hebdomadaires XML de la Commission européenne (liste : `…/api/download/weeklyReport/list/xml/en`, un rapport par vendredi, même structure depuis 2005, version française avec `?language=fr`). Licence CC0. Pas d'export complet ; la recherche JSON du portail n'est pas utilisable hors navigateur.
+2. **Conversion côté GitHub** (`scripts/build-eu.js`, `scripts/safetygate.js`, sans dépendance) : 52 derniers rapports ; identifiants depuis le rapport anglais, textes (produit, danger, description) depuis le rapport français ; catégories, risques, niveaux, mesures et pays traduits par des tables ; codes-barres validés (codes collés découpés, chaînes GS1 `(01)`, « Unknown » écarté ; avant 2020, lecture du lot et du modèle) ; vente en ligne réduite aux noms de plateformes (aucune donnée de vendeur) ; « Refusé à la frontière » repéré. Fichier compact `eu/alertes.json` (~1 Ko par alerte).
+3. **Publication** : workflow `donnees.yml` chaque jour (05:23 UTC), à la main, et quand les scripts changent. Le fichier part sur la branche **`donnees`** du dépôt (un seul commit, remplacé chaque jour) : l'application le lit sur `raw.githubusercontent.com`, ce qui **ne dépend pas de GitHub Pages**. Si la Commission ne répond pas, le workflow échoue et la version de la veille reste en ligne. L'APK embarque une copie faite à sa compilation.
+4. **Application** : téléchargement au plus toutes les 6 h (branche `donnees`, sinon copie embarquée), conservé hors ligne, jamais remplacé par des données plus anciennes.
+   - Onglet **France / Europe** dans Rappels, recherche multi-mots (marque, produit, modèle, code-barres, lot, pays, plateforme), catégories.
+   - Fiche : danger, risques et niveau, mesures (imposées ou volontaires), marque, modèle, lot, codes-barres, pays notifiant, pays d'origine, plateformes, lien vers l'alerte officielle. Encadré : « pas forcément vendu en France : comparez marque, modèle, lot, code-barres ».
+   - **Scan** : alerte européenne affichée avec le résultat RappelConso, ou seule (« Produit signalé dangereux en Europe »), y compris hors ligne.
+   - **Produits suivis** : alerte `europe` une fois par alerte, mention dans Mes produits.
+5. **Tests** : `tests/europe.test.js` sur le rapport réel 2026-43 (67 alertes), essai dans Chrome.
+6. **Limites** : alimentation non couverte (RASFF, autre système) ; 12 mois d'historique ; ~50 % d'alertes avec code-barres (les autres se trouvent par marque et modèle) ; rapport français non vérifié (repli sur l'anglais) ; dédoublonnage avec RappelConso non fait (les deux s'affichent, chacun avec sa source).
+
+---
 
 ## 7. Notifications : logique serveur
 
@@ -229,7 +293,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 ## 10. Feuille de route
 
 **MVP (6 à 8 semaines)**
-1. Synchronisation RappelConso V2 et base de données
+1. ✅ Synchronisation RappelConso V2 (1.6.0 : deux jeux, rattrapage, surveillance ciblée, revérification des lots)
 2. Liste, recherche et fiche détail
 3. Scan avec cache hors ligne
 4. Notifications par catégorie et « Mes produits »
@@ -240,7 +304,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 7. Intégration ANSM (médicaments)
 
 **V3**
-8. Safety Gate (Europe)
+8. ✅ Safety Gate (Europe) — liste, scan et produits suivis (1.6.0, §6.7)
 9. Widget d'écran d'accueil, partage d'une alerte à un proche
 10. Éventuel espace de signalements communautaires modéré
 
@@ -250,12 +314,14 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 
 ## 11. Points à confirmer avant de coder
 
-- [ ] Télécharger un échantillon JSON de `rappelconso-v2-gtin-trie` et relever les **identifiants techniques exacts** des champs (§2).
-- [ ] Vérifier le format des GTIN multiples (séparateur, un ou plusieurs par ligne) dans les deux variantes du jeu de données.
-- [ ] Vérifier le format de la liste des distributeurs : lien vers un fichier ou texte libre ? Cela détermine la difficulté du filtre par enseigne.
-- [ ] Confirmer la licence et les conditions d'usage de l'API (quotas, clé éventuelle).
+- [x] Relever les **identifiants techniques exacts** des champs (§2) : vérifiés sur une fiche réelle et sur la liste des 35 colonnes publiée (07/12/2026). Reste à faire, une fois l'API joignable : un appel direct pour confirmer.
+- [x] Format des GTIN multiples : une ligne par GTIN dans `rappelconso-v2-gtin-trie` (colonne entière, zéros de tête perdus) ; dans `rappelconso-v2-gtin-espaces`, pas de colonne `gtin`, codes en tête de chaque produit de `identification_produits`.
+- [~] **Lots** : format `GTIN$lot$type de date$date 1$date 2` confirmé sur une fiche réelle, lu par position depuis la 1.6.0. Reste à relever sur une centaine de fiches le format des dates (ISO ou jj/mm/aaaa) et le sens de deux dates (plage ou deux dates distinctes).
+- [x] Format des distributeurs : texte libre (`distributeurs`, toujours rempli) + lien vers un document (`lien_vers_la_liste_des_distributeurs`, ~24 % des lignes). Le filtre par enseigne reste fondé sur le texte libre.
+- [~] Licence : Licence Ouverte v2.0 (métadonnée). Quotas anonymes de l'API : non vérifiés.
 - [ ] Mesurer le délai réel de publication (API V2 contre site RappelConso).
 - [ ] Étudier l'existant (RappAlert.fr, l'application RappelConso) pour définir ce qui différencie l'app.
+- [ ] **Safety Gate** : relever un rapport en français (`?language=fr`) pour confirmer que la structure et les numéros d'alerte sont identiques à l'anglais ; vérifier les premiers passages du workflow `donnees.yml`.
 - [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
 - [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1).
 

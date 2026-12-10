@@ -56,6 +56,10 @@
     </div>
     <button class="storebar" id="storeBar" type="button"></button>
     <div id="alerts"></div>
+    <div class="seg" id="zone" role="group" aria-label="Rappels de France ou alertes européennes">
+      <button type="button" data-zone="fr" aria-pressed="true">France</button>
+      <button type="button" data-zone="eu" aria-pressed="false">Europe</button>
+    </div>
     <form class="search" id="searchForm" role="search">
       <svg class="ico"><use href="#i-search"/></svg>
       <input id="q" type="search" placeholder="Marque, produit, numéro de lot…" aria-label="Rechercher un rappel" autocomplete="off" enterkeyhint="search">
@@ -63,7 +67,7 @@
     <div class="chips scroll" id="cats" role="group" aria-label="Catégories"></div>
     <div id="list" class="list" aria-live="polite"></div>
     <button class="btn ghost wide" id="more" type="button" hidden>Afficher plus de rappels</button>
-    <p class="fine">Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.</p>
+    <p class="fine" id="listSrc">Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.</p>
   </section>
 
   <!-- SCANNER -->

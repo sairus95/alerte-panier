@@ -38,7 +38,11 @@ jobs:
           sed -i "s/build: 0 }/build: $VERSION_CODE }/" version.js
           grep -q "build: $VERSION_CODE }" version.js
       - name: Copier l'application web dans le projet Android
-        run: npm run android:sync
+        run: |
+          npm run build:web
+          # Copie embarquée de la liste européenne (l'application lit ensuite celle du jour, branche « donnees »).
+          node scripts/build-eu.js www 52 || echo "::warning::Liste européenne non embarquée (Safety Gate indisponible)."
+          npx cap sync android
       - name: Clé de signature privée (si elle est enregistrée dans les secrets)
         env:
           KEYSTORE_B64: ${{ secrets.LOTCHECK_KEYSTORE_BASE64 }}

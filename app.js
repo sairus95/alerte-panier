@@ -1125,13 +1125,13 @@
     btn.disabled = true; lbl.textContent = 'Recherche de votre position…';
     try {
       const p = await getPosition();
-      lbl.textContent = 'Recherche des magasins…';
+      lbl.textContent = 'Recherche des supermarchés…';
       await findStores(p.lat, p.lon);
     } catch (e) {
       $('#storeErr').hidden = false;
       $('#storeErr').textContent = errMsg(e) + ' Vous pouvez aussi choisir vos enseignes ci-dessous.';
     } finally {
-      btn.disabled = false; lbl.textContent = 'Trouver les magasins autour de moi';
+      btn.disabled = false; lbl.textContent = 'Trouver les supermarchés autour de moi';
     }
   }
   async function findStores(lat, lon) {
@@ -1140,7 +1140,7 @@
     try { j = await overpass(AP.overpassQuery(lat, lon, 3000)); }
     catch (e) {
       // Serveurs indisponibles : derniers magasins trouvés près d'ici (moins de 1 km, 60 jours), signalés comme tels.
-      const c = await kv.get('storesCache');
+      const c = await kv.get('storesCache2');
       if (c && c.stores && c.stores.length && Date.now() - c.at < 60 * 86400000 && AP.distance(lat, lon, c.lat, c.lon) < 1000) {
         S.stores = c.stores.map((x) => Object.assign({}, x, { dist: AP.distance(lat, lon, x.lat, x.lon) })).sort((a, b) => a.dist - b.dist);
         renderStores();
@@ -1152,17 +1152,18 @@
       throw new Error('Recherche des magasins impossible : ' + errMsg(e) + '. Les serveurs publics d’OpenStreetMap sont souvent saturés le soir : réessayez dans quelques minutes.');
     }
     S.stores = AP.parseStores(j, lat, lon, 25);
-    if (S.stores.length) kv.set('storesCache', { at: Date.now(), lat, lon, stores: S.stores });
+    if (S.stores.length) kv.set('storesCache2', { at: Date.now(), lat, lon, stores: S.stores });
     renderStores();
-    if (!S.stores.length) { $('#storeErr').hidden = false; $('#storeErr').textContent = 'Aucun magasin d’une enseigne connue à moins de 3 km dans OpenStreetMap. Choisissez vos enseignes ci-dessous.'; }
-    else toast(S.stores.length + ' magasin' + (S.stores.length > 1 ? 's' : '') + ' trouvé' + (S.stores.length > 1 ? 's' : '') + ' autour de vous.');
+    if (!S.stores.length) { $('#storeErr').hidden = false; $('#storeErr').textContent = 'Aucun supermarché à moins de 3 km dans OpenStreetMap. Choisissez vos enseignes ci-dessous.'; }
+    else toast(S.stores.length + ' supermarché' + (S.stores.length > 1 ? 's' : '') + ' trouvé' + (S.stores.length > 1 ? 's' : '') + ' autour de vous.');
   }
+  const SHOP_LABEL = { supermarket: 'Supermarché', hypermarket: 'Hypermarché', convenience: 'Supérette', organic: 'Bio' };
   function renderStores() {
     const items = (S.latest && S.latest.items) || [], cur = S.prefs.store;
     $('#stores').innerHTML = S.stores.map((s, i) => {
       const n = items.filter((r) => AP.soldAt(r, s.key)).length;
       const on = cur && cur.name === s.name && cur.key === s.key;
-      return '<div class="store' + (on ? ' on' : '') + '"><div><b>' + esc(s.name) + '</b><small>' + esc([fmtDist(s.dist), s.addr].filter(Boolean).join(' · ')) + '</small>' +
+      return '<div class="store' + (on ? ' on' : '') + '"><div><b>' + esc(s.name) + '</b><small>' + esc([SHOP_LABEL[s.shop], fmtDist(s.dist), s.addr].filter(Boolean).join(' · ')) + '</small>' +
         '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' récent' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne' : 'Aucun rappel récent ne cite cette enseigne') + '</small></div>' +
         '<button class="btn sm ' + (on ? 'ghost' : 'primary') + '" type="button" data-store="' + i + '">' + (on ? 'Choisi' : 'Choisir') + '</button></div>';
     }).join('');

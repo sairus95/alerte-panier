@@ -62,7 +62,8 @@ public final class ApprocheEngine {
     static final String ZONE_ID = "zone";
     static final String EXTRA_STORE = "lotcheck_approche_store";
     static final int JOB_ID = 46017;
-    private static final String SHOPS = "^(supermarket|convenience|department_store|chemist|doityourself|hardware|general|frozen_food|organic|variety_store|toys|baby_goods|pet|sports|electronics|cosmetics)$";
+    /** Grandes surfaces alimentaires et supérettes / bio d'enseigne (les enseignes inconnues sont déjà écartées). Même liste que core.js. */
+    private static final String SHOPS = "^(supermarket|hypermarket|convenience|organic)$";
 
     /** Application au premier plan : l'alerte est affichée dans l'app plutôt qu'en notification. */
     static volatile boolean foreground = false;

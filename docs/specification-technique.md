@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.8 — 10 décembre 2026 (alertes alimentaires européennes RASFF §6.7.1 ; rappels de médicaments et dispositifs médicaux de l'ANSM §6.8)*
 *Version 1.7 — 10 décembre 2026 (acquisition des données renforcée : champs vérifiés, deux jeux RappelConso, codes-barres contrôlés, rattrapage, surveillance des produits suivis, revérification des lots §2, §5, §6.5 ; liste européenne Safety Gate §6.7)*
 *Version 1.6.1 — 10 décembre 2026 (recherche limitée aux supermarchés, §6.3 point 7)*
 *Version 1.6 — 10 décembre 2026 (bouton de mise à jour dans la barre du haut, §6.6)*
@@ -26,8 +27,10 @@ Principe directeur : l'application **ne fabrique pas sa propre liste**. Elle rel
 | Source | Contenu | Rôle dans l'app | Priorité |
 |---|---|---|---|
 | **RappelConso V2** (DGCCRF, DGAL, DGEC, DGPR) — data.economie.gouv.fr | Rappels alimentaires et non alimentaires en France depuis le 31/03/2021, mis à jour en temps réel, avec code-barres (GTIN) | Source principale | MVP |
-| **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso) | Source secondaire | V2 |
+| **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso), flux RSS du jour | Source secondaire ✅ (app 1.8.0, §6.8) | V2 |
 | **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux (≈ 75 par semaine, CC0) | Source complémentaire ✅ (app 1.7.0, §6.7) | V3 |
+| **RASFF** | Alertes européennes sur l'alimentation, l'alimentation animale et les matériaux au contact (sans marque ni lot) | Source complémentaire ✅ (app 1.8.0, §6.7.1) | V3 |
+| **INC, 60 Millions de consommateurs** | Articles et essais | Non intégrés : reproduction soumise à accord (demande d'autorisation pour des liens et extraits) | — |
 
 ### Jeux de données RappelConso V2
 
@@ -254,7 +257,24 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
    - **Scan** : alerte européenne affichée avec le résultat RappelConso, ou seule (« Produit signalé dangereux en Europe »), y compris hors ligne.
    - **Produits suivis** : alerte `europe` une fois par alerte, mention dans Mes produits.
 5. **Tests** : `tests/europe.test.js` sur le rapport réel 2026-43 (67 alertes), essai dans Chrome.
-6. **Limites** : alimentation non couverte (RASFF, autre système) ; 12 mois d'historique ; ~50 % d'alertes avec code-barres (les autres se trouvent par marque et modèle) ; rapport français non vérifié (repli sur l'anglais) ; dédoublonnage avec RappelConso non fait (les deux s'affichent, chacun avec sa source).
+6. **Limites** : 12 mois d'historique ; ~50 % d'alertes avec code-barres (les autres se trouvent par marque et modèle) ; rapport français non vérifié (repli sur l'anglais) ; dédoublonnage avec RappelConso non fait (les deux s'affichent, chacun avec sa source).
+
+#### 6.7.1 Alertes alimentaires européennes : RASFF ✅ (app 1.8.0)
+
+1. **Source** : recherche publique de RASFF Window (POST `…/rasff-window/backend/public/notification/search/consolidated/`, pages de 100), jusqu'à ce qu'une page entière ait plus de 12 mois. Champs : référence, date de validation, sujet, pays notifiant, pays d'origine, catégorie, type de produit, classification, décision sur le risque. Ni marque, ni lot, ni code-barres.
+2. **Tri** (`scripts/rasff.js`) : refus à la frontière écartés ; gardées : les alertes et les notifications liées à la France (notifiant ou origine).
+3. **Fichier** : fusionné dans `eu/alertes.json` (`src: 'rasff'`, id `RASFF <référence>`), trié par date. `build-eu.js` garde les données de la veille d'une source qui échoue (avertissement dans le workflow) et n'échoue que si aucune source n'a de données ; `sources` indique le nombre et la fraîcheur par source.
+4. **Application** : cartes « Alerte alimentaire RASFF · origine », fiche avec risque, classification, pays, lien vers la notification et encadré « un risque signalé sur un type de produit ». Non utilisées pour le scan ni pour les produits suivis (pas de code-barres).
+
+### 6.8 Médicaments et dispositifs médicaux : ANSM ✅ (app 1.8.0)
+
+1. **Source** : flux RSS 2.0 de l'ANSM (`/rss/informations_securite?produitsSante=medicaments`, `…dispositifs_medicaux`, `…dispositifs_medicaux_de_diagnostic_in_vitro`, `/rss/informations_securite`, `/rss/actualites`). Ils ne contiennent que les publications du jour.
+2. **Relevé cumulé** (`scripts/ansm.js`, `scripts/build-ansm.js`) : trois passages par jour (`donnees.yml` : 05:23, 11:41, 21:41 UTC) ; chaque passage part du fichier publié et ajoute les nouveaux éléments ; 24 mois gardés ; `since` = date du premier relevé.
+3. **Tri** : titre ou résumé mentionnant un rappel ou un retrait de lot(s), produit(s), boîtes ou dispositifs ; « rappel vaccinal » écarté. Type déduit du flux (médicament, dispositif médical, diagnostic in vitro).
+4. **Fichier** : `ansm/rappels.json` (branche `donnees`) ; copie embarquée dans l'APK.
+5. **Application** : onglet **Santé** (France / Europe / Santé), recherche, pastilles par type, fiche avec lien officiel et l'encadré « N'arrêtez pas un traitement de vous-même ».
+6. **Cadre** : informations publiques réutilisables (CRPA L321-1) avec mention de la source et de la date ; liens vers ansm.sante.fr.
+7. **Limites** : pas d'historique antérieur au premier relevé (renvoi au site de l'ANSM) ; tri par mots-clés ; pas de scan CIP/Datamatrix ; pas d'alerte sur les produits suivis.
 
 ---
 
@@ -304,10 +324,10 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 **V2**
 5. Localisation et filtre par enseigne (OpenStreetMap) — ✅ alerte à l'approche d'un magasin, application fermée (APK 1.3.0)
 6. « Mes magasins habituels »
-7. Intégration ANSM (médicaments)
+7. ✅ Intégration ANSM (médicaments et dispositifs médicaux, 1.8.0, §6.8)
 
 **V3**
-8. ✅ Safety Gate (Europe) — liste, scan et produits suivis (1.7.0, §6.7)
+8. ✅ Safety Gate (Europe) — liste, scan et produits suivis (1.7.0, §6.7) ; RASFF, alertes alimentaires (1.8.0, §6.7.1)
 9. Widget d'écran d'accueil, partage d'une alerte à un proche
 10. Éventuel espace de signalements communautaires modéré
 
@@ -325,6 +345,9 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - [ ] Mesurer le délai réel de publication (API V2 contre site RappelConso).
 - [ ] Étudier l'existant (RappAlert.fr, l'application RappelConso) pour définir ce qui différencie l'app.
 - [ ] **Safety Gate** : relever un rapport en français (`?language=fr`) pour confirmer que la structure et les numéros d'alerte sont identiques à l'anglais ; vérifier les premiers passages du workflow `donnees.yml`.
+- [ ] **RASFF** : vérifier le premier passage réel de `donnees.yml` (la recherche publique n'a pas pu être appelée depuis l'environnement de développement ; format vérifié sur une notification réelle).
+- [ ] **ANSM** : contrôler pendant deux semaines les rappels gardés et écartés par le tri (comparer avec la page « Informations de sécurité » du site).
+- [ ] **INC et 60 Millions** : réponse aux demandes d'autorisation (liens « Pour aller plus loin », extraits).
 - [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
 - [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1).
 

@@ -1006,23 +1006,44 @@ var AP = (function () {
   var EU_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/eu/alertes.json';
   var EU_FILE = 'eu/alertes.json';
   var EU_EVERY = 6 * 3600000;
-  // Données du jour (branche « donnees »), sinon copie embarquée dans l'APK ou publiée avec le site.
-  function loadEurope(force) {
-    return kv.get('europe').then(function (c) {
+  /* Fichiers publiés chaque jour sur la branche « donnees » (liste européenne, rappels ANSM), sinon copie
+     embarquée dans l'APK. Gardés sur le téléphone (hors ligne), jamais remplacés par des données plus anciennes. */
+  function loadShared(key, urls, field, force, label) {
+    return kv.get(key).then(function (c) {
       if (!force && c && c.data && Date.now() - c.at < EU_EVERY) return c;
-      var urls = [EU_DATA_URL, EU_FILE], i = 0;
+      var i = 0;
       function next() {
-        if (i >= urls.length) { if (c && c.data) return c; throw new Error('Liste européenne indisponible'); }
+        if (i >= urls.length) { if (c && c.data) return c; throw new Error(label + ' indisponible'); }
         return getJSON(urls[i++], 30000).then(function (d) {
-          if (!d || !Array.isArray(d.alerts)) throw new Error('format');
+          if (!d || !Array.isArray(d[field])) throw new Error('format');
           // Jamais de retour en arrière (copie embarquée plus ancienne que les données déjà reçues).
           if (c && c.data && String(c.data.generated) > String(d.generated)) return next();
           var n = { at: Date.now(), data: d };
-          return kv.set('europe', n).then(function () { return n; });
+          return kv.set(key, n).then(function () { return n; });
         }).catch(next);
       }
       return next();
     });
+  }
+  function loadEurope(force) { return loadShared('europe', [EU_DATA_URL, EU_FILE], 'alerts', force, 'Liste européenne'); }
+
+  /* ---------- Médicaments et dispositifs médicaux : rappels de l'ANSM ----------
+     Absents de RappelConso. Fichier constitué deux fois par jour par donnees.yml (scripts/build-ansm.js). */
+  var SANTE_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/ansm/rappels.json';
+  var SANTE_FILE = 'ansm/rappels.json';
+  function loadSante(force) { return loadShared('sante', [SANTE_DATA_URL, SANTE_FILE], 'items', force, 'Liste des rappels de l’ANSM'); }
+  function santeFilter(data, q, kind) {
+    var words = norm(q) ? norm(q).split(' ') : [];
+    return ((data && data.items) || []).filter(function (a) {
+      if (kind && a.k !== kind) return false;
+      var t = norm([a.t, a.s, a.k].join(' '));
+      return words.every(function (w) { return t.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  }
+  function santeKinds(data) {
+    var c = {};
+    ((data && data.items) || []).forEach(function (a) { if (a.k) c[a.k] = (c[a.k] || 0) + 1; });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
   }
   function euRoute(id) { return 'eu-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
   function euByCode(data, code) {
@@ -1030,7 +1051,7 @@ var AP = (function () {
     if (!k || !data) return [];
     return (data.alerts || []).filter(function (a) { return (a.g || []).some(function (g) { return stripZ(g) === k; }); });
   }
-  function euText(a) { return norm([a.p, a.b, a.n, a.m, a.cat, a.lot, (a.g || []).join(' '), (a.r || []).join(' '), a.nc, (a.web || []).join(' ')].join(' ')); }
+  function euText(a) { return norm([a.p, a.b, a.n, a.m, a.cat, a.sc, a.lot, (a.g || []).join(' '), (a.r || []).join(' '), a.nc, a.co, a.cl, a.src === 'rasff' ? 'rasff alimentaire' : '', (a.web || []).join(' ')].join(' ')); }
   // Recherche (marque, produit, modèle, code-barres, lot, pays…) et catégorie ; plus récentes d'abord.
   function euFilter(data, q, cat) {
     var n = norm(q), words = n ? n.split(' ') : [];
@@ -1168,7 +1189,8 @@ var AP = (function () {
   }
 
   return {
-    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope, euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
+    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope,
+    SANTE_DATA_URL: SANTE_DATA_URL, SANTE_FILE: SANTE_FILE, loadSante: loadSante, santeFilter: santeFilter, santeKinds: santeKinds, euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
     euCats: euCats, euProductHits: euProductHits,
     API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,
     norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,

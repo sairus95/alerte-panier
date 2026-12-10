@@ -4,7 +4,7 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.7.0';
+const VERSION = 'lotcheck-v1.8.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Données RappelConso, OpenStreetMap, Open Food Facts : toujours en direct (l'app gère le hors ligne).
   if (url.origin === self.location.origin) {
-    if (url.pathname.indexOf('/eu/') >= 0) return; // liste européenne : déjà enregistrée par l'application
+    if (/\/(eu|ansm)\//.test(url.pathname)) return; // données partagées : déjà enregistrées par l'application
     if (req.mode === 'navigate') {
       e.respondWith(fetch(req).then((r) => { const copy = r.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)); return r; })
         .catch(() => caches.match('index.html')));

@@ -9,7 +9,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Numéros fournis par le workflow GitHub (VERSION_CODE = numéro du build, VERSION_NAME = package.json).
         versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
-        versionName(System.getenv("VERSION_NAME") ?: "1.7.0")
+        versionName(System.getenv("VERSION_NAME") ?: "1.8.0")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

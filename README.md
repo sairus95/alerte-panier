@@ -1,6 +1,6 @@
 # LotCheck
 
-Application pour téléphone qui avertit des **produits rappelés** : impropres à la consommation, dangereux ou faisant l'objet d'une alerte. Elle relaie les rappels officiels publiés sur [RappelConso](https://rappel.conso.gouv.fr/) et ne fabrique jamais sa propre liste.
+Application pour téléphone qui avertit des **produits rappelés** : impropres à la consommation, dangereux ou faisant l'objet d'une alerte. Elle relaie les rappels officiels publiés sur [RappelConso](https://rappel.conso.gouv.fr/), les alertes européennes (Safety Gate, RASFF) et les rappels de médicaments de l'[ANSM](https://ansm.sante.fr/). Elle ne fabrique jamais sa propre liste.
 
 C'est une application web installable (PWA) : pas de serveur, pas de compte, et vos données restent sur le téléphone.
 
@@ -10,7 +10,8 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Vérifier son lot** : le numéro de lot et la date limite de l'emballage, recopiés ou photographiés, disent si **votre** produit est concerné par le rappel.
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
-- **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate, 12 derniers mois), en français, avec recherche et catégories. Le scan et les produits suivis en tiennent compte.
+- **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate) et alertes alimentaires européennes (RASFF), 12 derniers mois, en français, avec recherche et catégories. Le scan et les produits suivis tiennent compte de Safety Gate.
+- **Santé** (onglet **Santé**) : rappels de lots de médicaments et de dispositifs médicaux publiés par l'ANSM, avec recherche et filtre Médicaments / Dispositifs médicaux.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
 - **Alerte à l'approche d'un magasin** (APK Android, option) : en approchant d'un magasin dont l'enseigne est citée par un rappel en cours, une notification le signale, **même application fermée**.
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
@@ -83,10 +84,11 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), tickets, lot, magasins, mise à jour, alerte d'approche |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
-| `scripts/build-eu.js`, `scripts/safetygate.js` | Liste européenne : lecture des rapports Safety Gate, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
+| `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
+| `scripts/build-ansm.js`, `scripts/ansm.js` | Rappels de l'ANSM : lecture des flux RSS, tri des rappels, historique `ansm/rappels.json` (workflow `donnees.yml`, branche `donnees`) |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données
@@ -128,6 +130,25 @@ Safety Gate (ex-RAPEX) est le système d'alerte rapide de l'Union européenne po
 - Formulation prudente : un produit signalé dans un autre pays n'est pas forcément vendu en France ; l'application invite à comparer marque, modèle, lot et code-barres.
 - Le format XML a été vérifié sur le rapport réel 2026-43 (67 alertes, `tests/fixtures/`). Le rapport français n'a pas pu être relevé : s'il manque ou diffère, les textes restent en anglais (« Description disponible en anglais seulement »), les libellés traduits par l'application restent en français.
 
+### Alertes alimentaires européennes (RASFF)
+
+Le RASFF est le système d'alerte rapide de l'Union européenne pour l'**alimentation**, l'alimentation animale et les matériaux au contact des aliments (Commission européenne).
+
+- **Source** : la recherche publique du portail RASFF Window (`webgate.ec.europa.eu/rasff-window`), interrogée par `scripts/rasff.js` page par page jusqu'à 12 mois en arrière.
+- **Tri** : les refus à la frontière sont écartés (le produit n'est pas entré dans l'UE). Sont gardées les **alertes** (risque grave, produit sur le marché) et toutes les notifications qui concernent la France (notifiée par la France ou produit d'origine française).
+- **Contenu** : sujet (en anglais, tel que publié), catégorie, risque, type de notification, pays qui a signalé, pays d'origine, lien vers la notification officielle. Le RASFF ne publie **ni marque ni lot** : ces alertes ne servent pas au scan, elles signalent un danger sur un type d'aliment.
+- **Publication** : dans le même fichier `eu/alertes.json` que Safety Gate (`src: 'rasff'`). Si une des deux sources ne répond pas, ses données de la veille sont gardées ; le fichier indique la fraîcheur de chacune (`sources`).
+
+## Rappels de médicaments et dispositifs médicaux (ANSM)
+
+Les médicaments ne sont pas sur RappelConso : leurs rappels sont publiés par l'ANSM (Agence nationale de sécurité du médicament).
+
+- **Source** : flux RSS de l'ANSM (informations de sécurité pour les médicaments, les dispositifs médicaux et les dispositifs de diagnostic in vitro, et actualités). Ces flux ne contiennent **que les publications du jour** : le workflow `donnees.yml` les relève trois fois par jour (05:23, 11:41 et 21:41 UTC) et ajoute les nouveaux rappels à l'historique déjà publié (24 mois gardés).
+- **Tri** (`scripts/ansm.js`) : seuls les titres qui parlent d'un rappel ou d'un retrait de lots, de produits ou de dispositifs sont gardés (« rappel vaccinal » est écarté).
+- **Fichier** : `ansm/rappels.json` sur la branche `donnees` (titre, résumé de 240 caractères au plus, date, type, lien vers la page officielle). L'APK en embarque une copie à sa compilation.
+- **Application** (`AP.loadSante`) : onglet **Santé**, recherche, filtre par type, fiche avec lien vers l'ANSM et l'encadré « N'arrêtez pas un traitement de vous-même : demandez conseil à votre pharmacien ou à votre médecin ».
+- L'historique commence le jour du premier relevé : l'en-tête indique « relevés depuis le … » et renvoie au site de l'ANSM pour les rappels plus anciens.
+
 ## Vérification du lot
 
 Un rappel ne concerne souvent que certains lots ou certaines dates.
@@ -153,9 +174,9 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Alertes application fermée** : sur Android installé, vérification quelques fois par jour (Periodic Background Sync). Sur iPhone, à l'ouverture. Des alertes instantanées demandent un petit serveur de notifications push (voir la spécification, §7).
 - **Produits sans code-barres** (vrac, coupe) : présents dans la liste et la recherche, mais pas trouvables par scan ; rarement identifiables sur un ticket.
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
-- **Europe** : Safety Gate ne couvre pas l'alimentation (système RASFF, non inclus) ; 12 derniers mois seulement ; environ la moitié des alertes ont un code-barres ; pas de rapprochement avec RappelConso (les deux s'affichent, chacun avec sa source).
+- **Europe** : 12 derniers mois seulement ; environ la moitié des alertes Safety Gate ont un code-barres ; les alertes RASFF n'ont ni marque ni lot, et leur sujet reste en anglais ; pas de rapprochement avec RappelConso (chaque alerte s'affiche avec sa source).
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
-- **Médicaments** : absents de RappelConso (rappelés par l'ANSM), non inclus.
+- **Médicaments** (ANSM) : historique à partir du premier relevé seulement ; tri par mots-clés sur le titre (un rappel formulé autrement peut manquer) ; pas de scan des boîtes (code CIP/Datamatrix) ; pas d'alerte sur les produits suivis.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
 - **Mises à jour** : Android demande toujours une confirmation pour installer un APK hors Play Store. Chaque envoi sur `main` produit une mise à jour proposée.
 - **Magasins** : dépend des magasins présents dans OpenStreetMap et de la disponibilité des serveurs Overpass publics (saturés à certaines heures).
@@ -165,7 +186,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 ## Sources et mentions
 
 - Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr, Licence Ouverte v2.0. Gardez la mention de la source.
-- Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0).
+- Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0) ; RASFF, système d'alerte rapide pour les denrées alimentaires et les aliments pour animaux, Commission européenne (réutilisation autorisée avec mention de la source).
+- Médicaments et dispositifs médicaux : ANSM, ansm.sante.fr (réutilisation des informations publiques, articles L321-1 et suivants du code des relations entre le public et l'administration : source et date citées).
 - Magasins : © contributeurs OpenStreetMap (ODbL).
 - Noms des produits scannés : Open Food Facts (ODbL).
 - Lecture des codes-barres : html5-qrcode (Apache 2.0). Lecture des tickets : Tesseract.js et modèle `fra` de tesseract-ocr (Apache 2.0).

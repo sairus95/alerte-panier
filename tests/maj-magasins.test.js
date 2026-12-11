@@ -199,3 +199,11 @@ test('widget « Scanner un ticket » et raccourcis de l’icône déclarés', ()
   assert.match(app, /SYS\.takeAction\(\)/);
   assert.match(app, /SYS\.captureTicket\(\)/);
 });
+
+test('textes Android : apostrophes échappées (sinon la compilation de l’APK échoue)', () => {
+  const s = fs.readFileSync(path.join(root, 'android/app/src/main/res/values/strings.xml'), 'utf8');
+  for (const m of s.matchAll(/<string name="([^"]+)">([\s\S]*?)<\/string>/g)) {
+    assert.ok(!/(^|[^\\])['"]/.test(m[2]), m[1] + ' : apostrophe ou guillemet non échappé');
+    assert.ok(!/(^|[^\\])@/.test(m[2].slice(0, 1)) , m[1]);
+  }
+});

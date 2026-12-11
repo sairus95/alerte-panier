@@ -5,9 +5,9 @@
     <string name="package_name">io.github.sairus95.lotcheck</string>
     <string name="custom_url_scheme">io.github.sairus95.lotcheck</string>
     <string name="widget_description">Alertes non lues et rappels en cours de vos magasins</string>
-    <string name="widget_ticket_description">Scanner un ticket de caisse : un toucher ouvre l'appareil photo</string>
+    <string name="widget_ticket_description">Scanner un ticket de caisse : un toucher ouvre l\'appareil photo</string>
     <string name="shortcut_ticket_short">Scanner un ticket</string>
     <string name="shortcut_ticket_long">Scanner un ticket de caisse</string>
     <string name="shortcut_scan_short">Scanner un produit</string>
-    <string name="shortcut_scan_long">Scanner le code-barres d'un produit</string>
+    <string name="shortcut_scan_long">Scanner le code-barres d\'un produit</string>
 </resources>

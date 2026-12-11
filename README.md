@@ -130,7 +130,7 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
-| `scripts/build-ansm.js`, `scripts/ansm.js` | Rappels de l'ANSM : lecture des flux RSS, tri des rappels, historique `ansm/rappels.json` (workflow `donnees.yml`, branche `donnees`) |
+| `scripts/build-ansm.js`, `scripts/ansm.js` | Rappels de l'ANSM : lecture des flux RSS et de la liste du site (historique de 12 mois), tri des rappels, historique `ansm/rappels.json` (workflow `donnees.yml`, branche `donnees`) |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données
@@ -189,7 +189,7 @@ Les médicaments ne sont pas sur RappelConso : leurs rappels sont publiés par l
 - **Tri** (`scripts/ansm.js`) : seuls les titres qui parlent d'un rappel ou d'un retrait de lots, de produits ou de dispositifs sont gardés (« rappel vaccinal » est écarté).
 - **Fichier** : `ansm/rappels.json` sur la branche `donnees` (titre, résumé de 240 caractères au plus, date, type, lien vers la page officielle). L'APK en embarque une copie à sa compilation.
 - **Application** (`AP.loadSante`) : onglet **Santé**, recherche, filtre par type, fiche avec lien vers l'ANSM et l'encadré « N'arrêtez pas un traitement de vous-même : demandez conseil à votre pharmacien ou à votre médecin ».
-- L'historique commence le jour du premier relevé : l'en-tête indique « relevés depuis le … » et renvoie au site de l'ANSM pour les rappels plus anciens.
+- **Historique (1.10.3)** : les flux RSS ne donnant que le jour même (et leurs titres ne disant pas toujours « rappel »), la liste était vide. `scripts/ansm.js` lit désormais aussi la **liste du site** (`https://ansm.sante.fr/informations-de-securite/?page=N`, 20 fiches par page, type « Rappel de produit », « Défaut qualité »…) : au premier passage, **12 mois d'historique** (80 pages au plus, une page toutes les 1,2 s), puis les 3 premières pages à chaque relevé. Gardés : tout « Rappel de produit », et les « Défaut qualité » qui annoncent un rappel ou un retrait de lots. L'en-tête indique « relevés depuis le … » (`historyFrom`) et renvoie au site de l'ANSM pour les plus anciens.
 
 ## Vérification du lot
 

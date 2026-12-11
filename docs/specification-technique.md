@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.10.3 — 11 décembre 2026 (onglet Santé vide : historique de 12 mois lu dans la liste du site de l'ANSM, §6.8 point 3 bis)*
 *Version 1.10.2 — 11 décembre 2026 (arrêts en arrière-plan corrigés : permission ACCESS_NETWORK_STATE exigée par JobScheduler depuis Android 14, planifications et récepteurs protégés, §6.5 bis)*
 *Version 1.10.1 — 11 décembre 2026 (rapport de problème et relance après arrêt du moteur d'affichage, §6.5 bis)*
 *Version 1.10 — 11 décembre 2026 (profils du foyer §12.2.1 ; fiches risques et guide du remboursement §12.3.1 ; partage et widget §6.8.1)*
@@ -309,10 +310,11 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 1. **Source** : flux RSS 2.0 de l'ANSM (`/rss/informations_securite?produitsSante=medicaments`, `…dispositifs_medicaux`, `…dispositifs_medicaux_de_diagnostic_in_vitro`, `/rss/informations_securite`, `/rss/actualites`). Ils ne contiennent que les publications du jour.
 2. **Relevé cumulé** (`scripts/ansm.js`, `scripts/build-ansm.js`) : trois passages par jour (`donnees.yml` : 05:23, 11:41, 21:41 UTC) ; chaque passage part du fichier publié et ajoute les nouveaux éléments ; 24 mois gardés ; `since` = date du premier relevé.
 3. **Tri** : titre ou résumé mentionnant un rappel ou un retrait de lot(s), produit(s), boîtes ou dispositifs ; « rappel vaccinal » écarté. Type déduit du flux (médicament, dispositif médical, diagnostic in vitro).
+3 bis. **Liste du site (1.10.3)** : `https://ansm.sante.fr/informations-de-securite/?page=N` (20 fiches par page, plus récentes d'abord ; chaque fiche est un lien `/informations-de-securite/<nom>` dont le texte donne le type, la catégorie, « Publié le … - Mis à jour le … », le titre). `parseListing` ne dépend que de ce lien et de son texte. Gardés : « Rappel de produit », et « Défaut qualité » annonçant un rappel/retrait. Premier passage : historique de 12 mois (`historyFrom`), 80 pages au plus, pause de 1,2 s entre pages ; ensuite 3 pages par relevé. Page illisible ou injoignable : arrêt, historique conservé. Cause corrigée : liste vide le 11/12/2026 (flux du jour sans rappel, titres sans le mot « rappel »).
 4. **Fichier** : `ansm/rappels.json` (branche `donnees`) ; copie embarquée dans l'APK.
 5. **Application** : onglet **Santé** (France / Europe / Santé), recherche, pastilles par type, fiche avec lien officiel et l'encadré « N'arrêtez pas un traitement de vous-même ».
 6. **Cadre** : informations publiques réutilisables (CRPA L321-1) avec mention de la source et de la date ; liens vers ansm.sante.fr.
-7. **Limites** : pas d'historique antérieur au premier relevé (renvoi au site de l'ANSM) ; tri par mots-clés ; pas de scan CIP/Datamatrix ; pas d'alerte sur les produits suivis.
+7. **Limites** : historique limité à 12 mois au premier relevé, puis cumulé (24 mois gardés) ; lecture de la liste du site dépendante de sa présentation ; tri par mots-clés ; pas de scan CIP/Datamatrix ; pas d'alerte sur les produits suivis.
 
 ---
 

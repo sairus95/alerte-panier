@@ -667,7 +667,7 @@
     box.innerHTML = '<p class="muted eu-head">' + (filt ? items.length.toLocaleString('fr-FR') + ' résultat' + (items.length > 1 ? 's' : '') +
       (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.santeK ? ' · ' + esc(S.santeK) : '') + ' sur ' : '') +
       total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' de médicaments et dispositifs médicaux relevé' + (total > 1 ? 's' : '') +
-      ' depuis le ' + esc(fmtDate(S.sante.since)) + '. Rappels plus anciens : ' + more + '.</p>' +
+      ' depuis le ' + esc(fmtDate(S.sante.historyFrom && S.sante.historyFrom < S.sante.since ? S.sante.historyFrom : S.sante.since)) + '. Rappels plus anciens : ' + more + '.</p>' +
       (items.length ? items.slice(0, S.santeShown).map(santeCard).join('')
         : '<p class="empty">' + (S.sante.items.length ? 'Aucun rappel ne correspond à cette recherche.' : 'Aucun rappel relevé pour le moment. Les nouveaux rappels de l’ANSM s’afficheront ici.') + '</p>');
     $('#more').hidden = items.length <= S.santeShown;

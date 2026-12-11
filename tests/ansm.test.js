@@ -68,3 +68,52 @@ test('flux injoignables : l’historique reste publié ; sans historique : éche
   assert.strictEqual(again.count, 3);
   assert.strictEqual(again.fresh, false);
 });
+
+test('liste du site de l’ANSM : fiches, type, catégorie, dates, titre', () => {
+  const l = plain(ansm.parseListing(FX('ansm-liste.html')));
+  assert.strictEqual(l.length, 6); // liens de navigation ignorés
+  assert.deepStrictEqual(l.map((x) => [x.type, x.cat, x.d, x.maj]), [
+    ['Rappel de produit', 'Dispositifs médicaux', '2026-12-10', ''],
+    ['Information aux utilisateurs', 'Dispositifs médicaux', '2026-12-09', ''],
+    ['Défaut qualité', 'Médicaments', '2026-12-05', '2026-12-08'],
+    ['Défaut qualité', 'Médicaments', '2026-12-04', ''],
+    ['Rappel de produit', 'Diagnostic in vitro', '2026-12-01', ''],
+    ['Rappel de produit', 'Vaccins', '2026-07-22', '2026-11-30']]);
+  assert.strictEqual(l[0].t, 'Anses électrochirurgicales réutilisables – Olympus');
+  assert.strictEqual(l[0].u, 'https://ansm.sante.fr/informations-de-securite/anses-electrochirurgicales-reutilisables-olympus');
+  assert.strictEqual(l[4].t, 'Autotest Covid X – Fabricant Y'); // sans intertitre : texte après la date
+  assert.match(l[4].s, /^Rappel n° R2612002/);
+  // Gardées : rappels de produit, et défaut qualité annonçant un rappel de lots.
+  assert.deepStrictEqual(l.filter(ansm.listingRecall).map((x) => x.slug.split('-')[0]), ['anses', 'doliprane', 'test', 'vaccin']);
+});
+
+test('historique de 12 mois relevé dans la liste au premier passage, puis 3 pages', async () => {
+  const now = Date.parse('2026-12-11T20:00:00Z');
+  const pageOf = (p) => (p <= 2 ? FX('ansm-liste.html').replace(/informations-de-securite\/([a-z])/g, 'informations-de-securite/p' + p + '-$1') : p === 3
+    ? '<a href="/informations-de-securite/vieux-rappel"><span>Rappel de produit</span><span>Médicaments</span><span>Publié le 02/11/2025</span><h3>Vieux rappel</h3></a>'
+    : '<a href="/informations-de-securite/p' + p + '-x"><span>Rappel de produit</span><span>Médicaments</span><span>Publié le 01/10/2025</span><h3>Plus vieux</h3></a>');
+  const asked = [];
+  const get = async (url) => {
+    const m = /\?page=(\d+)/.exec(url);
+    if (m) { asked.push(+m[1]); return pageOf(+m[1]); }
+    return '<rss/>';
+  };
+  const first = await ansm.build(get, null, { now });
+  assert.deepStrictEqual(asked, [1, 2, 3]); // la page 3 est entièrement plus ancienne que 12 mois : arrêt
+  assert.strictEqual(first.historyFrom, '2025-12-11');
+  assert.ok(first.count >= 9, String(first.count));
+  assert.ok(first.items.some((a) => a.ty === 'Rappel de produit' && a.k === 'Diagnostic in vitro'));
+  assert.ok(first.items.every((a) => /^https:\/\/ansm\.sante\.fr\/informations-de-securite\//.test(a.u) || /^https:\/\/ansm\.sante\.fr\//.test(a.u)));
+  asked.length = 0;
+  const next = await ansm.build(get, first, { now: now + 86400000 });
+  assert.deepStrictEqual(asked, [1, 2, 3]); // relevé courant : 3 pages au plus
+  assert.strictEqual(next.historyFrom, '2025-12-11');
+  assert.strictEqual(next.count, first.count); // rien en double
+});
+
+test('liste illisible ou injoignable : historique conservé, pas d’erreur', async () => {
+  const prev = { since: '2026-12-01', historyFrom: '2025-12-11', items: [{ id: 'a', u: 'https://ansm.sante.fr/x/a', d: '2026-12-09', t: 'Rappel de lots A', k: 'Médicaments' }] };
+  const d = await ansm.build(async (url) => { if (/\?page=/.test(url)) throw new Error('HTTP 503'); return '<rss/>'; }, prev, { now: Date.parse('2026-12-11T20:00:00Z') });
+  assert.strictEqual(d.count, 1);
+  assert.strictEqual(d.historyFrom, '2025-12-11');
+});

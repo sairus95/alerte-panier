@@ -13,7 +13,10 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate) et alertes alimentaires européennes (RASFF), 12 derniers mois, en français, avec recherche et catégories. Le scan et les produits suivis tiennent compte de Safety Gate.
 - **Santé** (onglet **Santé**) : rappels de lots de médicaments et de dispositifs médicaux publiés par l'ANSM, avec recherche et filtre Médicaments / Dispositifs médicaux.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
+- **Mes magasins habituels** : jusqu'à 5 magasins marqués « ★ Habituel ». Leurs rappels passent en tête et chaque nouveau rappel qui cite leur enseigne déclenche une alerte, même LotCheck fermé (APK).
+- **Magasin reconnu, application ouverte** (option) : en arrivant dans un magasin, LotCheck ouvert le reconnaît après une quarantaine de secondes, met ses rappels en tête et affiche un bandeau.
 - **Alerte à l'approche d'un magasin** (APK Android, option) : en approchant d'un magasin dont l'enseigne est citée par un rappel en cours, une notification le signale, **même application fermée**.
+- **Alertes application fermée** (APK Android) : le téléphone vérifie lui-même les nouveaux rappels environ toutes les 30 minutes et notifie ceux qui concernent vos produits, magasins, enseignes ou catégories, sans serveur.
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
@@ -50,7 +53,7 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
   - *Une dernière fois à la main* : les téléphones en 1.2.0 ou 1.3.0 installent la 1.4.0 depuis les Releases ; les suivantes sont proposées par l'application.
 - **Magasins autour de moi** (« Trouver les supermarchés autour de moi ») : depuis la 1.6.1, seulement les **supermarchés et hypermarchés** (toute enseigne), et les **supérettes et magasins bio d'une enseigne connue** (Carrefour City, Franprix, U Express, Biocoop…). Plus de magasins de jouets, bricolage, animalerie, parfumerie, sport… Le type s'affiche dans la liste. Même règle pour l'alerte à l'approche.
   Détails techniques : dans l'APK, la position vient du téléphone (services Google, sinon dernière position connue) et la recherche OpenStreetMap est envoyée par le téléphone avec un User-Agent et un Referer propres à LotCheck (exigés par overpass-api.de depuis juin 2026, sinon erreur HTTP 406). Serveurs essayés l'un après l'autre (1.4.1) : overpass.openstreetmap.fr (France), overpass-api.de, maps.mail.ru (VK), overpass.private.coffee ; second essai après 4 s si un serveur est saturé (429, 502, 503, 504) ; pages d'erreur HTML et délais dépassés reconnus. Si tous échouent, les derniers magasins trouvés au même endroit (moins de 1 km, 60 jours) sont affichés avec leur date. En cas d'échec, le message dit pourquoi (position refusée, localisation coupée, serveur en erreur).
-- **Différences avec la version web** : les alertes utilisent les notifications Android. Les nouveaux rappels sont vérifiés à l'ouverture et au retour dans l'application (pas encore de vérification quand l'application est fermée).
+- **Différences avec la version web** : les alertes utilisent les notifications Android, et les nouveaux rappels sont vérifiés aussi application fermée (depuis la 1.9.0, voir « Alertes application fermée »).
 
 ## Alerte à l'approche d'un magasin (APK)
 
@@ -65,6 +68,22 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 - **Code** : `approche.js` (résumé par enseigne, réglage), `android/app/src/main/java/io/github/sairus95/lotcheck/approche/` (plugin Capacitor `LotCheckApproche`, zones, notifications, recherche des magasins en arrière-plan). Règles testées par `ApprocheRulesTest` (JUnit, lancé par le workflow APK) et `tests/approche.test.js`.
 - **Play Store** : la localisation en arrière-plan exige une déclaration et une vidéo de démonstration. Sans effet pour l'APK des Releases.
 
+## Alertes application fermée (APK)
+
+Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activé avec les notifications).
+
+- **Fonctionnement** : tâche périodique d'Android (JobScheduler, environ toutes les 30 minutes, réseau requis, conservée après un redémarrage). Le téléphone interroge l'API RappelConso (requête anonyme : fiches publiées depuis la dernière vue) et compare **lui-même** les nouvelles fiches à ce que l'application lui a confié : codes-barres suivis et scannés, enseignes (magasin choisi, magasins habituels, enseignes cochées), catégories suivies. Aucun serveur, aucune donnée personnelle envoyée.
+- **Notification** : « Un de vos produits est rappelé », « Nouveau rappel chez Carrefour », « Nouveau rappel : Alimentation » ; au-delà de 3 fiches, une notification qui les résume. La toucher ouvre la fiche (ou les alertes).
+- **Sans doublon** : la veille s'arrête quand LotCheck est ouvert (il vérifie lui-même toutes les 15 min) ; une fiche déjà annoncée en arrière-plan reste dans Alertes sans seconde notification.
+- **Limites** : Android peut espacer les passages en économie d'énergie (Doze), parfois d'une ou plusieurs heures ; les tickets de caisse et les alertes européennes ne sont comparés qu'à l'ouverture.
+- **Code** : `android/app/src/main/java/io/github/sairus95/lotcheck/veille/` (plugin Capacitor `LotCheckVeille`, tâche `VeilleJob`, règles `VeilleRules` testées par `VeilleRulesTest`), configuration préparée par `AP.veilleConfig` (`core.js`).
+- Des notifications « push » envoyées par un serveur (Firebase) resteraient possibles plus tard pour des alertes encore plus rapides ; elles demandent un compte Firebase et un serveur.
+
+## Magasins habituels et magasin reconnu
+
+- **Magasins habituels** : dans **Magasin**, après « Trouver les supermarchés autour de moi », le bouton **« ☆ Habituel »** ajoute un magasin (5 au plus). La section « Mes magasins habituels » affiche le nombre de rappels en cours qui citent son enseigne. Le téléphone garde le nom, l'enseigne, l'adresse et la position du magasin (arrondie), jamais la vôtre.
+- **Magasin reconnu, application ouverte** : option « Reconnaître le magasin où je suis ». Tant que LotCheck est affiché, la position est suivie sur le téléphone (navigateur : `watchPosition` ; APK : position précise toutes les 20 s), puis arrêtée dès que l'application passe en arrière-plan. Magasins proches recherchés dans OpenStreetMap avec une position arrondie à ~100 m (rayon 800 m), de nouveau après 300 m parcourus ou 7 jours. Présence confirmée après 45 s à moins de 70 à 150 m ; sortie au-delà de 300 m. Le magasin reconnu passe en tête pendant 2 h, avec un bandeau « Vous êtes chez … » une fois par magasin toutes les 6 h. Complète l'alerte à l'approche (APK, application fermée).
+
 ## Installer la version web sur le téléphone
 
 - **Android (Chrome)** : ouvrez l'adresse, puis Alertes → « Installer sur ce téléphone », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
@@ -78,13 +97,14 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 | `styles.css` | Apparence (clair et sombre) |
 | `version.js` | Version et numéro de build (réécrit à la compilation) : mise à jour automatique |
 | `approche.js` | Alerte à l'approche d'un magasin : résumé des rappels par enseigne envoyé au téléphone, réglage (APK) |
+| `android/.../veille/` | Alertes application fermée : tâche périodique, comparaison sur le téléphone, notifications (APK) |
 | `core.js` | Données : API RappelConso (deux jeux), reconnaissance des champs, qualité des codes-barres, synchronisation et surveillance des produits suivis, liste européenne, enseignes, alertes, base hors ligne, tickets, vérification du lot, magasins, mise à jour. Partagé avec le service worker. |
 | `app.js` | Interface : listes France et Europe, scanner, ticket de caisse, magasins, mes produits, réglages |
 | `sw.js` | Service worker : hors ligne, vérification en arrière-plan, clic sur les notifications |
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), tickets, lot, magasins, mise à jour, alerte d'approche |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
@@ -171,7 +191,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 
 ## Limites connues
 
-- **Alertes application fermée** : sur Android installé, vérification quelques fois par jour (Periodic Background Sync). Sur iPhone, à l'ouverture. Des alertes instantanées demandent un petit serveur de notifications push (voir la spécification, §7).
+- **Alertes application fermée** : APK Android, environ toutes les 30 minutes (espacé par Android en économie d'énergie). Version web : sur Android installé, quelques fois par jour (Periodic Background Sync) ; sur iPhone, à l'ouverture. Des alertes instantanées demanderaient un serveur de notifications push (voir la spécification, §7).
+- **Magasin reconnu** : application ouverte et affichée seulement ; dépend de la précision de la position en intérieur et des magasins présents dans OpenStreetMap.
 - **Produits sans code-barres** (vrac, coupe) : présents dans la liste et la recherche, mais pas trouvables par scan ; rarement identifiables sur un ticket.
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
 - **Europe** : 12 derniers mois seulement ; environ la moitié des alertes Safety Gate ont un code-barres ; les alertes RASFF n'ont ni marque ni lot, et leur sujet reste en anglais ; pas de rapprochement avec RappelConso (chaque alerte s'affiche avec sa source).

@@ -1,16 +1,18 @@
 # Compile l'application Android (APK) et la publie dans les Releases du dépôt.
 name: APK Android
 
+# Branches « v<version>-<sujet> » : compilation et tests seulement (APK en artefact, rien de publié),
+# pour vérifier une version avant sa fusion dans main.
 on:
   push:
-    branches: [main]
+    branches: [main, 'v*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk
+  group: apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -73,6 +75,7 @@ jobs:
           name: LotCheck-${{ env.VERSION_NAME }}-build-${{ github.run_number }}
           path: LotCheck-*.apk
       - name: Publier dans les Releases
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -26,7 +26,7 @@ Une évolution faite dans une conversation sans être envoyée (aperçu claude.a
 - **Données** : RappelConso via deux jeux (`rappelconso-v2-gtin-espaces` pour la liste, `rappelconso-v2-gtin-trie` pour les codes-barres) ; liste européenne (`eu/alertes.json`, Safety Gate + RASFF) et rappels ANSM (`ansm/rappels.json`, relevé cumulé 3 fois par jour) produits par `donnees.yml` sur la branche `donnees` (ne pas y écrire à la main). Après un changement des règles de champs (`RULES`), augmenter `SCHEMA_V`.
 - **Web** : `index.html`, `styles.css`, `core.js` (données et règles, partagé avec `sw.js`, testable sous Node avec `vm`), `app.js` (interface). Pas de framework, pas de bundler.
 - **Aperçu claude.ai** (artefact « LotCheck ») : tout en un fichier, avec `window.AP_PREVIEW = true` (données d'exemple fictives, réseau bloqué) et `ocr/fra.js` à côté.
-- **Android** : Capacitor 8 dans `android/`. `npm run android:sync` copie le web dans l'APK. Dans l'APK, `NATIVE` est vrai : notifications via LocalNotifications, pas de service worker.
+- **Android** : Capacitor 8 dans `android/`. Plugins propres : `LotCheckSysteme` (position, Overpass, mise à jour), `LotCheckApproche` (alerte à l'approche), `LotCheckVeille` (alertes application fermée, `veille/`). Les règles Java (`*Rules.java`) restent sans dépendance Android et testées en JUnit. Les branches `v*` sont compilées par le workflow APK sans publication. `npm run android:sync` copie le web dans l'APK. Dans l'APK, `NATIVE` est vrai : notifications via LocalNotifications, pas de service worker.
 - **Signature APK** : clé de test du dépôt, ou clé privée via les secrets `LOTCHECK_KEYSTORE_*`.
 - La base IndexedDB garde le nom `alerte-panier` : ne pas la renommer, les données des utilisateurs seraient perdues.
 

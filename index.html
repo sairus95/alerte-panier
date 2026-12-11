@@ -47,6 +47,7 @@
 </header>
 <div id="banner" class="banner" hidden></div>
 <div id="updBanner" class="banner upd" role="status" hidden></div>
+<div id="hereBar" class="banner here" role="status" hidden></div>
 
 <main id="main">
   <!-- RAPPELS -->
@@ -159,6 +160,15 @@
     <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Trouver les supermarchés autour de moi</span></button>
     <p class="muted err" id="storeErr" role="alert" hidden></p>
     <div id="stores" class="stores"></div>
+    <div class="card-set">
+      <h2 class="h2">Reconnaître le magasin où je suis</h2>
+      <label class="switch"><input type="checkbox" id="autoStore"><span>Quand LotCheck est ouvert, reconnaître le magasin où je me trouve et afficher ses rappels en premier</span></label>
+      <p class="muted" id="autoStoreInfo"></p>
+      <p class="fine">La position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
+    </div>
+    <h2 class="h2">Mes magasins habituels</h2>
+    <div id="habs" class="stores"></div>
+    <p class="muted" id="habInfo"></p>
     <div class="card-set" id="apCard" hidden>
       <h2 class="h2">Alerte à l'approche d'un magasin</h2>
       <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir quand j'approche d'un magasin concerné par un rappel, même application fermée</span></label>
@@ -166,8 +176,8 @@
       <div id="apActs"></div>
       <p class="fine">La position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
     </div>
-    <h2 class="h2">Mes enseignes habituelles</h2>
-    <p class="muted">Sans localisation, choisissez directement vos enseignes.</p>
+    <h2 class="h2">Mes enseignes suivies</h2>
+    <p class="muted">Sans localisation : les rappels de ces enseignes passent en tête et déclenchent une alerte.</p>
     <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
     <p class="fine">Magasins : © contributeurs OpenStreetMap. Votre position n'est envoyée qu'au service de recherche de magasins et n'est pas conservée.</p>
   </section>
@@ -196,6 +206,8 @@
     <div class="card-set">
       <h2 class="h2">Alertes</h2>
       <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
+      <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand LotCheck est fermé (environ toutes les 30 minutes)</span></label>
+      <p class="fine" id="bgInfo" hidden></p>
       <label class="switch"><input type="checkbox" id="aProd" checked><span>Quand un de mes produits est rappelé</span></label>
       <label class="switch"><input type="checkbox" id="aTicket" checked><span>Quand un rappel pourrait concerner un achat de mes tickets</span></label>
       <label class="switch"><input type="checkbox" id="aStore" checked><span>Quand un rappel concerne mes enseignes</span></label>
@@ -218,8 +230,9 @@
       <h2 class="h2">Sources et limites</h2>
       <ul class="links">
         <li><a href="https://rappel.conso.gouv.fr/" target="_blank" rel="noopener">RappelConso, le site officiel des rappels <svg class="ico s"><use href="#i-out"/></svg></a></li>
-        <li><a href="https://ansm.sante.fr/" target="_blank" rel="noopener">Médicaments et dispositifs médicaux : rappels de l'ANSM <svg class="ico s"><use href="#i-out"/></svg></a><span class="muted"> (non inclus dans l'application)</span></li>
+        <li><a href="https://ansm.sante.fr/" target="_blank" rel="noopener">Médicaments et dispositifs médicaux : rappels de l'ANSM <svg class="ico s"><use href="#i-out"/></svg></a><span class="muted"> (onglet Santé)</span></li>
         <li><a href="https://ec.europa.eu/safety-gate-alerts/" target="_blank" rel="noopener">Alertes européennes Safety Gate <svg class="ico s"><use href="#i-out"/></svg></a></li>
+        <li><a href="https://webgate.ec.europa.eu/rasff-window/screen/search" target="_blank" rel="noopener">Alertes alimentaires européennes RASFF <svg class="ico s"><use href="#i-out"/></svg></a></li>
         <li><a href="https://signal.conso.gouv.fr/" target="_blank" rel="noopener">Signaler un problème sur un produit : SignalConso <svg class="ico s"><use href="#i-out"/></svg></a></li>
       </ul>
       <p class="fine">« Aucun rappel connu » ne garantit pas qu'un produit est sans danger. En cas de symptômes après avoir consommé ou utilisé un produit, consultez un médecin. Urgence : 15 ou 112.</p>

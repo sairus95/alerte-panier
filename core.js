@@ -835,10 +835,121 @@ var AP = (function () {
     if (prefs.alertCats !== false && (prefs.cats || []).indexOf(r.cat) >= 0) why.push('categorie');
     return why;
   }
+  // Enseignes mises en avant et suivies : magasin choisi, magasins habituels, enseignes cochées, et le magasin où
+  // l'on se trouve (détection application ouverte) en premier tant que la détection est récente.
   function storeKeys(prefs) {
     var k = (prefs.enseignes || []).slice();
-    if (prefs.store && prefs.store.key && k.indexOf(prefs.store.key) < 0) k.unshift(prefs.store.key);
+    (prefs.habituels || []).forEach(function (s) { if (s && s.key && k.indexOf(s.key) < 0) k.unshift(s.key); });
+    if (prefs.store && prefs.store.key) { k = k.filter(function (x) { return x !== prefs.store.key; }); k.unshift(prefs.store.key); }
+    var h = hereStore(prefs);
+    if (h && h.key) { k = k.filter(function (x) { return x !== h.key; }); k.unshift(h.key); }
     return k;
+  }
+
+  /* ---------- Mes magasins habituels ----------
+     Jusqu'à 5 magasins précis (trouvés autour de soi). Leur enseigne est suivie comme une enseigne cochée :
+     rappels en tête de liste (rien n'est masqué) et alerte à chaque nouveau rappel qui la cite, y compris
+     application fermée sur Android (veille en arrière-plan). */
+  var MAX_HABITUELS = 5;
+  function habituelKey(s) { return s ? String(s.id || (s.name + '@' + s.key)) : ''; }
+  function isHabituel(list, s) {
+    var id = habituelKey(s);
+    return (list || []).some(function (x) { return habituelKey(x) === id; });
+  }
+  // Ajoute ou retire un magasin. Renvoie { list, added, full }.
+  function toggleHabituel(list, s) {
+    list = (list || []).slice();
+    var id = habituelKey(s), i = -1;
+    list.forEach(function (x, j) { if (habituelKey(x) === id) i = j; });
+    if (i >= 0) { list.splice(i, 1); return { list: list, added: false, full: false }; }
+    if (list.length >= MAX_HABITUELS) return { list: list, added: false, full: true };
+    list.push({ id: s.id || '', name: s.name || 'Magasin', key: s.key || '', addr: s.addr || '', shop: s.shop || '',
+      lat: s.lat != null ? +(+s.lat).toFixed(4) : null, lon: s.lon != null ? +(+s.lon).toFixed(4) : null });
+    return { list: list, added: true, full: false };
+  }
+  // Rappels en cours qui citent l'enseigne d'un magasin, du plus récent au plus ancien (résumé, jamais un filtre).
+  function storeSummary(recs, store) {
+    if (!store || !store.key) return { count: 0, items: [] };
+    var items = dedupe(recs || []).filter(function (r) { return !r.ended && soldAt(r, store.key); })
+      .sort(function (a, b) { return (parseDate(b.date) || 0) - (parseDate(a.date) || 0); });
+    return { count: items.length, items: items };
+  }
+
+  /* ---------- Magasin où l'on se trouve, application ouverte ----------
+     Positions suivies sur le téléphone. Présence confirmée 45 s près d'un magasin : passer devant en voiture ne
+     déclenche rien. On reste « dans » le magasin jusqu'à 150 m (rayons du fond), 300 m sans autre magasin
+     (parking). Les magasins proches viennent d'OpenStreetMap, interrogé avec une position arrondie à ~100 m. */
+  var STORE_IN = 150, STORE_OUT = 300, STORE_ACC = 200, STORE_DWELL = 45000;
+  var HERE_TTL = 2 * 3600000;   // un magasin détecté reste « actuel » 2 h sans nouvelle position
+  var VISIT_GAP = 6 * 3600000;  // une alerte par magasin toutes les 6 h au plus
+  var NEAR_RADIUS = 800, NEAR_MOVE = 300, NEAR_TTL = 7 * 86400000;
+  function nearQuery(lat, lon) {
+    return '[out:json][timeout:25];(nwr["shop"~"^(' + SHOP_TYPES + ')$"](around:' + NEAR_RADIUS + ',' +
+      Number(lat).toFixed(3) + ',' + Number(lon).toFixed(3) + '););out center tags;';
+  }
+  function storesNeedRefresh(cache, lat, lon, now) {
+    if (!cache || !cache.stores || (now || Date.now()) - cache.at > NEAR_TTL) return true;
+    var d = distance(cache.lat, cache.lon, lat, lon);
+    return d == null || d > NEAR_MOVE;
+  }
+  function hereStore(prefs, now) {
+    var h = prefs && prefs.here;
+    return h && h.at && (now || Date.now()) - h.at < HERE_TTL ? h : null;
+  }
+  /* state : { hereId, here, pendingId, pendingAt } ; fix : { lat, lon, acc, at }.
+     Renvoie { state, event: 'enter' | 'leave' | 'stay' | null, store }. */
+  function trackStore(state, fix, stores) {
+    var st = Object.assign({}, state || {}), now = fix.at || Date.now();
+    if (fix.acc != null && fix.acc > STORE_ACC) return { state: st, event: null, store: null }; // trop imprécis : on attend
+    var lim = Math.min(STORE_IN, Math.max(70, fix.acc || 0)), best = null, bd = Infinity;
+    (stores || []).forEach(function (s) {
+      var d = distance(fix.lat, fix.lon, s.lat, s.lon);
+      if (d != null && d <= lim && d < bd) { bd = d; best = s; }
+    });
+    if (st.here) {
+      if (best && best.id === st.hereId) { st.pendingId = null; return { state: st, event: 'stay', store: st.here }; }
+      var dh = distance(fix.lat, fix.lon, st.here.lat, st.here.lon);
+      if (dh != null && (dh <= STORE_IN || (!best && dh <= STORE_OUT))) return { state: st, event: 'stay', store: st.here };
+      // Sorti, ou entré dans un autre magasin (galerie marchande) : le second devra être confirmé à son tour.
+      var left = st.here;
+      st.here = null; st.hereId = null;
+      st.pendingId = best ? best.id : null; st.pendingAt = now;
+      return { state: st, event: 'leave', store: left };
+    }
+    if (!best) { st.pendingId = null; return { state: st, event: null, store: null }; }
+    if (st.pendingId === best.id && now - st.pendingAt >= STORE_DWELL) {
+      st.here = best; st.hereId = best.id; st.pendingId = null;
+      return { state: st, event: 'enter', store: best };
+    }
+    if (st.pendingId !== best.id) { st.pendingId = best.id; st.pendingAt = now; }
+    return { state: st, event: null, store: null };
+  }
+  function visitDue(visits, id, now) { return !(visits && visits[id] && (now || Date.now()) - visits[id] < VISIT_GAP); }
+
+  /* ---------- Veille application fermée (APK Android) ----------
+     Le téléphone vérifie lui-même, toutes les 30 min environ, les rappels publiés depuis la dernière
+     synchronisation. L'application lui confie seulement ce qu'il faut pour comparer : codes-barres suivis,
+     enseignes et catégories suivies. Rien ne quitte le téléphone (une requête anonyme à RappelConso). */
+  function veilleConfig(prefs, products, history, sync, latest) {
+    prefs = prefs || {};
+    var codes = [];
+    (products || []).concat(history || []).forEach(function (p) {
+      var k = stripZ(p && p.code);
+      if (k && codes.indexOf(k) < 0) codes.push(k);
+    });
+    var keys = prefs.alertStores === false ? [] : storeKeys(Object.assign({}, prefs, { here: null }));
+    var labels = {};
+    keys.forEach(function (k) { labels[k] = enseigneLabel(k); });
+    return {
+      enabled: !!prefs.notif && prefs.bgCheck !== false,
+      products: prefs.alertProducts === false ? [] : codes.slice(0, 600),
+      keys: keys, labels: labels,
+      cats: prefs.alertCats === false ? [] : (prefs.cats || []).slice(),
+      brands: ENSEIGNES.map(function (e) { return [e[0], e[1], e[2].source]; }),
+      since: (sync && sync.last) || '',
+      // Fiches déjà vues par l'application : jamais annoncées une seconde fois par la veille.
+      seen: (latest || []).map(function (r) { return String(r.id); }).slice(0, 200)
+    };
   }
 
   /* Rattrapage : les 100 dernières lignes, puis les pages suivantes tant qu'elles restent plus récentes que la
@@ -1206,6 +1317,9 @@ var AP = (function () {
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance,
+    MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary,
+    STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
+    visitDue: visitDue, veilleConfig: veilleConfig,
     OVERPASS_SERVERS: OVERPASS_SERVERS, overpassRegional: overpassRegional, overpassRetryable: overpassRetryable, overpassAnswer: overpassAnswer, textSnippet: textSnippet,
     UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
     releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate

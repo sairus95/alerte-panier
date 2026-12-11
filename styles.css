@@ -290,3 +290,9 @@ main{max-width:720px;margin:0 auto}
 .topupd:disabled{opacity:.7}
 .topupd.new{background:#ffd23f;color:#16171b}
 @media (max-width:360px){.topupd span{display:none}}
+/* 1.9.0 : magasin reconnu, magasins habituels */
+.banner.here .btn{margin-right:8px}
+.store-acts{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.store .hab[aria-pressed="true"]{border-color:var(--ink);font-weight:600}
+.curstore.here{background:var(--card);color:var(--ink);border:2px solid var(--yellow)}
+.curstore.here .ico{color:var(--ink)}

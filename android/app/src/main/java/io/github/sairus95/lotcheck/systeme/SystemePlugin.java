@@ -69,7 +69,8 @@ public class SystemePlugin extends Plugin {
         catch (Throwable t) { gms = false; }
         if (!gms) { fromLocationManager(call, lm); return; }
         LocationServices.getFusedLocationProviderClient(c)
-            .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
+            // « high » : reconnaissance du magasin où l'on est (application ouverte), position précise.
+            .getCurrentLocation(Boolean.TRUE.equals(call.getBoolean("high", false)) ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY, null)
             .addOnSuccessListener(l -> {
                 if (l != null) { resolve(call, l); return; }
                 LocationServices.getFusedLocationProviderClient(c).getLastLocation()

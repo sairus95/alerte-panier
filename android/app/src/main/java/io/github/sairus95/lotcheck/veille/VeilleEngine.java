@@ -1,0 +1,280 @@
+package io.github.sairus95.lotcheck.veille;
+
+import android.annotation.SuppressLint;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Build;
+import android.util.Log;
+
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import io.github.sairus95.lotcheck.MainActivity;
+import io.github.sairus95.lotcheck.R;
+import io.github.sairus95.lotcheck.approche.ApprocheRules;
+import io.github.sairus95.lotcheck.systeme.Overpass;
+
+/**
+ * Veille des nouveaux rappels, application fermée : tâche périodique du système (JobScheduler, réseau
+ * requis), requête anonyme à l'API RappelConso, comparaison sur le téléphone, notification Android.
+ * Rien d'autre que la requête publique ne quitte le téléphone.
+ */
+public final class VeilleEngine {
+    private VeilleEngine() {}
+
+    static final String TAG = "LotCheckVeille";
+    static final String PREFS = "lotcheck_veille";
+    static final String CHANNEL = "rappels";
+    static final String EXTRA = "lotcheck_rappel";
+    static final int JOB_ID = 46018;
+    static final String API = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records";
+    static final String FIELDS = "id,numero_fiche,libelle,date_publication,identification_produits,distributeurs,categorie_produit";
+
+    /** Application au premier plan : elle vérifie elle-même toutes les 15 min, la veille attend. */
+    static volatile boolean foreground = false;
+    static volatile VeillePlugin plugin = null;
+
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+
+    static boolean hasNotifications(Context c) { return NotificationManagerCompat.from(c).areNotificationsEnabled(); }
+
+    /* ---------- Planification ---------- */
+
+    public static void schedule(Context c) {
+        JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (js == null) return;
+        if (!prefs(c).getBoolean("enabled", false)) { js.cancel(JOB_ID); return; }
+        if (js.getPendingJob(JOB_ID) != null) return; // déjà planifiée : ne pas remettre le compteur à zéro
+        JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(c, VeilleJob.class))
+            .setPeriodic(VeilleRules.PERIOD, VeilleRules.FLEX)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+            .build();
+        js.schedule(job);
+    }
+
+    /* ---------- Données confiées par l'application ---------- */
+
+    static VeilleRules.Config config(SharedPreferences p) {
+        List<String> products = strings(p.getString("products", "[]"));
+        List<String> keys = strings(p.getString("keys", "[]"));
+        List<String> cats = strings(p.getString("cats", "[]"));
+        Map<String, String> labels = new HashMap<>();
+        try {
+            JSONObject o = new JSONObject(p.getString("labels", "{}"));
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); labels.put(k, o.optString(k)); }
+        } catch (Exception e) { /* noms absents : clés affichées */ }
+        List<ApprocheRules.Brand> brands = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(p.getString("brands", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONArray b = a.getJSONArray(i);
+                try { brands.add(new ApprocheRules.Brand(b.getString(0), b.getString(1), b.getString(2))); }
+                catch (Exception e) { /* motif illisible : enseigne ignorée */ }
+            }
+        } catch (Exception e) { Log.w(TAG, "enseignes illisibles", e); }
+        return new VeilleRules.Config(products, keys, labels, brands, cats);
+    }
+
+    static List<String> strings(String json) {
+        List<String> out = new ArrayList<>();
+        try { JSONArray a = new JSONArray(json); for (int i = 0; i < a.length(); i++) out.add(a.optString(i)); }
+        catch (Exception e) { /* vide */ }
+        return out;
+    }
+
+    /** Identifiants gardés avec leur date (vus, annoncés), 30 jours. */
+    static Map<String, Long> stamps(SharedPreferences p, String k) {
+        Map<String, Long> out = new HashMap<>();
+        try {
+            JSONObject o = new JSONObject(p.getString(k, "{}"));
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) { String id = it.next(); out.put(id, o.optLong(id)); }
+        } catch (Exception e) { /* vide */ }
+        return out;
+    }
+
+    static String stampsJson(Map<String, Long> m, long now) {
+        JSONObject o = new JSONObject();
+        for (Map.Entry<String, Long> e : m.entrySet()) {
+            if (now - e.getValue() > VeilleRules.KEEP) continue;
+            try { o.put(e.getKey(), e.getValue()); } catch (Exception x) { /* impossible */ }
+        }
+        return o.toString();
+    }
+
+    /* ---------- Passage de la veille ---------- */
+
+    static void run(Context c) throws Exception {
+        SharedPreferences p = prefs(c);
+        long now = System.currentTimeMillis();
+        if (!p.getBoolean("enabled", false) || foreground) return;
+        VeilleRules.Config cfg = config(p);
+        if (cfg.empty()) { p.edit().putLong("lastRun", now).putString("error", "").apply(); return; }
+        long base = Math.max(VeilleRules.parseDate(p.getString("since", "")), p.getLong("last", 0));
+        long after = base > 0 ? base - VeilleRules.LATE : 0;
+        List<VeilleRules.Recall> recs;
+        try {
+            recs = parse(fetch(c, after));
+        } catch (Exception e) {
+            p.edit().putLong("lastRun", now).putString("error", e.getMessage() == null ? "réseau" : e.getMessage()).apply();
+            throw e;
+        }
+        Map<String, Long> seen = stamps(p, "seen"), notified = stamps(p, "notified");
+        Set<String> known = new HashSet<>(seen.keySet());
+        known.addAll(notified.keySet());
+        known.addAll(strings(p.getString("appSeen", "[]")));
+        List<VeilleRules.Hit> hits = base == 0 ? new ArrayList<>() : VeilleRules.select(recs, cfg, after, known);
+        if (!hits.isEmpty() && hasNotifications(c)) notify(c, hits, cfg);
+        for (VeilleRules.Recall r : recs) if (!r.id.isEmpty() && !seen.containsKey(r.id)) seen.put(r.id, now);
+        for (VeilleRules.Hit h : hits) notified.put(h.recall.id, now);
+        p.edit()
+            .putString("seen", stampsJson(seen, now))
+            .putString("notified", stampsJson(notified, now))
+            .putLong("last", VeilleRules.newest(recs, Math.max(base, base == 0 ? now - VeilleRules.LATE : 0)))
+            .putLong("lastRun", now).putInt("lastHits", hits.size()).putString("error", "")
+            .apply();
+    }
+
+    /** Fiches publiées après {@code after} (les 100 plus récentes). Repli sans filtre si l'API refuse la requête. */
+    static String fetch(Context c, long after) throws Exception {
+        StringBuilder u = new StringBuilder(API).append("?order_by=").append(enc("date_publication desc")).append("&limit=100")
+            .append("&select=").append(enc(FIELDS));
+        if (after > 0) u.append("&where=").append(enc("date_publication > \"" + VeilleRules.iso(after) + "\""));
+        int[] code = new int[1];
+        String body = get(c, u.toString(), code);
+        if (code[0] == 400) body = get(c, API + "?order_by=" + enc("date_publication desc") + "&limit=40", code);
+        if (code[0] != 200) throw new Exception("RappelConso HTTP " + code[0]);
+        return body;
+    }
+
+    static List<VeilleRules.Recall> parse(String json) throws Exception {
+        JSONArray a = new JSONObject(json).optJSONArray("results");
+        List<VeilleRules.Recall> out = new ArrayList<>();
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o == null) continue;
+            String id = str(o, "id");
+            if (id.isEmpty()) id = str(o, "numero_fiche");
+            out.add(new VeilleRules.Recall(id, str(o, "libelle"), str(o, "date_publication"), str(o, "distributeurs"),
+                str(o, "categorie_produit"), VeilleRules.gtins(str(o, "gtin"), str(o, "identification_produits"))));
+        }
+        return out;
+    }
+
+    private static String str(JSONObject o, String k) {
+        Object v = o.opt(k);
+        if (v == null || v == JSONObject.NULL) return "";
+        if (v instanceof JSONArray) {
+            JSONArray a = (JSONArray) v;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < a.length(); i++) { if (i > 0) b.append(" | "); b.append(a.optString(i)); }
+            return b.toString();
+        }
+        return String.valueOf(v);
+    }
+
+    private static String enc(String s) {
+        try { return java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20"); } catch (Exception e) { return s; }
+    }
+
+    private static String get(Context c, String url, int[] code) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(25000);
+            h.setRequestProperty("User-Agent", Overpass.userAgent(c));
+            h.setRequestProperty("Accept", "application/json");
+            code[0] = h.getResponseCode();
+            InputStream in = code[0] >= 400 ? h.getErrorStream() : h.getInputStream();
+            return in == null ? "" : Overpass.read(in);
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    /* ---------- Notifications ---------- */
+
+    static void ensureChannel(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Nouveaux rappels", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("Rappels qui concernent vos produits, vos magasins habituels, vos enseignes ou vos catégories, même LotCheck fermé");
+        nm.createNotificationChannel(ch);
+    }
+
+    @SuppressLint("MissingPermission")
+    static void notify(Context c, List<VeilleRules.Hit> hits, VeilleRules.Config cfg) {
+        ensureChannel(c);
+        NotificationManagerCompat nm = NotificationManagerCompat.from(c);
+        try {
+            if (hits.size() <= VeilleRules.MAX_SINGLE) {
+                for (VeilleRules.Hit h : hits) {
+                    int id = 0x5200 + (h.recall.id.hashCode() & 0xFFFF);
+                    NotificationCompat.Builder b = base(c, id, h.recall.id)
+                        .setContentTitle(VeilleRules.title(h, cfg))
+                        .setContentText(h.recall.title)
+                        .setStyle(new NotificationCompat.BigTextStyle().bigText(h.recall.title + "\nSource : RappelConso. Touchez pour voir la fiche."));
+                    nm.notify(id, b.build());
+                }
+            } else {
+                int id = 0x51FF;
+                NotificationCompat.Builder b = base(c, id, "")
+                    .setContentTitle(VeilleRules.summaryTitle(hits))
+                    .setContentText(VeilleRules.summaryBody(hits))
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.summaryBody(hits) + "\nSource : RappelConso. Touchez pour voir vos alertes."));
+                nm.notify(id, b.build());
+            }
+        } catch (SecurityException e) { /* notifications refusées */ }
+    }
+
+    private static NotificationCompat.Builder base(Context c, int id, String recallId) {
+        Intent open = new Intent(c, MainActivity.class)
+            .setAction("io.github.sairus95.lotcheck.RAPPEL")
+            .setData(Uri.parse("lotcheck://rappel/" + (recallId.isEmpty() ? "liste" : Uri.encode(recallId))))
+            .putExtra(EXTRA, recallId.isEmpty() ? "*" : recallId)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_lotcheck)
+            .setColor(0xFFC8231B)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pi)
+            .setAutoCancel(true);
+    }
+
+    /** Fiche touchée dans une notification, gardée jusqu'à ce que l'application la lise. */
+    static void savePending(Context c, Intent i) {
+        if (i == null) return;
+        String s = i.getStringExtra(EXTRA);
+        if (s == null) return;
+        prefs(c).edit().putString("pending", s).apply();
+        i.removeExtra(EXTRA);
+    }
+}

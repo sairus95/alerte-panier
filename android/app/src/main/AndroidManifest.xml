@@ -50,6 +50,12 @@
             android:name=".approche.ApprocheJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Veille des nouveaux rappels, application fermée -->
+        <service
+            android:name=".veille.VeilleJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 
     <!-- Permissions -->

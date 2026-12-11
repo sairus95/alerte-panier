@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.9 — 11 décembre 2026 (alertes application fermée sur Android §6.4.1 ; magasins habituels §6.3.2 ; magasin reconnu application ouverte §6.3.3)*
 *Version 1.8 — 10 décembre 2026 (alertes alimentaires européennes RASFF §6.7.1 ; rappels de médicaments et dispositifs médicaux de l'ANSM §6.8)*
 *Version 1.7 — 10 décembre 2026 (acquisition des données renforcée : champs vérifiés, deux jeux RappelConso, codes-barres contrôlés, rattrapage, surveillance des produits suivis, revérification des lots §2, §5, §6.5 ; liste européenne Safety Gate §6.7)*
 *Version 1.6.1 — 10 décembre 2026 (recherche limitée aux supermarchés, §6.3 point 7)*
@@ -187,7 +188,7 @@ Pour un futur backend (§3) :
 3. L'utilisateur confirme ou choisit son magasin (« Je suis chez Leclerc de… »).
 4. Mise en avant des rappels dont la liste de distributeurs contient cette enseigne.
 5. ⚠️ **Règle de sécurité** : le filtre par magasin **met en avant**, il ne **masque** jamais. Les rappels nationaux ou sans distributeur précis restent visibles, car les listes de distributeurs sont parfois incomplètes.
-6. Option : « Mes magasins habituels » (2 à 3 enseignes) pour les notifications.
+6. ✅ « Mes magasins habituels » (1.9.0, §6.3.2).
 7. **Types de magasins** (1.6.1) : `shop=supermarket|hypermarket` quelle que soit l'enseigne, `shop=convenience|organic` seulement si l'enseigne est reconnue (`AP.ENSEIGNES`). Jouets, bricolage, animalerie, parfumerie, sport, électronique, grands magasins : exclus, dans la recherche comme dans l'alerte à l'approche (`ApprocheEngine.SHOPS`).
 8. **Exigences d'Overpass** (depuis juin 2026) : les appels depuis un navigateur doivent porter un Referer, les autres un User-Agent propre à l'application ; sinon HTTP 406. Dans l'APK, position et recherche passent par le plugin natif `LotCheckSysteme` (User-Agent `LotCheck/<version>`, Referer du site). Depuis la 1.4.1, serveurs dans l'ordre : overpass.openstreetmap.fr (France seulement, réponse vide → serveur suivant), overpass-api.de, maps.mail.ru (VK), overpass.private.coffee (overpass.kumi.systems en est un autre nom : retiré). Second essai après 4 s sur 429/502/503/504, budget total 100 s ; page HTML d'erreur ou remarque « runtime error » = échec du serveur (`OverpassRules.java`, `AP.overpassAnswer`). Repli : derniers magasins trouvés à moins de 1 km (60 jours), affichés avec leur date. Requête sur toute la zone de 3 km (`out center tags;` sans limite), tri par distance, doublons nœud/bâtiment retirés (`AP.parseStores`). Message d'erreur précis à l'écran.
 
@@ -204,6 +205,20 @@ Option de l'écran Magasin, désactivée par défaut : « Me prévenir quand j'a
 7. **Autorisations** : position précise, « Toujours autoriser » (Android 10+), notifications. Play Store : déclaration et vidéo justificative obligatoires pour la localisation en arrière-plan.
 8. **Tests** : `tests/approche.test.js` et `ApprocheRulesTest` (JUnit, lancé par le workflow APK).
 
+#### 6.3.2 Mes magasins habituels ✅ (app 1.9.0)
+
+1. Bouton « ☆ Habituel » sur chaque magasin trouvé autour de soi ; 5 magasins au plus (`AP.toggleHabituel`). Gardés sur le téléphone : identifiant OpenStreetMap, nom, enseigne, adresse, type, position du magasin arrondie (4 décimales).
+2. Leurs enseignes entrent dans `AP.storeKeys` : rappels en tête de liste (tri seulement, rien n'est masqué), raison d'alerte « enseigne » dans l'application et dans la veille application fermée (§6.4.1).
+3. Section « Mes magasins habituels » : nombre de rappels en cours qui citent l'enseigne (`AP.storeSummary`), retrait.
+
+#### 6.3.3 Magasin reconnu, application ouverte ✅ (app 1.9.0)
+
+1. Option « Reconnaître le magasin où je suis », désactivée par défaut. Position suivie seulement pendant que LotCheck est affiché (navigateur : `watchPosition` ; APK : `LotCheckSysteme.getPosition({ high: true })` toutes les 20 s), arrêtée en arrière-plan.
+2. Magasins proches : Overpass, rayon 800 m, position arrondie à 3 décimales (~100 m), même filtre de types que §6.3 point 7 (`AP.nearQuery`) ; nouvelle recherche après 300 m ou 7 jours.
+3. Règles (`AP.trackStore`) : précision > 200 m ignorée ; présence confirmée après 45 s à moins de 70 à 150 m ; on reste dans le magasin jusqu'à 150 m, 300 m sans autre magasin (parking) ; un autre magasin proche (galerie marchande) doit être confirmé à son tour.
+4. Effets : magasin en tête de `storeKeys` pendant 2 h, mention « Vous êtes ici » dans Magasin et la barre « Mis en avant », bandeau « Vous êtes chez … : N rappels en cours citent cette enseigne » une fois par magasin toutes les 6 h. Pas de notification (l'application est affichée) ; l'alerte à l'approche (§6.3.1) couvre l'application fermée.
+5. Tests : `tests/magasin.test.js`, essai dans Chrome (position simulée : arrivée, 64 s sur place, bandeau, départ).
+
 ### 6.4 Notifications
 
 Déclencheurs :
@@ -213,6 +228,18 @@ Déclencheurs :
 - nouveau rappel dans les catégories suivies (ex. alimentation bébé, allergènes).
 
 Paramètres : choix des catégories, mode silencieux la nuit, résumé quotidien ou alertes immédiates.
+
+#### 6.4.1 Alertes application fermée, sans serveur ✅ (APK 1.9.0)
+
+Choix : plutôt qu'un serveur de notifications push (§7, qui demande un compte Firebase, un serveur et la gestion de jetons), le téléphone vérifie lui-même. Aucune donnée personnelle ne quitte le téléphone.
+
+1. **Planification** : `JobScheduler`, tâche périodique 30 min (souplesse 10 min), réseau requis, persistante au redémarrage (`VeilleJob`, `BootReceiver`). Android peut l'espacer en économie d'énergie.
+2. **Configuration** (`AP.veilleConfig`, envoyée par `LotCheckVeille.configure` à chaque synchronisation et changement de réglage) : activée si notifications + réglage « Vérifier aussi quand LotCheck est fermé » ; codes-barres suivis et scannés (600 au plus, sans nom ni lot) ; enseignes de `storeKeys` sans le magasin du moment, avec leurs noms et les motifs de `core.js` ; catégories suivies ; date de la dernière fiche vue (`sync.last`) et identifiants des fiches déjà vues par l'application.
+3. **Passage** (`VeilleEngine.run`) : rien si l'application est au premier plan. Requête `rappelconso-v2-gtin-espaces/records` : `select` des 7 champs utiles, `where date_publication > (dernière vue − 6 h)` (retard de l'API), tri décroissant, 100 lignes ; repli sans filtre (40 lignes) si l'API répond 400. Premier passage : mémorisation seulement.
+4. **Comparaison** (`VeilleRules`, mêmes règles que `reasons()`) : produit suivi, puis enseigne (`soldAt`, enseignes inconnues par leur nom), puis catégorie. Fiches déjà vues (application ou veille, 30 jours) ou déjà annoncées écartées.
+5. **Notification** : canal « Nouveaux rappels » (importance haute) ; une par fiche jusqu'à 3, sinon une synthèse ; toucher ouvre la fiche (`takePending`) ou les alertes. L'application ne renotifie pas une fiche annoncée par la veille (`LotCheckVeille.notified`), mais l'ajoute à Alertes.
+6. **Hors veille** : tickets de caisse, alertes européennes et revérification des lots restent faits à l'ouverture.
+7. **Tests** : `VeilleRulesTest` (JUnit, workflow APK), `tests/magasin.test.js` (configuration, rien de personnel en trop, motifs d'enseigne identiques).
 
 ### 6.5 Vérification du lot : authentifier le produit défectueux ✅ (app V1.2, revérification automatique 1.7.0)
 
@@ -324,7 +351,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 
 **V2**
 5. Localisation et filtre par enseigne (OpenStreetMap) — ✅ alerte à l'approche d'un magasin, application fermée (APK 1.3.0)
-6. « Mes magasins habituels »
+6. ✅ « Mes magasins habituels » (1.9.0) ; ✅ alertes application fermée sans serveur (APK 1.9.0, §6.4.1) ; ✅ magasin reconnu application ouverte (1.9.0)
 7. ✅ Intégration ANSM (médicaments et dispositifs médicaux, 1.8.0, §6.8)
 
 **V3**
@@ -349,6 +376,7 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - [ ] **RASFF** : vérifier le premier passage réel de `donnees.yml` (la recherche publique n'a pas pu être appelée depuis l'environnement de développement ; format vérifié sur une notification réelle).
 - [ ] **ANSM** : contrôler pendant deux semaines les rappels gardés et écartés par le tri (comparer avec la page « Informations de sécurité » du site).
 - [ ] **INC et 60 Millions** : réponse aux demandes d'autorisation (liens « Pour aller plus loin », extraits).
+- [ ] **Veille application fermée** : mesurer sur de vrais téléphones (Samsung, Xiaomi, Pixel) l'intervalle réel entre deux passages en économie d'énergie.
 - [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
 - [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1).
 

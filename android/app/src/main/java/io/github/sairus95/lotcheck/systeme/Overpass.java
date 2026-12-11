@@ -96,7 +96,7 @@ public final class Overpass {
         }
     }
 
-    static String read(InputStream in) throws Exception {
+    public static String read(InputStream in) throws Exception {
         try (InputStream i = in; ByteArrayOutputStream o = new ByteArrayOutputStream()) {
             byte[] buf = new byte[16384];
             int n;

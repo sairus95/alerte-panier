@@ -12,6 +12,7 @@
   const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
   const SYS = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LotCheckSysteme || null : null;
+  const VEILLE = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LotCheckVeille || null : null;
   const IN_FRAME = window.AP_PREVIEW === true || (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 
   const S = {
@@ -41,7 +42,7 @@
     return 'le ' + new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   }
   const fmtTime = (ts) => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const saveP = () => kv.set('prefs', S.prefs);
+  const saveP = () => { kv.set('prefs', S.prefs); veilleSync(); };
   const reg = (r) => { if (r && r.id) S.byId.set(r.id, r); };
   const myCodes = () => new Set(S.products.map((p) => AP.stripZ(p.code)));
   function setNet(mode) {
@@ -63,7 +64,7 @@
     S.products = v[1] || []; S.history = v[2] || []; S.alerts = v[3] || []; S.latest = v[4] || null; S.index = v[5] || null;
     bind();
     route();
-    renderStoreBar(); renderEnseignes(); renderSettings(); renderProducts(); renderAlerts(); initTicket();
+    renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); initTicket();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     initUpdates(); // sans attendre les rappels : une mise à jour peut justement corriger leur chargement
     await startData();
@@ -72,7 +73,9 @@
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15 * 60000);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && S.mode === 'live' && Date.now() - S.lastCheck > 10 * 60000) refresh();
+      if (document.visibilityState === 'visible') startStoreWatch(); else stopStoreWatch();
     });
+    startStoreWatch();
     window.addEventListener('online', () => { if (S.mode === 'offline') { banner(''); startData(); } });
     window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
     registerSW();
@@ -96,8 +99,9 @@
       setNet('live'); banner('');
       S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
       if (S.q || S.cat) loadList(true); else renderList();
-      renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
+      veilleSync();
       loadCats();
     } catch (e) {
       console.warn('RappelConso indisponible', e);
@@ -139,8 +143,9 @@
         const fresh = r.recs.filter((x) => !have.has(x.id));
         if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
       }
-      renderHero(); renderAlerts(); renderProducts(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
+      veilleSync();
     } catch (e) { /* nouvel essai au prochain passage */ }
   }
 
@@ -258,8 +263,19 @@
   function renderStoreBar() {
     const keys = AP.storeKeys(S.prefs), b = $('#storeBar');
     b.innerHTML = '<svg class="ico"><use href="#i-pin"/></svg>' + (keys.length
-      ? '<span>Mis en avant : <b>' + esc((S.prefs.store ? [S.prefs.store.name] : []).concat(S.prefs.enseignes.filter((k) => !S.prefs.store || k !== S.prefs.store.key).map(AP.enseigneLabel)).join(', ')) + '</b></span><span class="go">Modifier</span>'
+      ? '<span>Mis en avant : <b>' + esc(featuredNames().join(', ')) + '</b></span><span class="go">Modifier</span>'
       : '<span>Choisissez votre magasin pour voir ses rappels en premier</span><span class="go">Choisir</span>');
+  }
+
+  // Noms affichés dans la barre « Mis en avant » : magasin où l'on est, magasin choisi, habituels, enseignes.
+  function featuredNames() {
+    const out = [], keys = new Set(), add = (name, key) => { if (key && keys.has(key)) return; if (key) keys.add(key); if (name && out.indexOf(name) < 0) out.push(name); };
+    const h = AP.hereStore(S.prefs);
+    if (h) add('ici : ' + h.name, h.key);
+    if (S.prefs.store) add(S.prefs.store.name, S.prefs.store.key);
+    (S.prefs.habituels || []).forEach((s) => add(s.name, s.key));
+    S.prefs.enseignes.forEach((k) => add(AP.enseigneLabel(k), k));
+    return out;
   }
 
   /* ---------- Catégories ---------- */
@@ -1069,7 +1085,7 @@
     if (S.products.some((p) => AP.stripZ(p.code) === k)) { toast('Ce produit est déjà suivi.'); return; }
     const lc = S.lastLot && AP.stripZ(S.lastLot.code) === k ? S.lastLot : null;
     S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0, lotCheck: lc });
-    kv.set('products', S.products); renderProducts();
+    kv.set('products', S.products); renderProducts(); veilleSync();
     toast('Produit suivi : vous serez alerté s’il est rappelé.');
     $$('[data-follow-code="' + code + '"]').forEach((b) => { b.disabled = true; b.textContent = 'Produit déjà suivi'; b.className = 'btn ghost wide'; });
   }
@@ -1246,20 +1262,189 @@
     $('#stores').innerHTML = S.stores.map((s, i) => {
       const n = items.filter((r) => AP.soldAt(r, s.key)).length;
       const on = cur && cur.name === s.name && cur.key === s.key;
+      const hab = AP.isHabituel(S.prefs.habituels, s);
       return '<div class="store' + (on ? ' on' : '') + '"><div><b>' + esc(s.name) + '</b><small>' + esc([SHOP_LABEL[s.shop], fmtDist(s.dist), s.addr].filter(Boolean).join(' · ')) + '</small>' +
         '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' récent' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne' : 'Aucun rappel récent ne cite cette enseigne') + '</small></div>' +
-        '<button class="btn sm ' + (on ? 'ghost' : 'primary') + '" type="button" data-store="' + i + '">' + (on ? 'Choisi' : 'Choisir') + '</button></div>';
+        '<div class="store-acts"><button class="btn sm ' + (on ? 'ghost' : 'primary') + '" type="button" data-store="' + i + '">' + (on ? 'Choisi' : 'Choisir') + '</button>' +
+        '<button class="btn sm ghost hab" type="button" data-hab="' + i + '" aria-pressed="' + hab + '" aria-label="' + (hab ? 'Retirer de mes magasins habituels' : 'Ajouter à mes magasins habituels') + '">' + (hab ? '★ Habituel' : '☆ Habituel') + '</button></div></div>';
     }).join('');
   }
+  // Mes magasins habituels : rappels en cours de leur enseigne, retrait.
+  function renderHabituels() {
+    const list = S.prefs.habituels || [], items = (S.latest && S.latest.items) || [];
+    $('#habs').innerHTML = list.length ? list.map((s, i) => {
+      const n = AP.storeSummary(items, s).count;
+      return '<div class="store"><div><b>★ ' + esc(s.name) + '</b><small>' + esc([SHOP_LABEL[s.shop], s.addr || AP.enseigneLabel(s.key)].filter(Boolean).join(' · ')) + '</small>' +
+        '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' en cours ' + (n > 1 ? 'citent' : 'cite') + ' ' + esc(AP.enseigneLabel(s.key)) : 'Aucun rappel récent ne cite ' + esc(AP.enseigneLabel(s.key))) + '</small></div>' +
+        '<button class="btn sm ghost" type="button" data-habdel="' + i + '" aria-label="Retirer ' + esc(s.name) + ' de mes magasins habituels">Retirer</button></div>';
+    }).join('') : '<p class="muted">Aucun pour l’instant. Cherchez les supermarchés autour de vous, puis touchez « ☆ Habituel » (' + AP.MAX_HABITUELS + ' magasins au plus).</p>';
+    $('#habInfo').textContent = list.length
+      ? 'Leurs rappels passent en tête de liste et vous êtes alerté de chaque nouveau rappel qui cite leur enseigne' + (VEILLE ? ', même LotCheck fermé.' : '.') + ' Rien n’est masqué.'
+      : '';
+  }
+  function toggleHab(s) {
+    const r = AP.toggleHabituel(S.prefs.habituels, s);
+    if (r.full) { toast('Déjà ' + AP.MAX_HABITUELS + ' magasins habituels : retirez-en un d’abord.'); return; }
+    S.prefs.habituels = r.list; storesChanged();
+    toast(r.added ? s.name + ' ajouté à vos magasins habituels.' : s.name + ' retiré de vos magasins habituels.');
+  }
   function renderCurrent() {
-    const s = S.prefs.store;
-    $('#current').innerHTML = s ? '<div class="curstore"><svg class="ico"><use href="#i-pin"/></svg><div><small>Votre magasin</small><b>' + esc(s.name) + '</b><small>' + esc(s.addr || AP.enseigneLabel(s.key)) + '</small></div>' +
-      '<button type="button" id="unstore" aria-label="Retirer ce magasin"><svg class="ico"><use href="#i-x"/></svg></button></div>' : '';
+    const s = S.prefs.store, h = AP.hereStore(S.prefs);
+    $('#current').innerHTML = (h ? '<div class="curstore here"><svg class="ico"><use href="#i-pin"/></svg><div><small>Vous êtes ici (reconnu automatiquement)</small><b>' + esc(h.name) + '</b><small>' + esc(h.addr || AP.enseigneLabel(h.key)) + '</small></div></div>' : '') +
+      (s ? '<div class="curstore"><svg class="ico"><use href="#i-pin"/></svg><div><small>Votre magasin</small><b>' + esc(s.name) + '</b><small>' + esc(s.addr || AP.enseigneLabel(s.key)) + '</small></div>' +
+      '<button type="button" id="unstore" aria-label="Retirer ce magasin"><svg class="ico"><use href="#i-x"/></svg></button></div>' : '');
   }
   function renderEnseignes() {
     $('#ens').innerHTML = AP.ENSEIGNES.map((e) => '<button class="chip" type="button" data-ens="' + e[0] + '" aria-pressed="' + (S.prefs.enseignes.indexOf(e[0]) >= 0) + '">' + esc(e[1]) + '</button>').join('');
   }
-  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStores(); renderList(); }
+  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStores(); renderHabituels(); renderList(); }
+
+  /* ---------- Magasin où l'on se trouve : reconnu application ouverte ----------
+     Option « Reconnaître le magasin où je suis ». Tant que LotCheck est affiché, la position est suivie sur le
+     téléphone (arrêtée dès qu'il passe en arrière-plan). Présence confirmée 45 s près d'un magasin : ses rappels
+     passent en tête (rien n'est masqué) et un bandeau prévient, une fois par magasin toutes les 6 h. La position
+     n'est ni enregistrée ni envoyée, sauf arrondie à ~100 m à OpenStreetMap, au plus tous les 300 m parcourus. */
+  const geoOK = () => (SYS || 'geolocation' in navigator) && S.mode !== 'demo' && !IN_FRAME;
+  function startStoreWatch() {
+    if (!S.prefs.autoStore || S.watching || !geoOK() || document.visibilityState !== 'visible') return;
+    S.watching = true;
+    if (SYS) { // APK : position du téléphone toutes les 20 s, précision élevée
+      const poll = async () => {
+        if (!S.watching) return;
+        try { const p = await SYS.getPosition({ high: true }); onFix({ lat: p.lat, lon: p.lon, acc: p.accuracy > 0 ? p.accuracy : null }); }
+        catch (e) { if (e && e.code === 'DENIED') geoDenied(); }
+        if (S.watching) S.pollT = setTimeout(poll, 20000);
+      };
+      poll();
+      return;
+    }
+    S.geoWatch = navigator.geolocation.watchPosition(
+      (p) => onFix({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
+      (err) => { if (err && err.code === 1) geoDenied(); },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
+  }
+  function stopStoreWatch() {
+    S.watching = false;
+    if (S.geoWatch != null && 'geolocation' in navigator) navigator.geolocation.clearWatch(S.geoWatch);
+    S.geoWatch = null;
+    clearTimeout(S.pollT); clearTimeout(S.fixTimer); clearTimeout(S.dwellTimer); S.fixTimer = null; S.dwellTimer = null;
+  }
+  function geoDenied() {
+    S.prefs.autoStore = false; saveP(); stopStoreWatch(); renderAutoStore();
+    toast('Localisation refusée : la reconnaissance du magasin est désactivée.');
+  }
+  // Positions traitées toutes les 15 s au plus ; la plus récente n'est jamais perdue.
+  function onFix(fix) {
+    S.lastPos = fix;
+    if (S.fixTimer) return;
+    const wait = Math.max(0, 15000 - (Date.now() - (S.lastFix || 0)));
+    S.fixTimer = setTimeout(() => { S.fixTimer = null; processFix(); }, wait);
+  }
+  async function processFix() {
+    const pos = S.lastPos, now = Date.now();
+    if (!pos || S.fixBusy || !S.watching) return;
+    S.lastFix = now; S.fixBusy = true;
+    try {
+      if (S.nearCache === undefined) S.nearCache = (await kv.get('nearStores')) || null;
+      if (AP.storesNeedRefresh(S.nearCache, pos.lat, pos.lon, now) && now - (S.nearTry || 0) > 120000) {
+        S.nearTry = now;
+        try {
+          const j = await overpass(AP.nearQuery(pos.lat, pos.lon));
+          S.nearCache = { lat: +pos.lat.toFixed(3), lon: +pos.lon.toFixed(3), at: now, stores: AP.parseStores(j, pos.lat, pos.lon, 80) };
+          kv.set('nearStores', S.nearCache);
+        } catch (e) { /* OpenStreetMap indisponible : nouvel essai dans 2 min */ }
+      }
+      if (!S.track) { const h = AP.hereStore(S.prefs); S.track = h ? { here: h, hereId: h.id } : {}; }
+      const res = AP.trackStore(S.track, { lat: pos.lat, lon: pos.lon, acc: pos.acc, at: now }, (S.nearCache && S.nearCache.stores) || []);
+      S.track = res.state;
+      if (res.event === 'enter') enterStore(res.store);
+      else if (res.event === 'leave') leaveStore();
+      else if (res.event === 'stay' && S.prefs.here && now - S.prefs.here.at > 120000) { S.prefs.here.at = now; kv.set('prefs', S.prefs); }
+      // Immobile, le téléphone n'envoie parfois plus de position : on reconfirme nous-mêmes après 45 s.
+      clearTimeout(S.dwellTimer);
+      if (S.track.pendingId && !SYS) S.dwellTimer = setTimeout(processFix, AP.STORE_DWELL + 1000);
+    } finally { S.fixBusy = false; }
+  }
+  function enterStore(st) {
+    const now = Date.now(), visits = S.prefs.visits || {};
+    S.prefs.here = { id: st.id, name: st.name, key: st.key, addr: st.addr, lat: st.lat, lon: st.lon, at: now };
+    const due = AP.visitDue(visits, st.id, now);
+    visits[st.id] = now;
+    Object.keys(visits).forEach((k) => { if (now - visits[k] > 30 * 86400000) delete visits[k]; });
+    S.prefs.visits = visits;
+    saveP(); renderStoreBar(); renderCurrent(); renderList();
+    const sum = AP.storeSummary((S.latest && S.latest.items) || [], st);
+    if (!due) return;
+    renderHere(sum);
+    if (!sum.count) toast('Vous êtes chez ' + st.name + ' : aucun rappel récent ne cite cette enseigne.');
+  }
+  function leaveStore() {
+    if (!S.prefs.here) return;
+    S.prefs.here = null; saveP();
+    renderHere(null); renderStoreBar(); renderCurrent(); renderList();
+  }
+  function renderHere(sum) {
+    const h = AP.hereStore(S.prefs), box = $('#hereBar');
+    if (!h || !sum || !sum.count) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = '<span><b>Vous êtes chez ' + esc(h.name) + '.</b> ' + sum.count + ' rappel' + (sum.count > 1 ? 's' : '') + ' en cours ' +
+      (sum.count > 1 ? 'citent' : 'cite') + ' cette enseigne : ' + esc(sum.items.slice(0, 2).map((r) => r.title).join(', ')) + (sum.count > 2 ? '…' : '.') + ' Vérifiez vos achats.</span>' +
+      '<button class="btn sm primary" type="button" id="hereGo">Voir les rappels</button><button class="btn sm ghost" type="button" id="hereX">OK</button>';
+    box.hidden = false;
+    $('#hereGo').onclick = () => { box.hidden = true; if (S.zone && S.zone !== 'fr') setZone('fr'); location.hash = 'rappels'; window.scrollTo(0, 0); };
+    $('#hereX').onclick = () => { box.hidden = true; };
+  }
+  function renderAutoStore() {
+    $('#autoStore').checked = !!S.prefs.autoStore;
+    $('#autoStoreInfo').textContent = S.prefs.autoStore
+      ? 'Activé. Quand LotCheck est affiché, il reconnaît le magasin où vous êtes après une quarantaine de secondes, met ses rappels en tête et vous prévient par un bandeau.'
+      : 'Ouvrez LotCheck en arrivant au magasin : il reconnaît le magasin tout seul et affiche ses rappels en premier. La position reste sur le téléphone.';
+  }
+  async function toggleAutoStore(on) {
+    if (!on) { S.prefs.autoStore = false; stopStoreWatch(); S.track = null; leaveStore(); saveP(); renderAutoStore(); return; }
+    if (!geoOK()) { $('#autoStore').checked = false; toast('Localisation indisponible ici.'); return; }
+    try { await getPosition(); }
+    catch (e) { $('#autoStore').checked = false; toast(errMsg(e)); return; }
+    S.prefs.autoStore = true; saveP(); renderAutoStore(); startStoreWatch();
+    toast('Reconnaissance du magasin activée.');
+  }
+
+  /* ---------- Veille application fermée (APK Android) ---------- */
+  let veilleT = 0;
+  function veilleSync() {
+    if (!VEILLE || S.mode === 'demo') return;
+    clearTimeout(veilleT);
+    veilleT = setTimeout(async () => {
+      try {
+        const sync = await kv.get('sync');
+        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items));
+        renderVeille();
+      } catch (e) { /* ancienne APK sans veille */ }
+    }, 600);
+  }
+  function renderVeille() {
+    if (!VEILLE) return;
+    $('#bgWrap').hidden = false; $('#bgInfo').hidden = false;
+    $('#bgCheck').checked = S.prefs.bgCheck !== false;
+    const v = S.veille || {};
+    let t;
+    if (!S.prefs.notif) t = 'Activez d’abord les notifications ci-dessus.';
+    else if (S.prefs.bgCheck === false) t = 'Désactivé : les nouveaux rappels sont vérifiés seulement quand LotCheck est ouvert.';
+    else if (v.notifications === false) t = 'Les notifications de LotCheck sont bloquées dans les réglages Android.';
+    else {
+      t = 'Le téléphone vérifie les nouveaux rappels environ toutes les 30 minutes, même LotCheck fermé (Android peut espacer en économie d’énergie). ' +
+        'Il compare lui-même vos produits suivis, vos magasins habituels, vos enseignes et vos catégories : rien n’est envoyé.';
+      if (v.lastRun) t += ' Dernière vérification : ' + fmtAgo(v.lastRun) + (v.error ? ' (échec : ' + v.error + ', nouvel essai plus tard)' : '') + '.';
+    }
+    $('#bgInfo').textContent = t;
+  }
+  // Rappel touché dans une notification de la veille : on ouvre sa fiche.
+  async function takeVeille() {
+    try {
+      const r = await VEILLE.takePending();
+      if (r && r.id && /^[A-Za-z0-9-]+$/.test(String(r.id))) location.hash = 'rappel-' + r.id;
+      else if (r && r.list) location.hash = 'alertes';
+    } catch (e) { /* rien */ }
+  }
 
   /* ---------- Réglages ---------- */
   function renderSettings() {
@@ -1268,7 +1453,8 @@
     $('#aTicket').checked = S.prefs.alertTickets !== false;
     $('#aStore').checked = S.prefs.alertStores !== false;
     $('#aCat').checked = S.prefs.alertCats !== false;
-    renderFollowCats(); renderIndexInfo();
+    renderFollowCats(); renderIndexInfo(); renderVeille();
+    if (VEILLE) $('#notifInfo').textContent = 'Les nouveaux rappels sont vérifiés à l’ouverture de LotCheck, toutes les 15 minutes tant qu’il est ouvert, et en arrière-plan si l’option ci-dessous est activée.';
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     if (!standalone && !IN_FRAME && !NATIVE) {
@@ -1313,7 +1499,13 @@
 
   /* ---------- Application Android ---------- */
   function notifId(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return (Math.abs(h) % 2000000000) || 1; }
-  function nativeNotify(hits) {
+  async function nativeNotify(hits) {
+    // Rappels déjà annoncés par la veille en arrière-plan : gardés dans Alertes, sans seconde notification.
+    if (VEILLE) {
+      try { const done = new Set(((await VEILLE.notified()).ids || []).map(String)); hits = hits.filter((h) => !done.has(String(h.id))); }
+      catch (e) { /* ancienne APK */ }
+    }
+    if (!hits.length) return;
     LN.schedule({ notifications: hits.slice(0, 3).map((h) => ({
       id: notifId(h.id), title: whyText(h.why), body: h.title + (h.lot ? ' · lot ' + h.lot : ''), extra: { id: h.id }
     })) }).catch(() => {});
@@ -1321,6 +1513,7 @@
   function initNative() {
     if (!NATIVE) return;
     document.documentElement.classList.add('native');
+    if (VEILLE) { VEILLE.addListener('open', takeVeille); takeVeille(); }
     if (LN) LN.addListener('localNotificationActionPerformed', (a) => {
       const id = a && a.notification && a.notification.extra && a.notification.extra.id;
       if (id && /^[A-Za-z0-9-]+$/.test(String(id))) location.hash = 'rappel-' + id;
@@ -1514,7 +1707,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-zone],[data-eucat],[data-santek],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-ens],[data-try],#readAll,#unstore');
+      const t = e.target.closest('[data-zone],[data-eucat],[data-santek],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-try],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -1539,8 +1732,10 @@
       else if (d.share) { const r = S.byId.get(d.share); if (r) share(r); }
       else if (d.followCode) follow(d.followCode);
       else if (d.check) { location.hash = 'scanner'; checkCode(d.check); }
-      else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); toast('Produit retiré.'); }
+      else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); veilleSync(); toast('Produit retiré.'); }
       else if (d.store) { const s = S.stores[+d.store]; if (s) { S.prefs.store = { name: s.name, key: s.key, addr: s.addr }; storesChanged(); toast('Magasin choisi : ses rappels passent en tête.'); } }
+      else if (d.hab) { const s = S.stores[+d.hab]; if (s) toggleHab(s); }
+      else if (d.habdel) { const s = (S.prefs.habituels || [])[+d.habdel]; if (s) toggleHab(s); }
       else if (d.ens) {
         const i = S.prefs.enseignes.indexOf(d.ens);
         if (i >= 0) S.prefs.enseignes.splice(i, 1); else S.prefs.enseignes.push(d.ens);
@@ -1564,7 +1759,9 @@
       if (e.target && e.target.id === 'lotPhoto') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readLotPhoto(f); }
     });
     $('#checkAll').addEventListener('click', checkAll);
-    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked));
+    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked).then(() => { saveP(); renderVeille(); }));
+    $('#bgCheck').addEventListener('change', (e) => { S.prefs.bgCheck = e.target.checked; saveP(); renderVeille(); });
+    $('#autoStore').addEventListener('change', (e) => toggleAutoStore(e.target.checked));
     [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); }));
     $('#idxBtn').addEventListener('click', downloadIndex);
     $('#wipe').addEventListener('click', wipe);

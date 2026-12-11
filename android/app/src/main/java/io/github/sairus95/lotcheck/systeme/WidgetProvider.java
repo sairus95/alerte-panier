@@ -76,6 +76,8 @@ public class WidgetProvider extends AppWidgetProvider {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 0x5700, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(R.id.w_root, pi);
+        v.setOnClickPendingIntent(R.id.w_ticket, Raccourcis.pending(c, RaccourcisRules.TICKET, 0x5701));
+        v.setOnClickPendingIntent(R.id.w_scan, Raccourcis.pending(c, RaccourcisRules.SCANNER, 0x5702));
         for (int id : ids) m.updateAppWidget(id, v);
     }
 }

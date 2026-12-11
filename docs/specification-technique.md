@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.11 — 11 décembre 2026 (widget « Scanner un ticket », boutons du widget, raccourcis de l'icône, appareil photo natif pour le ticket, §6.8.1)*
 *Version 1.10.3 — 11 décembre 2026 (onglet Santé vide : historique de 12 mois lu dans la liste du site de l'ANSM, §6.8 point 3 bis)*
 *Version 1.10.2 — 11 décembre 2026 (arrêts en arrière-plan corrigés : permission ACCESS_NETWORK_STATE exigée par JobScheduler depuis Android 14, planifications et récepteurs protégés, §6.5 bis)*
 *Version 1.10.1 — 11 décembre 2026 (rapport de problème et relance après arrêt du moteur d'affichage, §6.5 bis)*
@@ -321,7 +322,8 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 ### 6.8.1 Partage et widget ✅ (app 1.10.0)
 
 - **Partager à un proche** : `AP.shareText` (produit, lots, motif, consigne, lien vers la fiche officielle) ; feuille de partage Android (`LotCheckSysteme.share`), Web Share, ou copie.
-- **Widget Android** (`WidgetProvider`) : alertes non lues, dernier titre, rappels en cours de mes magasins et de mon foyer, heure ; mis à jour par l'application (`LotCheckSysteme.widget`) et par la veille (`addUnread`) ; pas de mise à jour périodique propre ; toucher = alertes.
+- **Widget Android** (`WidgetProvider`) : alertes non lues, dernier titre, rappels en cours de mes magasins et de mon foyer, heure ; mis à jour par l'application (`LotCheckSysteme.widget`) et par la veille (`addUnread`) ; pas de mise à jour périodique propre ; toucher = alertes ; boutons **Ticket** et **Produit** (1.11.0).
+- **Widget « Scanner un ticket »** (1.11.0, `TicketWidgetProvider`, 2 × 1) et **raccourcis de l'icône** (`res/xml/shortcuts.xml`) : intention explicite vers `MainActivity` avec `lotcheck://ticket` ou `lotcheck://scanner` (`RaccourcisRules.action`, testé en JUnit) ; `SystemePlugin` garde l'action (démarrage ou `onNewIntent`) et la rend une fois (`takeAction`, événement `action`). Ticket : `captureTicket` → `ACTION_IMAGE_CAPTURE` vers un fichier du cache (FileProvider), autorisation caméra demandée (obligatoire puisque CAMERA est déclarée), photo redressée (EXIF), 2 000 px, JPEG → `readTicketImage`. Scanner : écran Scanner et caméra ouverte.
 
 ---
 

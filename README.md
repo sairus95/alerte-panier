@@ -21,7 +21,8 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Comprendre le risque** : fiches en langage simple (listeria, salmonelle, E. coli STEC, botulisme, allergène non déclaré, oxyde d'éthylène, corps étranger) : symptômes, délais, bons réflexes, sources officielles citées.
 - **Guide du remboursement** : dans chaque fiche, quoi faire, où rapporter, quel justificatif, d'après la fiche officielle ; suivi « À faire / Rapporté, en attente / Remboursé » et photo du justificatif sur le téléphone (Mes produits → Mes démarches).
 - **Partager à un proche** : message prêt à envoyer (produit, lots, motif, consigne, lien vers la fiche officielle).
-- **Widget d'écran d'accueil** (APK Android) : alertes non lues, rappels en cours dans mes magasins et pour mon foyer, dernier rappel.
+- **Widget d'écran d'accueil** (APK Android) : alertes non lues, rappels en cours dans mes magasins et pour mon foyer, dernier rappel, et deux boutons **Ticket** et **Produit** (1.11.0).
+- **Widget « Scanner un ticket »** (1.11.0, 2 × 1) : un toucher ouvre LotCheck directement sur l'appareil photo ; la photo du ticket est lue et comparée aux rappels. Mêmes raccourcis par **appui long sur l'icône** (« Scanner un ticket », « Scanner un produit »).
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
@@ -103,7 +104,8 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 - **Fiches risques** (`AP.RISQUES`, `AP.risquesFor`) : rédigées d'après Santé publique France, l'Institut Pasteur, l'Assurance maladie et la DGCCRF (liens dans chaque fiche). Affichées dans la fiche du rappel (« Comprendre le risque ») et dans Alertes et réglages. Elles complètent les préconisations de la fiche officielle, sans les remplacer ni remplacer un avis médical.
 - **Guide du remboursement** (`AP.guideSteps`) : conduite à tenir, modalités de compensation (« même sans ticket » reconnu), contact (lien d'appel), fin de la procédure, ticket de caisse surveillé correspondant. Suivi (`demarches`) et photo du justificatif (`demPhoto:<id>`, JPEG réduit à 1 200 px) dans IndexedDB.
 - **Partage** (`AP.shareText`) : feuille de partage d'Android dans l'APK (`LotCheckSysteme.share`), partage du navigateur sinon, ou copie du message.
-- **Widget** (`systeme/WidgetProvider`, `res/layout/widget_lotcheck.xml`) : chiffres envoyés par l'application (`LotCheckSysteme.widget`) et par la veille (nouvelles alertes) ; aucune connexion propre ; le toucher ouvre les alertes.
+- **Widget** (`systeme/WidgetProvider`, `res/layout/widget_lotcheck.xml`) : chiffres envoyés par l'application (`LotCheckSysteme.widget`) et par la veille (nouvelles alertes) ; aucune connexion propre ; le toucher ouvre les alertes ; boutons Ticket et Produit.
+- **Widget « Scanner un ticket » et raccourcis** (1.11.0, `systeme/TicketWidgetProvider`, `res/xml/shortcuts.xml`) : liens internes `lotcheck://ticket` et `lotcheck://scanner` (`RaccourcisRules`) ; l'application les lit au démarrage ou au retour (`LotCheckSysteme.takeAction`, événement `action`). Ticket : `LotCheckSysteme.captureTicket` ouvre l'appareil photo d'Android (autorisation caméra demandée), redresse la photo et la réduit à 2 000 px, puis la lecture habituelle du ticket démarre. Le bouton « Photographier » de l'écran Ticket utilise aussi cet appareil photo dans l'APK.
 - **Sauvegarde Android désactivée** (`allowBackup="false"`) : les données de santé du foyer et le reste des données personnelles ne partent pas dans la sauvegarde Google.
 
 ## Installer la version web sur le téléphone

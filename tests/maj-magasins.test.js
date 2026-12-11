@@ -178,3 +178,24 @@ test('Android 14+ : tâches réseau déclarées avec ACCESS_NETWORK_STATE, plani
     }
   }
 });
+
+test('widget « Scanner un ticket » et raccourcis de l’icône déclarés', () => {
+  const a = (f) => fs.readFileSync(path.join(root, 'android/app/src/main', f), 'utf8');
+  const manifest = a('AndroidManifest.xml');
+  assert.match(manifest, /android:name="\.systeme\.TicketWidgetProvider"/);
+  assert.match(manifest, /android:resource="@xml\/widget_ticket_info"/);
+  assert.match(manifest, /android:name="android\.app\.shortcuts"[\s\S]*?@xml\/shortcuts/);
+  const sc = a('res/xml/shortcuts.xml');
+  for (const x of ['lotcheck://ticket', 'lotcheck://scanner']) assert.ok(sc.includes(x), x);
+  assert.match(sc, /targetClass="io\.github\.sairus95\.lotcheck\.MainActivity"/);
+  // Les identifiants utilisés par le code existent dans les dispositions.
+  const java = a('java/io/github/sairus95/lotcheck/systeme/WidgetProvider.java') + a('java/io/github/sairus95/lotcheck/systeme/TicketWidgetProvider.java');
+  const layouts = a('res/layout/widget_lotcheck.xml') + a('res/layout/widget_ticket.xml');
+  for (const m of java.matchAll(/R\.id\.([a-z_]+)/g)) assert.ok(layouts.includes('@+id/' + m[1]), 'identifiant ' + m[1]);
+  for (const m of (layouts + sc).matchAll(/@drawable\/([a-z_]+)/g)) assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/res/drawable', m[1] + '.xml')), 'image ' + m[1]);
+  for (const m of (sc + a('res/xml/widget_ticket_info.xml')).matchAll(/@string\/([a-z_]+)/g)) assert.ok(a('res/values/strings.xml').includes('name="' + m[1] + '"'), 'texte ' + m[1]);
+  // Côté application : actions des raccourcis et appareil photo natif.
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  assert.match(app, /SYS\.takeAction\(\)/);
+  assert.match(app, /SYS\.captureTicket\(\)/);
+});

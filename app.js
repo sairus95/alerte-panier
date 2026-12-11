@@ -68,6 +68,7 @@
     renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     crashCheck();
+    initActions(); // widget « Scanner un ticket », raccourcis de l'icône
     $('#bugBtn').addEventListener('click', async () => sendReport(await bugReport()));
     initUpdates(); // sans attendre les rappels : une mise à jour peut justement corriger leur chargement
     await startData();
@@ -1140,7 +1141,35 @@
     $('#tkStore').innerHTML = '<option value="">Je ne sais pas</option>' + AP.ENSEIGNES.map((e) => '<option value="' + esc(e[0]) + '">' + esc(e[1]) + '</option>').join('');
     newTicket(false); renderTickets();
   }
+  /* ---------- Raccourcis : widgets et icône (APK) ---------- */
+  // Photo du ticket avec l'appareil photo d'Android (plus fiable que le sélecteur de fichiers, possible sans toucher l'écran).
+  async function captureTicket() {
+    if (!SYS || !SYS.captureTicket) { toast('Touchez « Photographier » pour prendre le ticket en photo.'); return; }
+    try {
+      const r = await SYS.captureTicket();
+      const blob = await (await fetch(r.dataUrl)).blob();
+      readTicketImage(new File([blob], 'ticket.jpg', { type: 'image/jpeg' }));
+    } catch (e) {
+      const c = e && e.code;
+      if (c === 'CANCEL') return;
+      toast(c === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour LotCheck dans les réglages Android.'
+        : c === 'NOCAM' ? 'Aucune application d’appareil photo : choisissez une image du ticket.' : 'Photo impossible : ' + errMsg(e));
+    }
+  }
+  function runAction(a) {
+    if (a === 'ticket') { location.hash = 'ticket'; captureTicket(); }
+    else if (a === 'scanner') { location.hash = 'scanner'; setTimeout(() => { if (!camOn) toggleCam(); }, 400); }
+  }
+  function initActions() {
+    if (!SYS || !SYS.takeAction) return;
+    const take = () => SYS.takeAction().then((r) => { if (r && r.action) runAction(r.action); }).catch(() => {});
+    if (SYS.addListener) SYS.addListener('action', take);
+    take();
+  }
   function bindTicket() {
+    // Dans l'APK, « Photographier » ouvre l'appareil photo d'Android (le fichier reste possible avec « Choisir une image »).
+    const camLbl = document.querySelector('label[for="tkCam"]');
+    if (camLbl && SYS && SYS.captureTicket) camLbl.addEventListener('click', (e) => { e.preventDefault(); captureTicket(); });
     ['#tkCam', '#tkFile'].forEach((s) => $(s).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readTicketImage(f); }));
     $('#tkForm').addEventListener('submit', (e) => { e.preventDefault(); $('#tkText').blur(); analyzeTicket(); });
     $('#tkNew').addEventListener('click', () => { newTicket(false); $('#tkText').focus(); });

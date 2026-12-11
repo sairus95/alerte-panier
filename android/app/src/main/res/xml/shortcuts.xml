@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Raccourcis de l'icône (appui long) : ticket de caisse et scan d'un produit. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="ticket"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ticket"
+        android:shortcutShortLabel="@string/shortcut_ticket_short"
+        android:shortcutLongLabel="@string/shortcut_ticket_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="lotcheck://ticket"
+            android:targetPackage="io.github.sairus95.lotcheck"
+            android:targetClass="io.github.sairus95.lotcheck.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="scanner"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_scan"
+        android:shortcutShortLabel="@string/shortcut_scan_short"
+        android:shortcutLongLabel="@string/shortcut_scan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="lotcheck://scanner"
+            android:targetPackage="io.github.sairus95.lotcheck"
+            android:targetClass="io.github.sairus95.lotcheck.MainActivity" />
+    </shortcut>
+</shortcuts>

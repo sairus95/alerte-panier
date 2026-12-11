@@ -1,6 +1,7 @@
 package io.github.sairus95.lotcheck.systeme;
 
 import android.Manifest;
+import android.app.Activity;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
@@ -9,14 +10,22 @@ import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.MediaStore;
 import android.provider.Settings;
+
+import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
+
+import java.io.File;
 
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -32,10 +41,90 @@ import com.google.android.gms.location.Priority;
 @CapacitorPlugin(
     name = "LotCheckSysteme",
     permissions = {
-        @Permission(alias = "location", strings = { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION })
+        @Permission(alias = "location", strings = { Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION }),
+        @Permission(alias = "camera", strings = { Manifest.permission.CAMERA })
     }
 )
 public class SystemePlugin extends Plugin {
+
+    /* ---------- Raccourcis (widgets, icône) : écran demandé à l'ouverture ---------- */
+
+    private String pendingAction = null;
+
+    @Override
+    public void load() {
+        if (getActivity() != null) pendingAction = Raccourcis.actionOf(getActivity().getIntent());
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        String a = Raccourcis.actionOf(intent);
+        if (a == null) return;
+        pendingAction = a;
+        notifyListeners("action", new JSObject().put("action", a));
+    }
+
+    /** Écran demandé par un widget ou un raccourci : { action: "ticket" | "scanner" } (une seule fois). */
+    @PluginMethod
+    public void takeAction(PluginCall call) {
+        JSObject o = new JSObject();
+        if (pendingAction != null) o.put("action", pendingAction);
+        pendingAction = null;
+        call.resolve(o);
+    }
+
+    /* ---------- Photo du ticket avec l'appareil photo d'Android ---------- */
+
+    private File ticketFile() {
+        File dir = new File(getContext().getCacheDir(), "ticket");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return new File(dir, "ticket.jpg");
+    }
+
+    /** Ouvre l'appareil photo et rend { dataUrl } (JPEG redressé, 2 000 px au plus). Erreurs : DENIED, CANCEL, NOCAM. */
+    @PluginMethod
+    public void captureTicket(PluginCall call) {
+        if (getPermissionState("camera") != PermissionState.GRANTED) { requestPermissionForAlias("camera", call, "cameraPermission"); return; }
+        launchCamera(call);
+    }
+
+    @PermissionCallback
+    private void cameraPermission(PluginCall call) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) launchCamera(call);
+        else call.reject("Appareil photo refusé", "DENIED");
+    }
+
+    private void launchCamera(PluginCall call) {
+        File f = ticketFile();
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+        Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(call, i, "cameraDone"); }
+        catch (Exception e) { call.reject("Aucune application d'appareil photo", "NOCAM"); }
+    }
+
+    @ActivityCallback
+    private void cameraDone(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        final File f = ticketFile();
+        if (result.getResultCode() != Activity.RESULT_OK || !f.isFile() || f.length() == 0) { call.reject("Photo annulée", "CANCEL"); return; }
+        new Thread(() -> {
+            try {
+                JSObject o = new JSObject();
+                o.put("dataUrl", TicketPhoto.toDataUrl(f));
+                call.resolve(o);
+            } catch (Throwable e) {
+                call.reject("Photo illisible : " + e.getMessage(), "READ");
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }, "lotcheck-ticket").start();
+    }
 
     private boolean hasLocation() {
         Context c = getContext();

@@ -22,6 +22,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Raccourcis de l'icône (appui long) : ticket de caisse, scan d'un produit -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
 
         </activity>
 
@@ -63,6 +67,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_lotcheck_info" />
+        </receiver>
+
+        <!-- Widget « Scanner un ticket » -->
+        <receiver
+            android:name=".systeme.TicketWidgetProvider"
+            android:exported="false"
+            android:label="Scanner un ticket">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ticket_info" />
         </receiver>
 
         <!-- Veille des nouveaux rappels, application fermée -->

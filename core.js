@@ -833,7 +833,228 @@ var AP = (function () {
     var keys = storeKeys(prefs);
     if (prefs.alertStores !== false && keys.some(function (k) { return soldAt(r, k); })) why.push('enseigne');
     if (prefs.alertCats !== false && (prefs.cats || []).indexOf(r.cat) >= 0) why.push('categorie');
+    if (prefs.alertFoyer !== false && foyerRank(r, prefs.profiles) === 2) why.push('foyer');
     return why;
+  }
+
+  /* ---------- Profils du foyer ----------
+     Données de santé (allergies, grossesse…) : gardées sur le téléphone, jamais envoyées. Les raisons sont lues
+     UNIQUEMENT dans la fiche officielle (motif, risques, description du risque, préconisations, catégorie) ; elles
+     mettent un rappel en avant, ne masquent jamais rien et n'ajoutent aucun conseil médical.
+     Les règles sont des données (motifs) : l'application Android les applique telles quelles en arrière-plan. */
+  var MAX_PROFILES = 8;
+  var KINDS = [['adulte', 'Adulte'], ['bebe', 'Bébé (moins de 3 ans)'], ['enfant', 'Enfant'], ['enceinte', 'Femme enceinte'],
+    ['agee', 'Personne âgée'], ['animal', 'Animal de compagnie']];
+  // Les 14 allergènes à déclaration obligatoire (règlement UE 1169/2011). La noix de coco et la muscade ne sont pas des fruits à coque.
+  var ALLERGENES = [
+    ['gluten', 'Gluten (blé, seigle, orge, avoine…)', '\\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\\b'],
+    ['crustaces', 'Crustacés', '\\b(crustaces?|crevettes?|crabes?|homards?|langoustines?|ecrevisses?)\\b'],
+    ['oeufs', 'Œufs', '\\b(oeufs?|ovoproduits?)\\b'],
+    ['poissons', 'Poissons', '\\bpoissons?\\b'],
+    ['arachides', 'Arachides', '\\b(arachides?|cacahuetes?)\\b'],
+    ['soja', 'Soja', '\\bsoja\\b'],
+    ['lait', 'Lait', '\\b(lait|lactose|lactoserum|caseines?)\\b'],
+    ['fruits-coque', 'Fruits à coque', '\\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\\b'],
+    ['celeri', 'Céleri', '\\bceleri\\b'],
+    ['moutarde', 'Moutarde', '\\bmoutarde\\b'],
+    ['sesame', 'Sésame', '\\bsesame\\b'],
+    ['sulfites', 'Sulfites', '\\b(sulfites?|anhydride sulfureux|dioxyde de soufre)\\b'],
+    ['lupin', 'Lupin', '\\blupin\\b'],
+    ['mollusques', 'Mollusques', '\\b(mollusques?|moules?|huitres?|calamars?|escargots?|seiches?|poulpes?)\\b']
+  ];
+  var ALLERG_CTX = '\\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\\b';
+  var RX = {
+    listeria: '\\blisteri', toxo: '\\btoxoplasm', enceinte: '\\bfemmes? enceintes?\\b', salmo: '\\bsalmonell',
+    stec: '\\b(e coli|escherichia|stec|shiga)', bebe: '\\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\\b',
+    cronobacter: '\\bcronobacter', choke: '\\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\\b',
+    enfants: '\\benfants?\\b', agee: '\\bpersonnes? agees?\\b',
+    immuno: '\\b(immunodeprim|immunite (affaiblie|diminuee)|systeme immunitaire)',
+    animal: '\\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\\b'
+  };
+  // Règles d'un profil : { need: [motifs qui doivent TOUS figurer], scope: 'risk' (fiche sans le titre) | 'all', level, why }.
+  function foyerRules(p) {
+    var out = [], k = p && p.kind;
+    var rule = function (need, level, why, scope) { out.push({ need: need, level: level, why: why, scope: scope || 'all' }); };
+    ((p && p.allergies) || []).forEach(function (id) {
+      ALLERGENES.forEach(function (a) { if (a[0] === id) rule([a[2], ALLERG_CTX], 'haute', 'Allergie : ' + a[1].replace(/ \(.*\)$/, '').toLowerCase(), 'risk'); });
+    });
+    if (k === 'enceinte') {
+      rule([RX.listeria], 'haute', 'Listeria : risque pendant la grossesse');
+      rule([RX.toxo], 'haute', 'Toxoplasmose : risque pendant la grossesse');
+      rule([RX.enceinte], 'haute', 'La fiche cite les femmes enceintes');
+      rule([RX.salmo], 'normale', 'Salmonelle');
+    }
+    if (k === 'bebe') {
+      rule([RX.bebe], 'haute', 'Produit ou public bébé');
+      rule([RX.cronobacter], 'haute', 'Cronobacter : risque pour les nourrissons');
+      rule([RX.stec], 'haute', 'E. coli STEC : risque pour les jeunes enfants');
+      rule([RX.choke], 'haute', 'Risque d’étouffement ou d’ingestion');
+      rule([RX.listeria], 'normale', 'Listeria');
+    }
+    if (k === 'enfant') {
+      rule([RX.stec], 'haute', 'E. coli STEC : risque pour les enfants');
+      rule([RX.choke], 'haute', 'Risque d’étouffement ou d’ingestion');
+      rule([RX.enfants], 'normale', 'La fiche cite les enfants');
+    }
+    if (k === 'agee') {
+      rule([RX.listeria], 'haute', 'Listeria : risque pour les personnes âgées');
+      rule([RX.agee], 'haute', 'La fiche cite les personnes âgées');
+    }
+    if (p && p.fragile) {
+      rule([RX.listeria], 'haute', 'Listeria : risque en cas d’immunité affaiblie');
+      rule([RX.immuno], 'haute', 'La fiche cite les personnes à l’immunité affaiblie');
+    }
+    if (k === 'animal') rule([RX.animal], 'haute', 'Produit pour animaux');
+    return out;
+  }
+  // Textes de la fiche lus par les règles (même normalisation qu'en Java).
+  function foyerTexts(r) {
+    var risk = norm([r.motif, r.risques, r.descRisque, r.precos].join(' '));
+    return { risk: risk, all: norm([r.title, r.cat, r.subcat].join(' ')) + ' ' + risk };
+  }
+  var rxCache = {};
+  function rx(src) { return rxCache[src] || (rxCache[src] = new RegExp(src)); }
+  // Raisons pour un profil : [{ level, why }], la priorité haute d'abord, sans doublon.
+  function profileReasons(r, p, texts) {
+    var t = texts || foyerTexts(r), out = [], seen = {};
+    foyerRules(p).forEach(function (ru) {
+      var s = ' ' + (ru.scope === 'risk' ? t.risk : t.all) + ' ';
+      if (seen[ru.why] || !ru.need.every(function (n) { return rx(n).test(s); })) return;
+      seen[ru.why] = 1; out.push({ level: ru.level, why: ru.why });
+    });
+    return out.sort(function (a, b) { return (a.level === 'haute' ? 0 : 1) - (b.level === 'haute' ? 0 : 1); });
+  }
+  // Membres concernés : [{ id, name, level, whys }], priorité haute d'abord. Profils en pause ignorés.
+  function foyerHits(r, profiles) {
+    var t = foyerTexts(r), out = [];
+    (profiles || []).forEach(function (p) {
+      if (!p || p.paused) return;
+      var rs = profileReasons(r, p, t);
+      if (rs.length) out.push({ id: p.id, name: p.name, level: rs[0].level, whys: rs.map(function (x) { return x.why; }) });
+    });
+    return out.sort(function (a, b) { return (a.level === 'haute' ? 0 : 1) - (b.level === 'haute' ? 0 : 1); });
+  }
+  // 2 = priorité haute pour un membre, 1 = à noter, 0 = rien. Sert à trier, jamais à masquer.
+  function foyerRank(r, profiles) {
+    if (!profiles || !profiles.length) return 0;
+    var h = foyerHits(r, profiles);
+    return !h.length ? 0 : h[0].level === 'haute' ? 2 : 1;
+  }
+  function newProfile(name, kind, allergies, fragile) {
+    return { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: String(name || '').trim().slice(0, 30) || 'Membre',
+      kind: KINDS.some(function (x) { return x[0] === kind; }) ? kind : 'adulte',
+      allergies: (allergies || []).filter(function (a) { return ALLERGENES.some(function (x) { return x[0] === a; }); }), fragile: !!fragile };
+  }
+
+  /* ---------- Fiches risques en langage simple ----------
+     Textes rédigés d'après les pages des autorités sanitaires citées dans chaque fiche (Santé publique France,
+     Institut Pasteur, Assurance maladie, DGCCRF). Ils complètent les préconisations de la fiche officielle,
+     ne les remplacent pas, et ne remplacent pas un avis médical. */
+  var RISQUES = [
+    { id: 'listeria', titre: 'Listeria (listériose)', re: '\\blisteri',
+      resume: 'Bactérie rare mais grave pour certaines personnes. Les symptômes peuvent apparaître longtemps après avoir mangé le produit.',
+      symptomes: 'Fièvre, parfois avec maux de tête et courbatures. Des troubles digestifs sont possibles mais souvent absents. Chez la femme enceinte, une simple fièvre peut être le seul signe.',
+      delai: 'Surveillez l’apparition de fièvre ou de maux de tête pendant 2 mois après avoir mangé le produit.',
+      publics: 'Femmes enceintes et nouveau-nés, personnes âgées, personnes à l’immunité affaiblie (cancer, maladie du foie, greffe, dialyse…).',
+      faire: 'Sans symptôme, aucun examen ni antibiotique n’est nécessaire. Si une fièvre apparaît, seule ou avec des maux de tête, consultez un médecin sans attendre en lui signalant ce que vous avez mangé.',
+      sources: [['Santé publique France — Listériose', 'https://www.santepubliquefrance.fr/listeriose/la-maladie']] },
+    { id: 'salmonelle', titre: 'Salmonelle (salmonellose)', re: '\\bsalmonell',
+      resume: 'Bactérie qui provoque une gastro-entérite, en général quelques heures à quelques jours après le repas.',
+      symptomes: 'Diarrhée, fièvre, vomissements, douleurs au ventre.',
+      delai: 'Le plus souvent 12 à 72 heures après avoir mangé le produit.',
+      publics: '',
+      faire: 'En cas de symptômes, buvez régulièrement et consultez un médecin en lui signalant le produit consommé, surtout pour un nourrisson, une personne âgée ou fragile.',
+      sources: [['Santé publique France — Salmonellose', 'https://www.santepubliquefrance.fr/salmonellose/la-maladie'],
+        ['Institut Pasteur — Salmonelloses', 'https://www.pasteur.fr/fr/votre-sante/comprendre-les-maladies/les-maladies-de-z/salmonelloses']] },
+    { id: 'ecoli', titre: 'E. coli producteurs de shigatoxines (STEC)', re: '\\b(e coli|escherichia|stec|shiga)',
+      resume: 'Certaines bactéries E. coli provoquent une diarrhée, parfois sanglante. Chez le jeune enfant, elles peuvent entraîner une complication rare mais grave des reins (syndrome hémolytique et urémique, SHU).',
+      symptomes: 'Douleurs au ventre et diarrhée, parfois avec du sang ; vomissements et fièvre possibles.',
+      delai: 'En général 3 à 4 jours après avoir mangé le produit.',
+      publics: 'Jeunes enfants surtout (vigilance particulière avant 5 ans).',
+      faire: 'Si un enfant a de la diarrhée, surtout avec du sang, après avoir mangé ce produit : consultez rapidement un médecin en signalant le produit.',
+      sources: [['Institut Pasteur — E. coli entérohémorragiques', 'https://www.pasteur.fr/fr/votre-sante/comprendre-les-maladies/les-maladies-de-z/escherichia-coli-enterohemorragiques-eceh'],
+        ['Santé publique France — SHU pédiatrique', 'https://www.santepubliquefrance.fr/maladies-et-traumatismes/maladies-infectieuses-d-origine-alimentaire/syndrome-hemolytique-et-uremique-pediatrique']] },
+    { id: 'botulisme', titre: 'Botulisme', re: '\\b(botuli|clostridium botulinum)',
+      resume: 'Maladie rare mais grave due à une toxine qui atteint les nerfs. C’est une urgence.',
+      symptomes: 'Vision floue ou double, bouche sèche, difficulté à avaler ou à parler, faiblesse des muscles ; parfois des troubles digestifs au début. En général sans fièvre.',
+      delai: 'Le plus souvent 12 à 72 heures après le repas (de 2 heures à 8 jours).',
+      publics: '',
+      faire: 'Au moindre de ces signes après avoir mangé le produit : appelez le 15 ou le 112 sans attendre.',
+      urgence: true,
+      sources: [['Santé publique France — Botulisme', 'https://www.santepubliquefrance.fr/botulisme/la-maladie']] },
+    { id: 'allergene', titre: 'Allergène non déclaré', re: '\\b(allergenes?|non declares?|non mentionnes?)\\b',
+      resume: 'Le produit contient un allergène absent de l’étiquette. Il ne présente un risque que pour les personnes allergiques ou intolérantes à cet allergène.',
+      symptomes: 'Démangeaisons, plaques sur la peau, gonflement, troubles digestifs, gêne pour respirer.',
+      delai: 'Souvent rapide : de quelques minutes à 2 heures après avoir mangé le produit.',
+      publics: 'Personnes allergiques à l’allergène cité dans la fiche.',
+      faire: 'Difficulté à respirer, gonflement de la gorge, malaise : appelez immédiatement le 15 ou le 112. Pour des signes légers, contactez un médecin.',
+      urgence: true,
+      sources: [['Assurance maladie — Symptômes de l’allergie alimentaire', 'https://www.ameli.fr/assure/sante/themes/allergie/symptomes-diagnostic'],
+        ['Assurance maladie — Allergie alimentaire', 'https://www.ameli.fr/assure/sante/themes/allergies-alimentaires/bons-reflexes-consultation-medicale']] },
+    { id: 'oxyde-ethylene', titre: 'Oxyde d’éthylène (résidu de pesticide)', re: '\\boxyde d ethylene\\b',
+      resume: 'Substance interdite dans l’Union européenne, classée cancérogène. Le rappel est préventif : le risque vient d’une exposition répétée sur une longue durée, pas d’une consommation ponctuelle.',
+      symptomes: 'Aucun symptôme attendu après avoir mangé le produit.',
+      delai: '',
+      publics: '',
+      faire: 'Ne consommez plus le produit et rapportez-le. Aucune consultation n’est nécessaire en l’absence de symptôme.',
+      sources: [['DGCCRF — Retrait et rappel de produits dangereux', 'https://www.economie.gouv.fr/cedef/fiches-pratiques/retrait-rappel-produits-dangereux']] },
+    { id: 'corps-etranger', titre: 'Corps étranger (verre, métal, plastique…)', re: '\\b(corps etrangers?|morceaux? de (verre|metal|plastique)|fragments? de (verre|metal|plastique)|particules? (de |)(verre|metal|metallique|plastique)s?)\\b',
+      resume: 'Un morceau de matière dure a pu se glisser dans le produit. Le risque est une blessure de la bouche, des dents ou du tube digestif.',
+      symptomes: 'Douleur dans la bouche, la gorge ou le ventre après avoir mangé le produit.',
+      delai: '',
+      publics: '',
+      faire: 'Ne consommez pas le produit. En cas de douleur ou de gêne après l’avoir mangé, demandez conseil à un médecin.',
+      sources: [['DGCCRF — Retrait et rappel de produits dangereux', 'https://www.economie.gouv.fr/cedef/fiches-pratiques/retrait-rappel-produits-dangereux']] }
+  ];
+  // Fiches qui s'appliquent à un rappel (lues dans le motif et les risques), 2 au plus.
+  function risquesFor(r) {
+    var s = ' ' + norm([r.motif, r.risques, r.descRisque].join(' ')) + ' ';
+    return RISQUES.filter(function (f) { return rx(f.re).test(s); }).slice(0, 2);
+  }
+
+  /* ---------- Guide du remboursement et suivi ----------
+     Tout vient de la fiche officielle (conduite à tenir, modalités de compensation, contact, fin de procédure).
+     Le suivi et la photo du justificatif restent sur le téléphone. */
+  var DEMARCHES = [['a-faire', 'À faire'], ['en-attente', 'Rapporté, en attente'], ['rembourse', 'Remboursé'], ['clos', 'Terminé sans remboursement']];
+  function setDemarche(list, r, status, now) {
+    var prev = null;
+    (list || []).forEach(function (d) { if (d.id === r.id) prev = d; });
+    list = (list || []).filter(function (d) { return d.id !== r.id; });
+    if (!status) return list;
+    var d = Object.assign({ id: r.id, title: r.title, brand: r.brand || '', fin: r.ended ? '' : (r.fin || ''), since: now || Date.now(), photo: false }, prev || {});
+    d.status = status; d.at = now || Date.now();
+    if (status === 'rembourse' || status === 'clos') d.done = d.at; else delete d.done;
+    list.unshift(d);
+    return list.slice(0, 100);
+  }
+  // Ticket de caisse surveillé où ce rappel a été trouvé (le plus récent), ou null.
+  function ticketFor(tickets, id) {
+    var t = (tickets || []).filter(function (k) { return (k.hits || []).indexOf(id) >= 0; });
+    t.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    return t[0] || null;
+  }
+  // Étapes du guide, d'après la fiche : [{ t: titre, d: texte }].
+  function guideSteps(r) {
+    var steps = [];
+    var cond = String(r.conduite || '').split(/\s*\|\s*/).filter(Boolean);
+    steps.push({ t: 'Ne pas consommer ni utiliser le produit', d: cond.length ? cond.join(' · ') : 'Gardez-le à part en attendant de le rapporter.' });
+    var comp = String(r.compensation || '').split(/\s*\|\s*/).filter(Boolean);
+    steps.push({ t: 'Rapporter ou se faire rembourser', d: comp.length ? comp.join(' · ') : 'La fiche ne précise pas les modalités : renseignez-vous au point de vente ou auprès du contact indiqué.' });
+    steps.push({ t: 'Justificatif', d: /sans ticket|sans preuve|sans justificatif/.test(norm(r.compensation)) ? 'La fiche indique que le remboursement est possible sans ticket de caisse.'
+      : 'Prenez le produit ou son emballage, et le ticket de caisse si vous l’avez.' });
+    if (r.contact) steps.push({ t: 'Contact', d: r.contact });
+    return steps;
+  }
+  // Texte à partager à un proche : produit, lots, motif, consigne, fiche officielle.
+  function shareText(r, url) {
+    var lots = r.ident ? identLines(r.ident).slice(0, 3) : [];
+    var cond = String(r.conduite || '').split(/\s*\|\s*/).filter(Boolean)[0];
+    return ['⚠️ Rappel de produit : ' + r.title + (r.brand ? ' (' + r.brand + ')' : ''),
+      lots.length ? 'Concerne : ' + lots.join(' ; ') + (r.ident && identLines(r.ident).length > 3 ? '…' : '') : '',
+      r.motif ? 'Motif : ' + String(r.motif).split(/\s*\|\s*/).join(', ') : '',
+      cond ? 'À faire : ' + cond : 'À faire : ne pas consommer ni utiliser ce produit.',
+      'Fiche officielle RappelConso : ' + (url || r.fiche || 'https://rappel.conso.gouv.fr/'),
+      '(Envoyé avec LotCheck)'].filter(Boolean).join('\n');
   }
   // Enseignes mises en avant et suivies : magasin choisi, magasins habituels, enseignes cochées, et le magasin où
   // l'on se trouve (détection application ouverte) en premier tant que la détection est récente.
@@ -940,8 +1161,13 @@ var AP = (function () {
     var keys = prefs.alertStores === false ? [] : storeKeys(Object.assign({}, prefs, { here: null }));
     var labels = {};
     keys.forEach(function (k) { labels[k] = enseigneLabel(k); });
+    var foyer = prefs.alertFoyer === false ? [] : (prefs.profiles || []).filter(function (p) { return p && !p.paused; }).map(function (p) {
+      return { name: p.name, rules: foyerRules(p).filter(function (ru) { return ru.level === 'haute'; })
+        .map(function (ru) { return { need: ru.need, scope: ru.scope }; }) };
+    }).filter(function (f) { return f.rules.length; });
     return {
       enabled: !!prefs.notif && prefs.bgCheck !== false,
+      foyer: foyer,
       products: prefs.alertProducts === false ? [] : codes.slice(0, 600),
       keys: keys, labels: labels,
       cats: prefs.alertCats === false ? [] : (prefs.cats || []).slice(),
@@ -1320,6 +1546,10 @@ var AP = (function () {
     MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,
+    MAX_PROFILES: MAX_PROFILES, KINDS: KINDS, ALLERGENES: ALLERGENES, foyerRules: foyerRules, foyerTexts: foyerTexts,
+    profileReasons: profileReasons, foyerHits: foyerHits, foyerRank: foyerRank, newProfile: newProfile,
+    RISQUES: RISQUES, risquesFor: risquesFor, DEMARCHES: DEMARCHES, setDemarche: setDemarche, ticketFor: ticketFor,
+    guideSteps: guideSteps, shareText: shareText,
     OVERPASS_SERVERS: OVERPASS_SERVERS, overpassRegional: overpassRegional, overpassRetryable: overpassRetryable, overpassAnswer: overpassAnswer, textSnippet: textSnippet,
     UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
     releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate

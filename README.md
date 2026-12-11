@@ -17,6 +17,11 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Magasin reconnu, application ouverte** (option) : en arrivant dans un magasin, LotCheck ouvert le reconnaît après une quarantaine de secondes, met ses rappels en tête et affiche un bandeau.
 - **Alerte à l'approche d'un magasin** (APK Android, option) : en approchant d'un magasin dont l'enseigne est citée par un rappel en cours, une notification le signale, **même application fermée**.
 - **Alertes application fermée** (APK Android) : le téléphone vérifie lui-même les nouveaux rappels environ toutes les 30 minutes et notifie ceux qui concernent vos produits, magasins, enseignes ou catégories, sans serveur.
+- **Mon foyer** : profils (bébé, enfant, femme enceinte, personne âgée, immunité affaiblie, animal, 14 allergènes). Les rappels qui concernent un membre, d'après le texte de la fiche officielle, passent en tête (« Pour Léa ») et déclenchent une alerte prioritaire. Données de santé gardées sur le téléphone.
+- **Comprendre le risque** : fiches en langage simple (listeria, salmonelle, E. coli STEC, botulisme, allergène non déclaré, oxyde d'éthylène, corps étranger) : symptômes, délais, bons réflexes, sources officielles citées.
+- **Guide du remboursement** : dans chaque fiche, quoi faire, où rapporter, quel justificatif, d'après la fiche officielle ; suivi « À faire / Rapporté, en attente / Remboursé » et photo du justificatif sur le téléphone (Mes produits → Mes démarches).
+- **Partager à un proche** : message prêt à envoyer (produit, lots, motif, consigne, lien vers la fiche officielle).
+- **Widget d'écran d'accueil** (APK Android) : alertes non lues, rappels en cours dans mes magasins et pour mon foyer, dernier rappel.
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
@@ -84,6 +89,21 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 - **Magasins habituels** : dans **Magasin**, après « Trouver les supermarchés autour de moi », le bouton **« ☆ Habituel »** ajoute un magasin (5 au plus). La section « Mes magasins habituels » affiche le nombre de rappels en cours qui citent son enseigne. Le téléphone garde le nom, l'enseigne, l'adresse et la position du magasin (arrondie), jamais la vôtre.
 - **Magasin reconnu, application ouverte** : option « Reconnaître le magasin où je suis ». Tant que LotCheck est affiché, la position est suivie sur le téléphone (navigateur : `watchPosition` ; APK : position précise toutes les 20 s), puis arrêtée dès que l'application passe en arrière-plan. Magasins proches recherchés dans OpenStreetMap avec une position arrondie à ~100 m (rayon 800 m), de nouveau après 300 m parcourus ou 7 jours. Présence confirmée après 45 s à moins de 70 à 150 m ; sortie au-delà de 300 m. Le magasin reconnu passe en tête pendant 2 h, avec un bandeau « Vous êtes chez … » une fois par magasin toutes les 6 h. Complète l'alerte à l'approche (APK, application fermée).
 
+## Mon foyer, risques, remboursement, partage, widget
+
+- **Profils** (Alertes et réglages → Mon foyer, 8 au plus) : `{ id, name, kind, allergies[], fragile }`. Règles (`AP.foyerRules`) lues **uniquement** dans la fiche officielle :
+  - allergie : l'allergène cité dans le motif, les risques, la description ou les préconisations **et** la fiche parle d'allergène ou d'ingrédient non déclaré (le titre n'est pas lu : un « fromage au lait » rappelé pour Listeria ne concerne pas un allergique au lait ; la noix de coco n'est pas un fruit à coque) ;
+  - femme enceinte : Listeria, toxoplasme, femmes enceintes citées (priorité haute), salmonelle (à noter) ;
+  - bébé : produit ou public bébé, Cronobacter, E. coli STEC, étouffement ou ingestion (haute), Listeria (à noter) ; enfant : STEC, étouffement (haute) ;
+  - personne âgée, immunité affaiblie : Listeria, publics cités ; animal : produits pour animaux.
+  Priorité haute : groupe « Concerne votre foyer » en tête de liste, pastille « Pour Léa », bloc « Pour votre foyer » dans la fiche, alerte « Rappel important pour votre foyer » (y compris application fermée sur Android). Rien n'est masqué, aucun conseil médical n'est ajouté.
+  LotCheck Plus (abonnement Google Play, au-delà d'un membre) n'est pas activé : il demande la publication sur le Play Store. Tous les profils sont gratuits dans cette version.
+- **Fiches risques** (`AP.RISQUES`, `AP.risquesFor`) : rédigées d'après Santé publique France, l'Institut Pasteur, l'Assurance maladie et la DGCCRF (liens dans chaque fiche). Affichées dans la fiche du rappel (« Comprendre le risque ») et dans Alertes et réglages. Elles complètent les préconisations de la fiche officielle, sans les remplacer ni remplacer un avis médical.
+- **Guide du remboursement** (`AP.guideSteps`) : conduite à tenir, modalités de compensation (« même sans ticket » reconnu), contact (lien d'appel), fin de la procédure, ticket de caisse surveillé correspondant. Suivi (`demarches`) et photo du justificatif (`demPhoto:<id>`, JPEG réduit à 1 200 px) dans IndexedDB.
+- **Partage** (`AP.shareText`) : feuille de partage d'Android dans l'APK (`LotCheckSysteme.share`), partage du navigateur sinon, ou copie du message.
+- **Widget** (`systeme/WidgetProvider`, `res/layout/widget_lotcheck.xml`) : chiffres envoyés par l'application (`LotCheckSysteme.widget`) et par la veille (nouvelles alertes) ; aucune connexion propre ; le toucher ouvre les alertes.
+- **Sauvegarde Android désactivée** (`allowBackup="false"`) : les données de santé du foyer et le reste des données personnelles ne partent pas dans la sauvegarde Google.
+
 ## Installer la version web sur le téléphone
 
 - **Android (Chrome)** : ouvrez l'adresse, puis Alertes → « Installer sur ce téléphone », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
@@ -104,7 +124,7 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), tickets, lot, magasins, mise à jour, alerte d'approche |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), foyer, risques, remboursement et partage (`foyer.test.js`, qui écrit aussi les cas lus par `VeilleRulesTest`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
@@ -192,6 +212,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 ## Limites connues
 
 - **Alertes application fermée** : APK Android, environ toutes les 30 minutes (espacé par Android en économie d'énergie). Version web : sur Android installé, quelques fois par jour (Periodic Background Sync) ; sur iPhone, à l'ouverture. Des alertes instantanées demanderaient un serveur de notifications push (voir la spécification, §7).
+- **Foyer** : lecture par mots-clés de la fiche : un motif rédigé de façon inhabituelle peut échapper ; le profil ne remplace jamais la lecture de la fiche. Les changements de téléphone ne transfèrent pas les données (sauvegarde Android désactivée).
+- **Widget** : APK Android seulement ; chiffres à jour à chaque ouverture de LotCheck et à chaque alerte de la veille.
 - **Magasin reconnu** : application ouverte et affichée seulement ; dépend de la précision de la position en intérieur et des magasins présents dans OpenStreetMap.
 - **Produits sans code-barres** (vrac, coupe) : présents dans la liste et la recherche, mais pas trouvables par scan ; rarement identifiables sur un ticket.
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
@@ -209,6 +231,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr, Licence Ouverte v2.0. Gardez la mention de la source.
 - Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0) ; RASFF, système d'alerte rapide pour les denrées alimentaires et les aliments pour animaux, Commission européenne (réutilisation autorisée avec mention de la source).
 - Médicaments et dispositifs médicaux : ANSM, ansm.sante.fr (réutilisation des informations publiques, articles L321-1 et suivants du code des relations entre le public et l'administration : source et date citées).
+- Fiches risques : rédigées d'après Santé publique France, Institut Pasteur, Assurance maladie (ameli.fr) et DGCCRF ; liens dans chaque fiche.
 - Magasins : © contributeurs OpenStreetMap (ODbL).
 - Noms des produits scannés : Open Food Facts (ODbL).
 - Lecture des codes-barres : html5-qrcode (Apache 2.0). Lecture des tickets : Tesseract.js et modèle `fra` de tesseract-ocr (Apache 2.0).

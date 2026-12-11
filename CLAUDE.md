@@ -35,4 +35,5 @@ Une évolution faite dans une conversation sans être envoyée (aperçu claude.a
 - Relayer **uniquement** des sources officielles et citer la source : rappels RappelConso (France), alertes Safety Gate et RASFF (Commission européenne, onglet Europe, présentées comme « signalé dangereux dans l'UE », jamais comme un rappel français), rappels de l'ANSM (onglet Santé, toujours avec « N'arrêtez pas un traitement de vous-même »). Pas de contenu INC ou 60 Millions sans leur accord écrit.
 - Le filtre par magasin ou par profil **met en avant, ne masque jamais** un rappel.
 - Ne jamais écrire « produit sûr » : « aucun rappel officiel connu », « lot absent de la fiche ».
-- Les données personnelles (produits, tickets, lots, foyer, position) restent sur le téléphone.
+- Les données personnelles (produits, tickets, lots, foyer, position) restent sur le téléphone. Sauvegarde Android désactivée (`allowBackup="false"`).
+- Foyer et fiches risques : raisons lues dans la fiche officielle seulement, aucun conseil médical ajouté, toujours un renvoi au médecin (urgence 15 ou 112). Toute fiche risque cite une source officielle. Les règles du foyer (`foyerRules`) sont partagées avec Java : relancer `npm test` régénère `foyer-cas.tsv`.

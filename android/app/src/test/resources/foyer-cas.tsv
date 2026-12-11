@@ -1,0 +1,143 @@
+\blisteri	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	1
+\btoxoplasm	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\bfemmes? enceintes?\b	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\bcronobacter	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(e coli|escherichia|stec|shiga)	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\blisteri	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	1
+\bpersonnes? agees?\b	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	fromage au lait cru presence de listeria monocytogenes listeria monocytogenes agent responsable de la listeriose	0
+\blisteri	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\btoxoplasm	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\bfemmes? enceintes?\b	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\bcronobacter	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(e coli|escherichia|stec|shiga)	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	1
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\blisteri	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\bpersonnes? agees?\b	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de lait non mentionne sur l etiquetage allergenes	biscuits sables presence de lait non mentionne sur l etiquetage allergenes	0
+\blisteri	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\btoxoplasm	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\bfemmes? enceintes?\b	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\bcronobacter	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(e coli|escherichia|stec|shiga)	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\blisteri	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\bpersonnes? agees?\b	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	allergene non declare noix de coco allergenes	yaourt coco allergene non declare noix de coco allergenes	0
+\blisteri	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\btoxoplasm	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\bfemmes? enceintes?\b	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	1
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\bcronobacter	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(e coli|escherichia|stec|shiga)	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\blisteri	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\bpersonnes? agees?\b	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de noisettes non declarees allergene	barre cereales presence de noisettes non declarees allergene	0
+\blisteri	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\btoxoplasm	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\bfemmes? enceintes?\b	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\bcronobacter	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(e coli|escherichia|stec|shiga)	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	1
+\blisteri	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\bpersonnes? agees?\b	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de ble gluten non declare allergenes	pain de mie presence de ble gluten non declare allergenes	0
+\blisteri	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\btoxoplasm	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\bfemmes? enceintes?\b	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	1
+\bcronobacter	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	1
+\b(e coli|escherichia|stec|shiga)	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\blisteri	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\bpersonnes? agees?\b	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de cronobacter sakazakii	lait infantile 1er age alimentation presence de cronobacter sakazakii	0
+\blisteri	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\btoxoplasm	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\bfemmes? enceintes?\b	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\bcronobacter	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(e coli|escherichia|stec|shiga)	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	1
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\blisteri	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\bpersonnes? agees?\b	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence d escherichia coli producteurs de shigatoxines stec e coli	steak hache presence d escherichia coli producteurs de shigatoxines stec e coli	0
+\blisteri	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\btoxoplasm	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\bfemmes? enceintes?\b	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	1
+\bcronobacter	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(e coli|escherichia|stec|shiga)	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	1
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\blisteri	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\bpersonnes? agees?\b	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	petites pieces detachables etouffement	hochet bebes enfants petites pieces detachables etouffement	0
+\blisteri	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\btoxoplasm	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\bfemmes? enceintes?\b	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\bcronobacter	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(e coli|escherichia|stec|shiga)	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\blisteri	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\bpersonnes? agees?\b	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de salmonelles	croquettes pour chiens aliments pour animaux presence de salmonelles	1
+\blisteri	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\btoxoplasm	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\bfemmes? enceintes?\b	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\bcronobacter	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(e coli|escherichia|stec|shiga)	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\blisteri	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\bpersonnes? agees?\b	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	presence de corps etranger verre blessures	pate presence de corps etranger verre blessures	0
+\blisteri	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\btoxoplasm	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\bfemmes? enceintes?\b	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(fruits? a coques?|amandes?|noisettes?|noix(?! de coco| de muscade)|cajou|pecans?|pistaches?|macadamia)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\b	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\bcronobacter	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(e coli|escherichia|stec|shiga)	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(etouffement|asphyxie|ingestion|petites? (pieces|elements|parties))\b	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(lait|lactose|lactoserum|caseines?)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(gluten|ble|seigle|orge|avoine|epeautre|kamut)\b\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\b	risk	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\blisteri	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\bpersonnes? agees?\b	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0
+\b(aliments? pour animaux|animaux de compagnie|chiens?|chats?|croquettes?|friandises? pour)\b	all	defaut de sterilisation alteration	lait demi ecreme defaut de sterilisation alteration	0

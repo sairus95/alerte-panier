@@ -296,3 +296,18 @@ main{max-width:720px;margin:0 auto}
 .store .hab[aria-pressed="true"]{border-color:var(--ink);font-weight:600}
 .curstore.here{background:var(--card);color:var(--ink);border:2px solid var(--yellow)}
 .curstore.here .ico{color:var(--ink)}
+/* 1.10.0 : foyer, risques, guide du remboursement */
+.callout.foyer{border-left:4px solid var(--yellow)}
+.callout.foyer p{margin:6px 0}
+.callout.urg{background:var(--redsoft)}
+.risks,.guide{margin:16px 0}
+.h3{font-size:17px;margin:0 0 8px}
+details.risk{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0;background:var(--card)}
+details.risk summary{font-weight:600;cursor:pointer;min-height:32px}
+ol.steps{margin:0 0 10px;padding-left:22px}
+ol.steps li{margin:8px 0}
+ol.steps b,ol.steps span{display:block}
+.dem-photo img{max-width:100%;border-radius:10px;margin:8px 0}
+.prod.done{opacity:.65}
+.prof-add label{display:block;margin:8px 0}
+.prof-add input:not([type=checkbox]),.prof-add select{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)}

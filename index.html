@@ -189,6 +189,8 @@
     <button class="btn primary wide" id="checkAll" type="button"><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
     <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
     <div id="products" class="plist"></div>
+    <h2 class="h2">Mes démarches de remboursement</h2>
+    <div id="dems" class="plist"></div>
     <h2 class="h2">Derniers scans</h2>
     <div id="history" class="plist"></div>
   </section>
@@ -212,9 +214,29 @@
       <label class="switch"><input type="checkbox" id="aTicket" checked><span>Quand un rappel pourrait concerner un achat de mes tickets</span></label>
       <label class="switch"><input type="checkbox" id="aStore" checked><span>Quand un rappel concerne mes enseignes</span></label>
       <label class="switch"><input type="checkbox" id="aCat" checked><span>Quand un rappel concerne mes catégories suivies</span></label>
+      <label class="switch"><input type="checkbox" id="aFoyer" checked><span>Quand un rappel concerne un membre de mon foyer</span></label>
       <p class="muted">Catégories suivies :</p>
       <div class="chips wrap" id="followCats"></div>
       <p class="fine" id="notifInfo">Les nouveaux rappels sont vérifiés à l'ouverture de l'application puis toutes les 15 minutes tant qu'elle est ouverte. Sur Android, une fois l'application installée, le téléphone peut aussi vérifier en arrière-plan quelques fois par jour.</p>
+    </div>
+    <div class="card-set">
+      <h2 class="h2">Mon foyer</h2>
+      <p class="muted">Bébé, grossesse, allergies, personne âgée, animal : les rappels qui les concernent d’après la fiche officielle passent en tête et déclenchent une alerte prioritaire. Rien n’est masqué.</p>
+      <div id="foyer" class="plist"></div>
+      <form id="profAdd" class="prof-add">
+        <label>Prénom ou surnom <input id="pName" maxlength="30" autocomplete="off"></label>
+        <label>Profil <select id="pKind"></select></label>
+        <p class="muted">Allergies (14 allergènes à déclaration obligatoire) :</p>
+        <div class="chips wrap" id="pAllerg" role="group" aria-label="Allergies"></div>
+        <label class="switch"><input type="checkbox" id="pFragile"><span>Immunité affaiblie (traitement, maladie chronique…)</span></label>
+        <button class="btn primary wide" type="submit">Ajouter au foyer</button>
+      </form>
+      <p class="fine">Ces informations de santé restent sur ce téléphone : elles ne sont envoyées nulle part. La correspondance est lue dans le texte de la fiche officielle et ne remplace ni sa lecture, ni l’avis d’un médecin.</p>
+    </div>
+    <div class="card-set">
+      <h2 class="h2">Comprendre les risques</h2>
+      <p class="muted">Symptômes, délais et bons réflexes, d’après les autorités sanitaires.</p>
+      <div class="chips wrap" id="riskList"></div>
     </div>
     <div class="card-set">
       <h2 class="h2">Scanner sans réseau</h2>

@@ -122,4 +122,39 @@ public class VeilleRulesTest {
         assertTrue(cfg(Collections.<String>emptyList(), Collections.<String>emptyList(), Collections.<String>emptyList()).empty());
         assertFalse(cfg(Arrays.asList("0"), Collections.<String>emptyList(), Arrays.asList("Alimentation")).products.contains(""));
     }
+
+    /** Règles du foyer : mêmes résultats qu'en JavaScript (foyer-cas.tsv, écrit par tests/foyer.test.js). */
+    @Test public void foyerCommeEnJavaScript() throws Exception {
+        int n = 0, ok = 0;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                VeilleRulesTest.class.getClassLoader().getResourceAsStream("foyer-cas.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", -1);
+                if (p.length != 5) continue;
+                VeilleRules.Rule rule = new VeilleRules.Rule(Arrays.asList(p[0].split("\u001f")), p[1]);
+                VeilleRules.Recall rec = new VeilleRules.Recall("1", "t", "2026-12-10", "", "", null);
+                rec.risk = p[2]; rec.all = p[3];
+                boolean want = "1".equals(p[4]);
+                assertEquals(line, want, rule.test(rec));
+                n++; if (want) ok++;
+            }
+        }
+        assertTrue(n > 20);
+        assertTrue(ok > 5);
+    }
+
+    @Test public void foyerPrioritaireApresLesProduits() {
+        VeilleRules.Config c = cfg(Arrays.asList("3017620422003"), Arrays.asList("carrefour"), Collections.<String>emptyList());
+        c.foyer.add(new VeilleRules.Member("Léa", Arrays.asList(new VeilleRules.Rule(Arrays.asList("\\blisteri"), "all"))));
+        VeilleRules.Recall lis = new VeilleRules.Recall("9", "fromage au lait cru", "2026-12-10T10:00:00+00:00", "Carrefour", "Alimentation", null)
+            .texts("Présence de Listeria monocytogenes", "Listériose", "", "", "");
+        VeilleRules.Hit h = VeilleRules.match(lis, c);
+        assertEquals(VeilleRules.FOYER, h.why);
+        assertEquals("Rappel important pour Léa", VeilleRules.title(h, c));
+        List<VeilleRules.Hit> hits = VeilleRules.select(Arrays.asList(
+            rec("1", "2026-12-10T12:00:00+00:00", "Carrefour", "", ""), lis), c, 0, new HashSet<String>());
+        assertEquals("9", hits.get(0).recall.id); // foyer avant enseigne
+        assertFalse(VeilleRules.summaryTitle(hits).isEmpty());
+    }
 }

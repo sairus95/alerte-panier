@@ -37,13 +37,15 @@ public final class VeilleRules {
     /** Identifiants vus ou annoncés gardés 30 jours. */
     public static final long KEEP = 30 * DAY;
 
-    public static final String PRODUIT = "produit", ENSEIGNE = "enseigne", CATEGORIE = "categorie";
+    public static final String PRODUIT = "produit", FOYER = "foyer", ENSEIGNE = "enseigne", CATEGORIE = "categorie";
 
     /** Fiche RappelConso réduite à ce que la veille compare. */
     public static final class Recall {
         public final String id, title, distrib, cat;
         public final long at;
         public final List<String> gtins;
+        /** Textes normalisés lus par les règles du foyer : fiche sans le titre (« risk ») et avec (« all »). */
+        public String risk = "", all = "";
         public Recall(String id, String title, String date, String distrib, String cat, List<String> gtins) {
             this.id = id == null ? "" : id;
             this.title = title == null || title.trim().isEmpty() ? "Rappel de produit" : cap(title.trim());
@@ -51,6 +53,34 @@ public final class VeilleRules {
             this.distrib = distrib == null ? "" : distrib;
             this.cat = cat == null ? "" : cap(cat.trim());
             this.gtins = gtins == null ? Collections.<String>emptyList() : gtins;
+        }
+        /** Motif, risques, description du risque, préconisations ; titre, catégorie, sous-catégorie. */
+        public Recall texts(String motif, String risques, String desc, String precos, String subcat) {
+            risk = ApprocheRules.norm(motif + " " + risques + " " + desc + " " + precos);
+            all = ApprocheRules.norm(title + " " + cat + " " + subcat) + " " + risk;
+            return this;
+        }
+    }
+
+    /** Membre du foyer : règles de priorité haute préparées par core.js (foyerRules). */
+    public static final class Member {
+        public final String name;
+        public final List<Rule> rules;
+        public Member(String name, List<Rule> rules) { this.name = name; this.rules = rules; }
+    }
+
+    /** Tous les motifs doivent figurer dans le texte choisi (« risk » ou « all »). */
+    public static final class Rule {
+        public final List<Pattern> need = new ArrayList<>();
+        public final boolean riskOnly;
+        public Rule(List<String> sources, String scope) {
+            for (String src : sources) need.add(Pattern.compile(src));
+            this.riskOnly = "risk".equals(scope);
+        }
+        public boolean test(Recall r) {
+            String s = " " + (riskOnly ? r.risk : r.all) + " ";
+            for (Pattern p : need) if (!p.matcher(s).find()) return false;
+            return !need.isEmpty();
         }
     }
 
@@ -61,6 +91,7 @@ public final class VeilleRules {
         public final Map<String, String> labels;
         public final List<ApprocheRules.Brand> brands;
         public final Set<String> cats = new LinkedHashSet<>();
+        public final List<Member> foyer = new ArrayList<>();
         public Config(List<String> products, List<String> keys, Map<String, String> labels, List<ApprocheRules.Brand> brands, List<String> cats) {
             for (String p : products) { String k = stripZ(p); if (!k.isEmpty()) this.products.add(k); }
             this.keys.addAll(keys);
@@ -68,7 +99,7 @@ public final class VeilleRules {
             this.brands = brands;
             for (String c : cats) { String n = ApprocheRules.norm(c); if (!n.isEmpty()) this.cats.add(n); }
         }
-        public boolean empty() { return products.isEmpty() && keys.isEmpty() && cats.isEmpty(); }
+        public boolean empty() { return products.isEmpty() && keys.isEmpty() && cats.isEmpty() && foyer.isEmpty(); }
         public String label(String key) {
             String l = labels == null ? null : labels.get(key);
             return l == null || l.isEmpty() ? key : l;
@@ -152,6 +183,7 @@ public final class VeilleRules {
     /** Raison de l'alerte, ou null : produit suivi d'abord, puis enseigne, puis catégorie. */
     public static Hit match(Recall r, Config c) {
         for (String g : r.gtins) if (c.products.contains(stripZ(g))) return new Hit(r, PRODUIT, "");
+        for (Member m : c.foyer) for (Rule ru : m.rules) if (ru.test(r)) return new Hit(r, FOYER, m.name);
         for (String k : c.keys) if (soldAt(r.distrib, k, c.brands)) return new Hit(r, ENSEIGNE, k);
         if (!r.cat.isEmpty() && c.cats.contains(ApprocheRules.norm(r.cat))) return new Hit(r, CATEGORIE, "");
         return null;
@@ -170,7 +202,7 @@ public final class VeilleRules {
             if (h != null) out.add(h);
         }
         Collections.sort(out, (a, b) -> {
-            int pa = PRODUIT.equals(a.why) ? 0 : 1, pb = PRODUIT.equals(b.why) ? 0 : 1;
+            int pa = PRODUIT.equals(a.why) ? 0 : FOYER.equals(a.why) ? 1 : 2, pb = PRODUIT.equals(b.why) ? 0 : FOYER.equals(b.why) ? 1 : 2;
             if (pa != pb) return pa - pb;
             return Long.compare(b.recall.at, a.recall.at);
         });
@@ -187,14 +219,15 @@ public final class VeilleRules {
 
     public static String title(Hit h, Config c) {
         if (PRODUIT.equals(h.why)) return "Un de vos produits est rappelé";
+        if (FOYER.equals(h.why)) return "Rappel important pour " + h.key;
         if (ENSEIGNE.equals(h.why)) return "Nouveau rappel chez " + c.label(h.key);
         return "Nouveau rappel : " + h.recall.cat;
     }
 
     public static String summaryTitle(List<Hit> hits) {
-        boolean prod = false;
-        for (Hit h : hits) if (PRODUIT.equals(h.why)) prod = true;
-        return hits.size() + " nouveaux rappels vous concernent" + (prod ? ", dont un de vos produits" : "");
+        boolean prod = false, foyer = false;
+        for (Hit h : hits) { if (PRODUIT.equals(h.why)) prod = true; if (FOYER.equals(h.why)) foyer = true; }
+        return hits.size() + " nouveaux rappels vous concernent" + (prod ? ", dont un de vos produits" : foyer ? ", dont un pour votre foyer" : "");
     }
 
     public static String summaryBody(List<Hit> hits) {

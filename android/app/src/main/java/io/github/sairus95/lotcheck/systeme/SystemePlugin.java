@@ -166,4 +166,27 @@ public class SystemePlugin extends Plugin {
         try { getContext().startActivity(i); call.resolve(); }
         catch (Exception e) { call.reject("Aucun navigateur pour ouvrir ce lien"); }
     }
+
+    /** Partage d'un rappel à un proche : feuille de partage d'Android (SMS, messageries, e-mail…). */
+    @PluginMethod
+    public void share(PluginCall call) {
+        String text = call.getString("text", "");
+        if (text.isEmpty()) { call.reject("Rien à partager"); return; }
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "Rappel de produit"))
+            .putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(send, "Partager le rappel");
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { getContext().startActivity(chooser); call.resolve(); }
+        catch (Exception e) { call.reject("Partage impossible", e); }
+    }
+
+    /** Données du widget d'écran d'accueil : { unread, title, mine, foyer, at }. */
+    @PluginMethod
+    public void widget(PluginCall call) {
+        Object at = call.getData().opt("at");
+        WidgetProvider.save(getContext(), call.getInt("unread", 0), call.getString("title", ""), call.getInt("mine", -1),
+            call.getInt("foyer", -1), at instanceof Number ? ((Number) at).longValue() : System.currentTimeMillis());
+        call.resolve();
+    }
 }

@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -50,6 +50,19 @@
             android:name=".approche.ApprocheJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Widget d'écran d'accueil -->
+        <receiver
+            android:name=".systeme.WidgetProvider"
+            android:exported="false"
+            android:label="LotCheck">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lotcheck_info" />
+        </receiver>
 
         <!-- Veille des nouveaux rappels, application fermée -->
         <service

@@ -50,7 +50,8 @@ public final class VeilleEngine {
     static final String EXTRA = "lotcheck_rappel";
     static final int JOB_ID = 46018;
     static final String API = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records";
-    static final String FIELDS = "id,numero_fiche,libelle,date_publication,identification_produits,distributeurs,categorie_produit";
+    static final String FIELDS = "id,numero_fiche,libelle,date_publication,identification_produits,distributeurs,categorie_produit,"
+        + "sous_categorie_produit,motif_rappel,risques_encourus,description_complementaire_risque,preconisations_sanitaires";
 
     /** Application au premier plan : elle vérifie elle-même toutes les 15 min, la veille attend. */
     static volatile boolean foreground = false;
@@ -96,7 +97,22 @@ public final class VeilleEngine {
                 catch (Exception e) { /* motif illisible : enseigne ignorée */ }
             }
         } catch (Exception e) { Log.w(TAG, "enseignes illisibles", e); }
-        return new VeilleRules.Config(products, keys, labels, brands, cats);
+        VeilleRules.Config cfg = new VeilleRules.Config(products, keys, labels, brands, cats);
+        try { // Foyer : [{ name, rules: [{ need: [motifs], scope }] }] (données de santé, gardées sur le téléphone)
+            JSONArray a = new JSONArray(p.getString("foyer", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject m = a.getJSONObject(i);
+                List<VeilleRules.Rule> rules = new ArrayList<>();
+                JSONArray rs = m.optJSONArray("rules");
+                for (int j = 0; rs != null && j < rs.length(); j++) {
+                    JSONObject ru = rs.getJSONObject(j);
+                    try { rules.add(new VeilleRules.Rule(strings(ru.optJSONArray("need") == null ? "[]" : ru.optJSONArray("need").toString()), ru.optString("scope"))); }
+                    catch (Exception e) { /* motif illisible : règle ignorée */ }
+                }
+                if (!rules.isEmpty()) cfg.foyer.add(new VeilleRules.Member(m.optString("name", "votre foyer"), rules));
+            }
+        } catch (Exception e) { Log.w(TAG, "foyer illisible", e); }
+        return cfg;
     }
 
     static List<String> strings(String json) {
@@ -149,6 +165,7 @@ public final class VeilleEngine {
         known.addAll(strings(p.getString("appSeen", "[]")));
         List<VeilleRules.Hit> hits = base == 0 ? new ArrayList<>() : VeilleRules.select(recs, cfg, after, known);
         if (!hits.isEmpty() && hasNotifications(c)) notify(c, hits, cfg);
+        if (!hits.isEmpty()) io.github.sairus95.lotcheck.systeme.WidgetProvider.addUnread(c, hits.size(), hits.get(0).recall.title);
         for (VeilleRules.Recall r : recs) if (!r.id.isEmpty() && !seen.containsKey(r.id)) seen.put(r.id, now);
         for (VeilleRules.Hit h : hits) notified.put(h.recall.id, now);
         p.edit()
@@ -181,7 +198,9 @@ public final class VeilleEngine {
             String id = str(o, "id");
             if (id.isEmpty()) id = str(o, "numero_fiche");
             out.add(new VeilleRules.Recall(id, str(o, "libelle"), str(o, "date_publication"), str(o, "distributeurs"),
-                str(o, "categorie_produit"), VeilleRules.gtins(str(o, "gtin"), str(o, "identification_produits"))));
+                str(o, "categorie_produit"), VeilleRules.gtins(str(o, "gtin"), str(o, "identification_produits")))
+                .texts(str(o, "motif_rappel"), str(o, "risques_encourus"), str(o, "description_complementaire_risque"),
+                    str(o, "preconisations_sanitaires"), str(o, "sous_categorie_produit")));
         }
         return out;
     }

@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.10 — 11 décembre 2026 (profils du foyer §12.2.1 ; fiches risques et guide du remboursement §12.3.1 ; partage et widget §6.8.1)*
 *Version 1.9 — 11 décembre 2026 (alertes application fermée sur Android §6.4.1 ; magasins habituels §6.3.2 ; magasin reconnu application ouverte §6.3.3)*
 *Version 1.8 — 10 décembre 2026 (alertes alimentaires européennes RASFF §6.7.1 ; rappels de médicaments et dispositifs médicaux de l'ANSM §6.8)*
 *Version 1.7 — 10 décembre 2026 (acquisition des données renforcée : champs vérifiés, deux jeux RappelConso, codes-barres contrôlés, rattrapage, surveillance des produits suivis, revérification des lots §2, §5, §6.5 ; liste européenne Safety Gate §6.7)*
@@ -305,6 +306,13 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 
 ---
 
+### 6.8.1 Partage et widget ✅ (app 1.10.0)
+
+- **Partager à un proche** : `AP.shareText` (produit, lots, motif, consigne, lien vers la fiche officielle) ; feuille de partage Android (`LotCheckSysteme.share`), Web Share, ou copie.
+- **Widget Android** (`WidgetProvider`) : alertes non lues, dernier titre, rappels en cours de mes magasins et de mon foyer, heure ; mis à jour par l'application (`LotCheckSysteme.widget`) et par la veille (`addUnread`) ; pas de mise à jour périodique propre ; toucher = alertes.
+
+---
+
 ## 7. Notifications : logique serveur
 
 ```
@@ -356,7 +364,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 
 **V3**
 8. ✅ Safety Gate (Europe) — liste, scan et produits suivis (1.7.0, §6.7) ; RASFF, alertes alimentaires (1.8.0, §6.7.1)
-9. Widget d'écran d'accueil, partage d'une alerte à un proche
+9. ✅ Widget d'écran d'accueil, partage d'une alerte à un proche (1.10.0)
 10. Éventuel espace de signalements communautaires modéré
 
 Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du ticket de caisse (§12.1) est déjà présent dans l'app web V1.1.
@@ -407,9 +415,22 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - **Veille pour un proche** : surveiller les produits d'un parent âgé et recevoir l'alerte à sa place.
 - ⚠️ **RGPD** : les allergies, la grossesse et l'état de santé sont des **données de santé**, une catégorie sensible (art. 9 RGPD). Elles exigent un consentement explicite et doivent être stockées et traitées **uniquement sur le téléphone** dans la mesure du possible.
 
-### 12.3 Aider à agir après l'alerte
+#### 12.2.1 Profils du foyer ✅ (app 1.10.0)
+
+Réalisé d'après la conception de LotCheck Plus (document du projet `lotcheck-plus-offre-payante.md`, §13.2), **sans le paiement** : l'abonnement Google Play (au-delà d'un membre) demande la publication sur le Play Store ; tous les profils sont gratuits dans l'APK GitHub.
+
+1. Profil `{ id, name, kind, allergies[], fragile }`, 8 au plus ; types adulte, bébé, enfant, femme enceinte, personne âgée, animal ; 14 allergènes du règlement UE 1169/2011 ; option immunité affaiblie.
+2. Règles en données (`AP.foyerRules` : motifs qui doivent tous figurer, portée « fiche sans titre » pour les allergies, priorité haute ou normale), appliquées par `AP.profileReasons` / `AP.foyerHits` / `AP.foyerRank` et, pour la priorité haute, par la veille Android (`VeilleRules.Rule`). Parité JavaScript / Java vérifiée par `foyer-cas.tsv` (écrit par `tests/foyer.test.js`, lu par `VeilleRulesTest`).
+3. Affichage : groupe « Concerne votre foyer » en tête (rien n'est masqué), pastilles « Pour… » / « À noter pour… », bloc « Pour votre foyer » dans la fiche avec renvoi au médecin. Alerte `foyer` (réglage « Quand un rappel concerne un membre de mon foyer »).
+4. RGPD : données de santé (art. 9) sur le téléphone uniquement ; sauvegarde Android désactivée (`allowBackup="false"`).
+
 
 - **Guide du remboursement** : quoi rapporter, où, avec quel justificatif (à partir des « modalités de compensation » de la fiche), et un suivi « remboursé / en attente ». Le ticket de caisse photographié peut servir de justificatif.
+#### 12.3.1 Réalisé (app 1.10.0)
+
+- **Fiches risques** (`AP.RISQUES`) : listeria, salmonelle, E. coli STEC, botulisme, allergène non déclaré, oxyde d'éthylène, corps étranger. Symptômes, délai, publics, que faire, urgence 15/112 ; sources : Santé publique France, Institut Pasteur, ameli.fr, DGCCRF. Reconnues dans le motif et les risques (`AP.risquesFor`, 2 au plus) ; liste dans Alertes et réglages.
+- **Guide du remboursement** (`AP.guideSteps`) : étapes depuis la conduite à tenir, la compensation (« sans ticket » reconnu), le contact et la fin de procédure ; ticket surveillé correspondant (`AP.ticketFor`). Suivi `demarches` (À faire, Rapporté en attente, Remboursé, Terminé sans remboursement) et photo du justificatif, sur le téléphone ; liste « Mes démarches » dans Mes produits.
+
 - **Fiches risques en langage simple** : listeria, salmonelle, E. coli… Elles décrivent les symptômes à surveiller et leur délai d'apparition, en s'appuyant **uniquement sur les préconisations officielles** et les sources de santé publique, avec un renvoi vers le médecin ou le 15.
 - **Couplage anti-gaspi** : rappels de DLC sur l'inventaire. Les gens ouvrent ainsi l'app chaque semaine, pas seulement le jour d'un rappel.
 

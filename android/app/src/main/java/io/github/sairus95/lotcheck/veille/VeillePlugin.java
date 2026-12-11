@@ -81,6 +81,7 @@ public class VeillePlugin extends Plugin {
         put(e, "cats", call.getArray("cats"));
         put(e, "brands", call.getArray("brands"));
         put(e, "appSeen", call.getArray("seen"));
+        put(e, "foyer", call.getArray("foyer"));
         JSObject labels = call.getObject("labels");
         if (labels != null) e.putString("labels", labels.toString());
         String since = call.getString("since");

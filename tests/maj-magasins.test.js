@@ -160,3 +160,21 @@ test('réponses Overpass : JSON, vide, page HTML d’erreur, délai du serveur',
   assert.strictEqual(AP.overpassAnswer('{"elements":[').error, 'réponse illisible (JSON incomplet)');
   assert.ok(AP.textSnippet('x'.repeat(200)).length <= 60);
 });
+
+test('Android 14+ : tâches réseau déclarées avec ACCESS_NETWORK_STATE, planification protégée', () => {
+  const javaDir = path.join(root, 'android/app/src/main/java');
+  const files = [];
+  (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (p.endsWith('.java')) files.push(p); } })(javaDir);
+  const src = files.map((f) => [f, fs.readFileSync(f, 'utf8')]);
+  const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  if (src.some(([, s]) => /setRequiredNetwork(Type)?\(/.test(s))) {
+    assert.ok(manifest.includes('android.permission.ACCESS_NETWORK_STATE'), 'sans cette permission, JobScheduler lève une SecurityException (arrêt de LotCheck)');
+  }
+  // Chaque js.schedule(...) est dans un try : une tâche refusée ne doit jamais arrêter l'application.
+  for (const [f, s] of src) {
+    for (const m of s.matchAll(/js\.schedule\(/g)) {
+      const before = s.slice(Math.max(0, m.index - 40), m.index);
+      assert.match(before, /try \{\s*$/, path.basename(f) + ' : js.schedule hors try');
+    }
+  }
+});

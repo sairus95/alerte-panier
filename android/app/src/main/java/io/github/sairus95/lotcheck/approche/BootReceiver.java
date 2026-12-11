@@ -10,8 +10,12 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String a = intent == null ? null : intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
-            ApprocheEngine.apply(context.getApplicationContext());
-            io.github.sairus95.lotcheck.veille.VeilleEngine.schedule(context.getApplicationContext()); // veille des rappels
+            Context c = context.getApplicationContext();
+            // Chaque relance isolée : une erreur ne doit ni arrêter LotCheck ni empêcher l'autre.
+            try { ApprocheEngine.apply(c); }
+            catch (Throwable t) { io.github.sairus95.lotcheck.systeme.CrashReport.write(c, "Erreur évitée (redémarrage, zones)", io.github.sairus95.lotcheck.systeme.CrashReport.stack(t)); }
+            try { io.github.sairus95.lotcheck.veille.VeilleEngine.schedule(c); } // veille des rappels
+            catch (Throwable t) { io.github.sairus95.lotcheck.systeme.CrashReport.write(c, "Erreur évitée (redémarrage, veille)", io.github.sairus95.lotcheck.systeme.CrashReport.stack(t)); }
         }
     }
 }

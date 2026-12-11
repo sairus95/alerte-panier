@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.10.2 — 11 décembre 2026 (arrêts en arrière-plan corrigés : permission ACCESS_NETWORK_STATE exigée par JobScheduler depuis Android 14, planifications et récepteurs protégés, §6.5 bis)*
 *Version 1.10.1 — 11 décembre 2026 (rapport de problème et relance après arrêt du moteur d'affichage, §6.5 bis)*
 *Version 1.10 — 11 décembre 2026 (profils du foyer §12.2.1 ; fiches risques et guide du remboursement §12.3.1 ; partage et widget §6.8.1)*
 *Version 1.9 — 11 décembre 2026 (alertes application fermée sur Android §6.4.1 ; magasins habituels §6.3.2 ; magasin reconnu application ouverte §6.3.3)*
@@ -269,6 +270,7 @@ Objectif : passer de « ce code-barres est rappelé » à « **mon** produit est
 2. `MainActivity` écoute `onRenderProcessGone` : moteur d'affichage arrêté (mémoire insuffisante ou plantage) → cause notée, écran relancé (`recreate`) au lieu de la fermeture ; deux fois en moins d'une minute → fermeture normale (pas de boucle).
 3. Au lancement suivant : bandeau « LotCheck s'est arrêté la dernière fois » avec **Envoyer le rapport** (feuille de partage d'Android, `LotCheckSysteme.share`) et **Fermer** (`clearCrash`). Les 8 dernières erreurs JavaScript sont gardées dans `localStorage` (`lotcheck-erreurs`) et ajoutées au rapport. Bouton « Signaler un problème » dans les réglages.
 4. Aucune donnée personnelle dans le rapport (pas de produits, tickets, lots, foyer ni position).
+5. **Règle (1.10.2)** : toute tâche JobScheduler avec contrainte réseau impose `ACCESS_NETWORK_STATE` (Android 14+, sinon `SecurityException`) ; tout `JobScheduler.schedule` est dans un `try` ; `BootReceiver`, `GeofenceReceiver`, `WidgetProvider` et les tâches de fond attrapent toute erreur et l'écrivent dans le rapport au lieu d'arrêter l'application. Vérifié par `tests/maj-magasins.test.js`.
 
 ### 6.6 Mise à jour automatique de l'application ✅ (APK 1.4.0)
 

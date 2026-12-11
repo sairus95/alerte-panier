@@ -208,13 +208,18 @@ public final class ApprocheEngine {
         PendingIntent pi = fenceIntent(c);
         final int count = sel.size();
         try {
-            client.removeGeofences(pi).addOnCompleteListener(t ->
-                client.addGeofences(req, pi)
-                    .addOnSuccessListener(v -> p.edit().putInt("fenced", count).putString("error", "").apply())
-                    .addOnFailureListener(e -> {
-                        Log.w(TAG, "inscription des zones impossible", e);
-                        p.edit().putInt("fenced", 0).putString("error", String.valueOf(e.getMessage())).apply();
-                    }));
+            client.removeGeofences(pi).addOnCompleteListener(t -> {
+                try {
+                    client.addGeofences(req, pi)
+                        .addOnSuccessListener(v -> p.edit().putInt("fenced", count).putString("error", "").apply())
+                        .addOnFailureListener(e -> {
+                            Log.w(TAG, "inscription des zones impossible", e);
+                            p.edit().putInt("fenced", 0).putString("error", String.valueOf(e.getMessage())).apply();
+                        });
+                } catch (Exception e) { // autorisation retirée entre-temps : pas d'arrêt de l'application
+                    p.edit().putInt("fenced", 0).putString("error", "autorisation").apply();
+                }
+            });
         } catch (SecurityException e) {
             p.edit().putInt("fenced", 0).putString("error", "autorisation").apply();
         }
@@ -233,7 +238,9 @@ public final class ApprocheEngine {
             .setBackoffCriteria(15 * 60 * 1000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             .setExtras(x)
             .build();
-        js.schedule(job);
+        // Une tâche refusée ne doit jamais arrêter LotCheck (ex. permission manquante, limite de tâches).
+        try { js.schedule(job); }
+        catch (Exception e) { Log.w(TAG, "recherche des magasins non planifiée", e); prefs(c).edit().putString("error", "tâche refusée : " + e.getMessage()).apply(); }
     }
 
     /** Recherche les magasins autour de la position (donnée, ou position actuelle), puis inscrit les zones. Hors du fil principal. */

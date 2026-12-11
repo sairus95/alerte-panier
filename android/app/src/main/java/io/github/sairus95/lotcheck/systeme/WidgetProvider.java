@@ -49,7 +49,10 @@ public class WidgetProvider extends AppWidgetProvider {
     }
 
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { update(c, m, ids); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+        try { update(c, m, ids); }
+        catch (Throwable t) { CrashReport.write(c, "Erreur évitée (widget)", CrashReport.stack(t)); }
+    }
 
     static void update(Context c, AppWidgetManager m, int[] ids) {
         SharedPreferences p = prefs(c);

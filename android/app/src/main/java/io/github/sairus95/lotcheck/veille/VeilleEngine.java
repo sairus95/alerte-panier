@@ -73,7 +73,9 @@ public final class VeilleEngine {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .build();
-        js.schedule(job);
+        // Une tâche refusée ne doit jamais arrêter LotCheck (ex. permission manquante, limite de tâches).
+        try { js.schedule(job); }
+        catch (Exception e) { Log.w(TAG, "veille non planifiée", e); prefs(c).edit().putString("error", "tâche refusée : " + e.getMessage()).apply(); }
     }
 
     /* ---------- Données confiées par l'application ---------- */

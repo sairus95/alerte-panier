@@ -14,7 +14,7 @@ public class ApprocheJob extends JobService {
             boolean retry = false;
             try {
                 ApprocheEngine.refreshNow(getApplicationContext(), lat, lon);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.w(ApprocheEngine.TAG, "recherche des magasins impossible", e);
                 retry = true;
             }

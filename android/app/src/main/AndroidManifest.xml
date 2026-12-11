@@ -75,6 +75,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Obligatoire depuis Android 14 pour les tâches de fond qui attendent le réseau (JobScheduler) :
+         sans elle, Android lève une SecurityException et LotCheck s'arrête (1.10.2). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Scanner les codes-barres, photographier les tickets et les lots -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />

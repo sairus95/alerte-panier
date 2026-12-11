@@ -11,8 +11,9 @@ public class VeilleJob extends JobService {
         new Thread(() -> {
             try {
                 VeilleEngine.run(getApplicationContext());
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 Log.w(VeilleEngine.TAG, "veille impossible", e); // nouvel essai au prochain passage
+                if (!(e instanceof Exception)) io.github.sairus95.lotcheck.systeme.CrashReport.write(getApplicationContext(), "Erreur évitée (veille)", io.github.sairus95.lotcheck.systeme.CrashReport.stack(e));
             }
             jobFinished(params, false);
         }, "lotcheck-veille").start();

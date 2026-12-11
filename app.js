@@ -67,6 +67,8 @@
     route();
     renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
+    crashCheck();
+    $('#bugBtn').addEventListener('click', async () => sendReport(await bugReport()));
     initUpdates(); // sans attendre les rappels : une mise à jour peut justement corriger leur chargement
     await startData();
     S.ready = true;
@@ -1666,6 +1668,47 @@
       const id = a && a.notification && a.notification.extra && a.notification.extra.id;
       if (id && /^[A-Za-z0-9-]+$/.test(String(id))) location.hash = 'rappel-' + id;
     });
+  }
+
+  /* ---------- Rapport de problème (arrêts de l'application, erreurs) ---------- */
+  // Dernières erreurs JavaScript, gardées sur le téléphone pour le rapport (aucune donnée personnelle).
+  function noteError(msg) {
+    try {
+      const l = JSON.parse(localStorage.getItem('lotcheck-erreurs') || '[]');
+      l.push(new Date().toLocaleString('fr-FR') + ' — ' + String(msg).slice(0, 300));
+      localStorage.setItem('lotcheck-erreurs', JSON.stringify(l.slice(-8)));
+    } catch (e) { /* stockage indisponible */ }
+  }
+  window.addEventListener('error', (e) => noteError((e.message || 'erreur') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')));
+  window.addEventListener('unhandledrejection', (e) => noteError('Promesse : ' + errMsg(e.reason)));
+  async function bugReport(crashText) {
+    let dev = '', crash = crashText || '';
+    if (SYS && SYS.lastCrash) { try { const r = await SYS.lastCrash(); dev = r.device || ''; if (!crash) crash = r.text || ''; } catch (e) { /* ancienne APK */ } }
+    let errs = [];
+    try { errs = JSON.parse(localStorage.getItem('lotcheck-erreurs') || '[]'); } catch (e) { /* vide */ }
+    return ['Rapport LotCheck ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : ''), dev || navigator.userAgent,
+      crash ? '--- Dernier arrêt ---\n' + crash : 'Aucun arrêt enregistré.',
+      errs.length ? '--- Dernières erreurs ---\n' + errs.join('\n') : 'Aucune erreur enregistrée.'].join('\n\n');
+  }
+  async function sendReport(text) {
+    try {
+      if (SYS && SYS.share) { await SYS.share({ title: 'Rapport de problème LotCheck', text }); return true; }
+      if (navigator.share) { await navigator.share({ title: 'Rapport LotCheck', text }); return true; }
+      await navigator.clipboard.writeText(text); toast('Rapport copié : collez-le dans votre message.'); return true;
+    } catch (e) { toast('Envoi impossible : ' + errMsg(e)); return false; }
+  }
+  async function crashCheck() {
+    if (!SYS || !SYS.lastCrash) return;
+    let r = null;
+    try { r = await SYS.lastCrash(); } catch (e) { return; }
+    if (!r || !r.text) return;
+    const b = $('#crashBanner');
+    b.innerHTML = '<b>LotCheck s’est arrêté la dernière fois</b><br>Envoyez le rapport pour nous aider à corriger le problème (aucune donnée personnelle : version, modèle du téléphone, erreur).<br>' +
+      '<button class="btn sm primary" type="button" id="crashSend">Envoyer le rapport</button><button class="btn sm ghost" type="button" id="crashClose">Fermer</button>';
+    b.hidden = false;
+    const close = () => { b.hidden = true; SYS.clearCrash().catch(() => {}); };
+    $('#crashSend').onclick = async () => { if (await sendReport(await bugReport(r.text))) close(); };
+    $('#crashClose').onclick = close;
   }
 
   /* ---------- Mises à jour de l'application ---------- */

@@ -167,6 +167,21 @@ public class SystemePlugin extends Plugin {
         catch (Exception e) { call.reject("Aucun navigateur pour ouvrir ce lien"); }
     }
 
+    /** Rapport du dernier arrêt de LotCheck : { text } (vide s'il n'y en a pas), et l'en-tête de l'appareil. */
+    @PluginMethod
+    public void lastCrash(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("text", CrashReport.read(getContext()));
+        o.put("device", CrashReport.header(getContext()));
+        call.resolve(o);
+    }
+
+    @PluginMethod
+    public void clearCrash(PluginCall call) {
+        CrashReport.clear(getContext());
+        call.resolve();
+    }
+
     /** Partage d'un rappel à un proche : feuille de partage d'Android (SMS, messageries, e-mail…). */
     @PluginMethod
     public void share(PluginCall call) {

@@ -4,10 +4,10 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.12.1';
+const VERSION = 'lotcheck-v1.13.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
-  'lib/html5-qrcode.min.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'lib/html5-qrcode.min.js', 'lib/jsbarcode.min.js', 'lib/qrcode.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 // Ressources externes gardées en cache après le premier usage : police, moteur de lecture des tickets.
 const RUNTIME = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net\/npm\/(tesseract\.js|tesseract\.js-core|@tesseract\.js-data))/;

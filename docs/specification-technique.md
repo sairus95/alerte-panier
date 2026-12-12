@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.13 — 12 décembre 2026 (portefeuille de cartes de fidélité, §12.1.1)*
 *Version 1.12.1 — 12 décembre 2026 (cadrage du code-barres : fenêtre unique alignée sur la zone analysée, dimensions paires, lampe et zoom, §6.1)*
 *Version 1.12 — 12 décembre 2026 (onglet Santé et source ANSM retirés §6.8 ; ergonomie de l'interface §6.9)*
 *Version 1.11 — 11 décembre 2026 (widget « Scanner un ticket », boutons du widget, raccourcis de l'icône, appareil photo natif pour le ticket, §6.8.1)*
@@ -434,6 +435,18 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
   - À améliorer : dictionnaire d'abréviations par enseigne, marques de distributeur (« CRF », « MDD »), apprentissage à partir des corrections de l'utilisateur.
 - **Lien avec les cartes de fidélité ou l'historique du drive** : vérification automatique des achats des dernières semaines. Cela dépend de ce que les enseignes rendent accessible (voir §11).
 - **Inventaire frigo et placard** : les produits scannés restent en mémoire et sont surveillés contre les rappels publiés plus tard. C'est une extension de « Mes produits » (§6.1).
+
+#### 12.1.1 Portefeuille de cartes de fidélité ✅ (app 1.13.0)
+
+Réalisé d'après la conception du 12/12/2026 (fonction de confort, sans onglet principal).
+1. **Accès** : Mes produits → rubrique repliable « Mes cartes de fidélité » (ligne d'état) ; bouton « Montrer ma carte » sur l'écran Magasin (magasin reconnu ou choisi) et dans le bandeau « Vous êtes chez… ».
+2. **Ajout** : photo du code lue par html5-qrcode (EAN-13, EAN-8, UPC-A/E, Code 128, Code 39/93, QR, PDF417, ITF) ou saisie ; format deviné (`AP.cardFormatGuess`), corrigé s'il ne convient pas au numéro (`AP.cardFormatFits`) ; enseigne de `AP.ENSEIGNES` ou « Autre » ; 20 cartes au plus ; même numéro chez la même enseigne = remplacement.
+3. **Affichage en caisse** : fond blanc, code régénéré sans réseau (JsBarcode et qrcode-generator, MIT, dans `lib/`), numéro en clair groupé par 4 ; APK : luminosité au maximum et écran maintenu allumé (`LotCheckSysteme.screen`), rétablis à la fermeture ; navigateur : Wake Lock. PDF417 : non redessiné, le numéro est affiché.
+4. **Bandeau rappels** sous la carte (`AP.cardBanner`) : comptes identiques à `AP.storeSummary`, rappels vendus partout jamais masqués, « Aucun rappel en cours ne cite … », date de la liste et source ; liste de plus de 30 jours → « à mettre à jour » ; « Voir les rappels » met l'enseigne en tête.
+5. **Lien avec les magasins** : réglage « Mettre en avant les rappels des enseignes de mes cartes » (activé par défaut) → enseignes ajoutées à `AP.storeKeys` après les choix explicites (tri seulement) et à la veille, **sans numéro**.
+6. **Vie privée** : numéros uniquement sur le téléphone (clé `cards`) ; export / import manuel (`AP.cardsExport`, `AP.cardsImport`) ; suppression d'une carte ou de toutes (double toucher).
+7. **Marques** : nom en texte, couleur choisie, aucun logo.
+8. **Tests** : `tests/cartes.test.js` (formats, rangement, bandeau = storeSummary, aucun numéro dans la veille, export/import, bibliothèques MIT déclarées) ; essai Chromium : EAN-13, Code 128 et QR affichés puis relus par le lecteur de l'application.
 
 ### 12.2 Des alertes adaptées à chacun
 

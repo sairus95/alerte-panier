@@ -1061,6 +1061,8 @@ var AP = (function () {
   function storeKeys(prefs) {
     var k = (prefs.enseignes || []).slice();
     (prefs.habituels || []).forEach(function (s) { if (s && s.key && k.indexOf(s.key) < 0) k.unshift(s.key); });
+    // Enseignes de mes cartes de fidélité (réglage activé par défaut) : après les choix explicites, tri seulement.
+    if (prefs.cardsInStores !== false) (prefs.cardKeys || []).forEach(function (x) { if (x && k.indexOf(x) < 0) k.push(x); });
     if (prefs.store && prefs.store.key) { k = k.filter(function (x) { return x !== prefs.store.key; }); k.unshift(prefs.store.key); }
     var h = hereStore(prefs);
     if (h && h.key) { k = k.filter(function (x) { return x !== h.key; }); k.unshift(h.key); }
@@ -1462,6 +1464,116 @@ var AP = (function () {
     return { json: j, empty: !(j.elements && j.elements.length) };
   }
 
+
+  /* ---------- Portefeuille de cartes de fidélité ----------
+     Seul le code de la carte est rangé et réaffiché en caisse (aucun accès au compte, à la cagnotte ni à
+     l'historique). Les numéros restent sur le téléphone : seules les enseignes (sans numéro) peuvent servir au tri
+     des rappels et à la veille. Enseignes affichées par leur nom, sans logo. Sous la carte : rappels en cours de
+     l'enseigne (jamais devant le code), rappels vendus partout signalés. */
+  var MAX_CARDS = 20, CARD_STALE = 30 * 86400000;
+  var CARD_FORMATS = ['EAN13', 'EAN8', 'UPC', 'CODE128', 'CODE39', 'QR', 'PDF417'];
+  var CARD_COLORS = ['#c8231b', '#1f6feb', '#1a7f37', '#8250df', '#bf8700', '#57606a'];
+  // Nom renvoyé par le lecteur (html5-qrcode) → format de la carte.
+  function cardFormatOf(name) {
+    var n = String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (n === 'EAN13') return 'EAN13';
+    if (n === 'EAN8') return 'EAN8';
+    if (n === 'UPCA' || n === 'UPCE') return 'UPC';
+    if (n === 'CODE128') return 'CODE128';
+    if (n === 'CODE39' || n === 'CODE93') return n === 'CODE39' ? 'CODE39' : 'CODE128';
+    if (n === 'QRCODE' || n === 'QR') return 'QR';
+    if (n === 'PDF417') return 'PDF417';
+    return '';
+  }
+  // Format d'après le numéro seul (saisie à la main) : EAN/UPC si la clé est juste, sinon Code 128.
+  function cardFormatGuess(number) {
+    var s = String(number || '').replace(/\s+/g, '');
+    if (/^\d{13}$/.test(s) && validGTIN(s.padStart(14, '0'))) return 'EAN13';
+    if (/^\d{8}$/.test(s) && validGTIN(s.padStart(14, '0'))) return 'EAN8';
+    if (/^\d{12}$/.test(s) && validGTIN(s.padStart(14, '0'))) return 'UPC';
+    return 'CODE128';
+  }
+  // Le numéro peut-il être dessiné dans ce format ? Sinon : Code 128 (numéros) ou affichage du numéro seul.
+  function cardFormatFits(format, number) {
+    var s = String(number || '');
+    switch (format) {
+      case 'EAN13': return /^\d{13}$/.test(s) && validGTIN(s.padStart(14, '0'));
+      case 'EAN8': return /^\d{8}$/.test(s) && validGTIN(s.padStart(14, '0'));
+      case 'UPC': return /^\d{12}$/.test(s) && validGTIN(s.padStart(14, '0'));
+      case 'CODE39': return /^[0-9A-Z \-.$/+%]+$/.test(s);
+      case 'CODE128': return /^[\x20-\x7e]+$/.test(s);
+      case 'QR': case 'PDF417': return s.length > 0;
+      default: return false;
+    }
+  }
+  function cleanCardNumber(v, format) {
+    var s = String(v == null ? '' : v).trim();
+    // Les codes 1D (EAN, Code 128 saisi) : espaces retirés ; QR et PDF417 : contenu gardé tel quel.
+    if (format !== 'QR' && format !== 'PDF417') s = s.replace(/\s+/g, '');
+    return s.slice(0, 300);
+  }
+  // Carte prête à ranger, ou { error }.
+  function makeCard(o, now) {
+    o = o || {};
+    var name = String(o.name || '').trim().slice(0, 40);
+    var key = o.key && o.key !== 'autre' ? String(o.key) : '';
+    if (!key && name) { var k = enseigneKey(name); if (k && k.indexOf('x:') !== 0) key = k; }
+    if (!name) name = key ? enseigneLabel(key) : '';
+    if (!name) return { error: 'Indiquez l’enseigne de la carte.' };
+    var format = CARD_FORMATS.indexOf(o.format) >= 0 ? o.format : '';
+    var number = cleanCardNumber(o.number, format);
+    if (!number) return { error: 'Indiquez le numéro de la carte (ou scannez-la).' };
+    if (!format) format = cardFormatGuess(number);
+    if (!cardFormatFits(format, number)) format = /^[\x20-\x7e]+$/.test(number) ? 'CODE128' : 'QR';
+    return { id: o.id || ('c' + (now || Date.now()).toString(36) + Math.random().toString(36).slice(2, 6)), name: name, key: key,
+      number: number, format: format, color: CARD_COLORS.indexOf(o.color) >= 0 ? o.color : CARD_COLORS[5], added: o.added || (now || Date.now()) };
+  }
+  // Ajoute ou remplace (même id, ou même numéro chez la même enseigne). 20 cartes au plus.
+  function putCard(cards, card) {
+    var list = (cards || []).filter(function (c) { return c && c.id !== card.id && !(c.number === card.number && (c.key || c.name) === (card.key || card.name)); });
+    if (list.length >= MAX_CARDS) return { cards: cards || [], error: 'Vous avez déjà ' + MAX_CARDS + ' cartes : supprimez-en une pour en ajouter une autre.' };
+    list.push(card);
+    list.sort(function (a, b) { return a.name.localeCompare(b.name, 'fr'); });
+    return { cards: list };
+  }
+  // Enseignes des cartes (sans numéro), pour le tri des rappels et la veille.
+  function cardKeys(cards) {
+    var k = [];
+    (cards || []).forEach(function (c) { if (c && c.key && k.indexOf(c.key) < 0) k.push(c.key); });
+    return k;
+  }
+  // Bandeau sous la carte : rappels en cours qui citent l'enseigne (mêmes comptes que storeSummary) et rappels
+  // vendus partout (jamais masqués). Liste de plus de 30 jours : à mettre à jour.
+  function cardBanner(card, latest, now) {
+    var items = latest && latest.items, at = latest && latest.at;
+    if (!items) return { state: 'nodata' };
+    if (at && (now || Date.now()) - at > CARD_STALE) return { state: 'stale', at: at };
+    var live = dedupe(items).filter(function (r) { return !r.ended; });
+    var key = card && card.key;
+    var mine = key ? storeSummary(items, { key: key }) : { count: 0, items: [] };
+    var broad = live.filter(function (r) { return isBroad(r) && !(key && soldAt(r, key)); }).length;
+    return { state: mine.count ? 'count' : 'none', count: mine.count, items: mine.items.slice(0, 3), broad: broad, label: key ? enseigneLabel(key) : (card && card.name) || '', at: at || 0, known: !!key };
+  }
+  function cardsExport(cards, now) {
+    return JSON.stringify({ app: 'LotCheck', type: 'cartes', v: 1, exported: new Date(now || Date.now()).toISOString(),
+      cards: (cards || []).map(function (c) { return { name: c.name, key: c.key, number: c.number, format: c.format, color: c.color }; }) }, null, 1);
+  }
+  // Fichier d'export → cartes valides (les autres ignorées), ou { error }.
+  function cardsImport(text, existing, now) {
+    var j;
+    try { j = JSON.parse(text); } catch (e) { return { error: 'Fichier illisible.' }; }
+    if (!j || j.type !== 'cartes' || !Array.isArray(j.cards)) return { error: 'Ce fichier n’est pas un export de cartes LotCheck.' };
+    var list = (existing || []).slice(), added = 0, skipped = 0;
+    j.cards.forEach(function (o, i) {
+      var c = makeCard(Object.assign({}, o, { id: null }), (now || Date.now()) + i);
+      if (c.error) { skipped++; return; }
+      var r = putCard(list, c);
+      if (r.error) { skipped++; return; }
+      list = r.cards; added++;
+    });
+    return { cards: list, added: added, skipped: skipped };
+  }
+
   /* ---------- Cadre de visée du code-barres ---------- */
   // Zone analysée ET fenêtre affichée (mêmes dimensions) : bande horizontale centrée, à la forme d'un code EAN
   // (environ 1,8 fois plus large que haute), assez grande pour viser sans s'approcher trop (mise au point).
@@ -1547,6 +1659,8 @@ var AP = (function () {
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,
+    MAX_CARDS: MAX_CARDS, CARD_FORMATS: CARD_FORMATS, CARD_COLORS: CARD_COLORS, cardFormatOf: cardFormatOf, cardFormatGuess: cardFormatGuess,
+    cardFormatFits: cardFormatFits, makeCard: makeCard, putCard: putCard, cardKeys: cardKeys, cardBanner: cardBanner, cardsExport: cardsExport, cardsImport: cardsImport,
     MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,

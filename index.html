@@ -30,6 +30,7 @@
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
     <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21V3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2.5 9.5h19M6 15h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2ZM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-logo" viewBox="0 0 48 48"><path d="M6 18h36l-4 22H10L6 18Z" fill="currentColor"/><path d="M15 18l9-12 9 12" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><circle cx="37" cy="12" r="9" fill="#ffd23f"/><path d="M37 7v6M37 16.5v.01" stroke="#16171b" stroke-width="3" stroke-linecap="round"/></symbol>
@@ -166,6 +167,7 @@
     <h1 id="t-mag" class="vt">Mon magasin</h1>
     <p class="lead">Les rappels de votre enseigne passent en tête de liste. <strong>Aucun rappel n'est masqué.</strong></p>
     <div id="current"></div>
+    <div id="storeCard"></div>
     <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Supermarchés autour de moi</span></button>
     <p class="muted err" id="storeErr" role="alert" hidden></p>
     <div id="stores" class="stores"></div>
@@ -202,6 +204,44 @@
     <p class="lead">Les produits suivis sont comparés à chaque nouveau rappel publié. S'il y a correspondance, vous êtes alerté.</p>
     <button class="btn primary wide" id="checkAll" type="button" hidden><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
     <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
+    <!-- Portefeuille de cartes de fidélité : rangées sur ce téléphone, présentées en caisse -->
+    <details class="sect" id="sectCards">
+      <summary><svg class="ico"><use href="#i-card"/></svg><span><b>Mes cartes de fidélité</b><small id="sumCards"></small></span></summary>
+      <div class="sect-body">
+        <div id="cardList" class="cardlist"></div>
+        <button class="btn primary wide" id="cardAdd" type="button"><svg class="ico"><use href="#i-card"/></svg><span>Ajouter une carte</span></button>
+        <form class="cardform" id="cardForm" hidden>
+          <h3 class="h3" id="cfTitle">Nouvelle carte</h3>
+          <button class="btn ghost wide" id="cfScan" type="button"><svg class="ico"><use href="#i-scan"/></svg><span>Photographier le code de la carte</span></button>
+          <input id="cfPhoto" type="file" accept="image/*" capture="environment" hidden>
+          <label for="cfKey">Enseigne</label>
+          <select id="cfKey"></select>
+          <input id="cfName" type="text" maxlength="40" placeholder="Nom de l'enseigne" autocomplete="off" hidden>
+          <label for="cfNumber">Numéro de la carte</label>
+          <input id="cfNumber" type="text" inputmode="text" maxlength="300" placeholder="Chiffres sous le code-barres" autocomplete="off" required>
+          <label for="cfFormat">Type de code</label>
+          <select id="cfFormat">
+            <option value="">Automatique</option><option value="EAN13">EAN-13</option><option value="EAN8">EAN-8</option><option value="UPC">UPC</option>
+            <option value="CODE128">Code 128</option><option value="CODE39">Code 39</option><option value="QR">QR code</option><option value="PDF417">PDF417</option>
+          </select>
+          <p class="sub">Couleur</p>
+          <div class="chips" id="cfColors"></div>
+          <p class="err" id="cfErr" role="alert" hidden></p>
+          <div class="row2">
+            <button class="btn ghost" id="cfCancel" type="button">Annuler</button>
+            <button class="btn primary" type="submit">Enregistrer</button>
+          </div>
+        </form>
+        <label class="switch"><input type="checkbox" id="cardsInStores" checked><span>Mettre en avant les rappels des enseignes de mes cartes</span></label>
+        <p class="fine">Les numéros restent sur ce téléphone : ni envoyés, ni sauvegardés par Android. Pensez à les exporter avant de changer de téléphone. LotCheck n'affiche que le code de la carte : pas de cagnotte ni d'offres.</p>
+        <div class="row2">
+          <button class="btn ghost" id="cardExport" type="button">Exporter</button>
+          <label class="btn ghost" for="cardImport">Importer</label>
+          <input id="cardImport" type="file" accept="application/json,.json" hidden>
+        </div>
+        <button class="btn danger wide" id="cardWipe" type="button" hidden>Supprimer toutes les cartes</button>
+      </div>
+    </details>
     <div id="products" class="plist"></div>
     <h2 class="h2">Mes démarches de remboursement</h2>
     <div id="dems" class="plist"></div>
@@ -314,6 +354,15 @@
   <a href="#reglages" data-v="reglages"><svg><use href="#i-gear"/></svg><span>Réglages</span></a>
 </nav>
 
+<!-- Carte de fidélité présentée en caisse : fond blanc, luminosité au maximum (APK), numéro en clair -->
+<div class="cardview" id="cardView" role="dialog" aria-modal="true" aria-labelledby="cvName" hidden>
+  <div class="cv-head"><h2 id="cvName"></h2><button class="cv-x" id="cvClose" type="button" aria-label="Fermer la carte"><svg class="ico"><use href="#i-x"/></svg></button></div>
+  <div class="cv-code" id="cvCode"></div>
+  <p class="cv-num" id="cvNum"></p>
+  <div class="cv-banner" id="cvBanner"></div>
+  <div class="row2 cv-acts"><button class="btn ghost" id="cvEdit" type="button">Modifier</button><button class="btn ghost" id="cvDel" type="button">Supprimer</button></div>
+</div>
+
 <div class="sheet-wrap" id="sheetWrap" hidden>
   <div class="sheet-bg" data-close></div>
   <article class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></article>
@@ -321,6 +370,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/html5-qrcode.min.js"></script>
+<script src="lib/jsbarcode.min.js" defer></script>
+<script src="lib/qrcode.js" defer></script>
 <script src="version.js"></script>
 <script src="core.js"></script>
 <script src="approche.js"></script>

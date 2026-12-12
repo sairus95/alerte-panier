@@ -59,13 +59,15 @@
     const v = await Promise.all(['prefs', 'products', 'history', 'alerts', 'latest', 'index', 'tickets'].map((k) => kv.get(k)));
     S.prefs = Object.assign({ alertProducts: true, alertTickets: true, alertStores: true, alertCats: true, alertFoyer: true, enseignes: [], cats: [], profiles: [], notif: false }, v[0] || {});
     S.dems = (await kv.get('demarches')) || [];
+    S.cards = (await kv.get('cards')) || [];
+    S.prefs.cardKeys = AP.cardKeys(S.cards);
     S.tickets = AP.activeTickets(v[6] || []);
     if (v[6] && S.tickets.length !== v[6].length) kv.set('tickets', S.tickets); // tickets de plus de 90 jours effacés
     S.products = v[1] || []; S.history = v[2] || []; S.alerts = v[3] || []; S.latest = v[4] || null; S.index = v[5] || null;
     kv.get('sante').then((c) => { if (c) kv.set('sante', null); }); // onglet Santé (ANSM) retiré en 1.12.0
     bind();
     route();
-    renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket(); initErgo();
+    renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket(); bindCards(); renderCards(); renderStoreCard(); initErgo();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     crashCheck();
     initActions(); // widget « Scanner un ticket », raccourcis de l'icône
@@ -103,7 +105,7 @@
       setNet('live'); banner('');
       S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
       if (S.q || S.cat) loadList(true); else renderList();
-      renderHero(); renderAlerts(); renderProducts(); renderHabituels(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync();
       loadCats();
@@ -147,7 +149,7 @@
         const fresh = r.recs.filter((x) => !have.has(x.id));
         if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
       }
-      renderHero(); renderAlerts(); renderProducts(); renderHabituels(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync();
     } catch (e) { /* nouvel essai au prochain passage */ }
@@ -179,7 +181,7 @@
       ? '<b>Aperçu.</b> Dans cette fenêtre, Internet, la caméra et la localisation sont bloqués : les rappels affichés sont des <b>exemples fictifs</b>. Une fois l’application installée, elle affiche les vrais rappels RappelConso.'
       : '<b>Exemples fictifs</b> affichés en attendant le retour de la connexion. <button class="btn sm primary" id="retry2" type="button">Réessayer</button>');
     const r2 = $('#retry2'); if (r2) r2.onclick = () => { banner(''); S.demo = []; startData(); };
-    S.list = S.demo.slice(); deriveCats(); renderHero(); localFilter(); renderProducts();
+    S.list = S.demo.slice(); deriveCats(); renderHero(); localFilter(); renderProducts(); renderCards();
     const hint = $('#demoHint');
     if (!hint) {
       const p = document.createElement('p'); p.className = 'muted'; p.id = 'demoHint';
@@ -290,6 +292,7 @@
     if (S.prefs.store) add(S.prefs.store.name, S.prefs.store.key);
     (S.prefs.habituels || []).forEach((s) => add(s.name, s.key));
     S.prefs.enseignes.forEach((k) => add(AP.enseigneLabel(k), k));
+    if (S.prefs.cardsInStores !== false) (S.cards || []).forEach((c) => { if (c.key) add(AP.enseigneLabel(c.key), c.key); });
     return out;
   }
 
@@ -1117,6 +1120,190 @@
     $('#tkStore').innerHTML = '<option value="">Je ne sais pas</option>' + AP.ENSEIGNES.map((e) => '<option value="' + esc(e[0]) + '">' + esc(e[1]) + '</option>').join('');
     newTicket(false); renderTickets();
   }
+  /* ---------- Portefeuille de cartes de fidélité ----------
+     Cartes rangées sur le téléphone (clé « cards »), présentées en caisse : code régénéré sans réseau (JsBarcode,
+     qrcode-generator), luminosité au maximum dans l'APK, numéro en clair. Sous la carte, jamais devant le code :
+     rappels en cours de l'enseigne (AP.cardBanner), rappels vendus partout signalés. Numéros jamais envoyés. */
+  const JSB = { EAN13: 'EAN13', EAN8: 'EAN8', UPC: 'UPC', CODE128: 'CODE128', CODE39: 'CODE39' };
+  let cardEdit = null, cardColor = AP.CARD_COLORS[0], cardOpen = null, wakeLock = null;
+  const tail = (n) => (String(n).length > 4 ? '•••• ' + String(n).slice(-4) : String(n));
+  async function saveCards() {
+    await kv.set('cards', S.cards);
+    S.prefs.cardKeys = AP.cardKeys(S.cards); // enseignes seules, sans numéro (tri des rappels, veille)
+    saveP(); renderCards(); renderStoreBar(); renderStoreCard(); renderList();
+  }
+  function renderCards() {
+    const n = S.cards.length;
+    $('#sumCards').textContent = n ? n + ' carte' + (n > 1 ? 's' : '') + ' · à présenter en caisse' : 'Rangez vos cartes pour les présenter en caisse';
+    $('#cardList').innerHTML = S.cards.map((c) => {
+      const b = AP.cardBanner(c, S.latest);
+      return '<button class="fcard" type="button" data-card="' + esc(c.id) + '" style="background:' + esc(c.color) + '">' +
+        (b.state === 'count' ? '<span class="badge" aria-label="' + b.count + ' rappels en cours">' + b.count + '</span>' : '') +
+        '<b>' + esc(c.name) + '</b><small>' + esc(tail(c.number)) + '</small></button>';
+    }).join('');
+    $('#cardWipe').hidden = !n;
+    $('#cardsInStores').checked = S.prefs.cardsInStores !== false;
+  }
+  function cardFor(key) { return key ? S.cards.find((c) => c.key === key) : null; }
+  // Écran Magasin : magasin reconnu (ou choisi) dont j'ai la carte → bouton pour la montrer.
+  function renderStoreCard() {
+    const box = $('#storeCard'); if (!box) return;
+    const h = AP.hereStore(S.prefs), s = S.prefs.store, c = cardFor(h && h.key) || cardFor(s && s.key);
+    box.innerHTML = c ? '<button class="btn ghost wide storecard" type="button" data-card="' + esc(c.id) + '"><svg class="ico"><use href="#i-card"/></svg><span>Montrer ma carte ' + esc(c.name) + '</span></button>' : '';
+  }
+  function openCardForm(card) {
+    cardEdit = card || null;
+    $('#cfTitle').textContent = card ? 'Modifier la carte' : 'Nouvelle carte';
+    $('#cfKey').innerHTML = '<option value="">Choisir l’enseigne…</option>' + AP.ENSEIGNES.map((e) => '<option value="' + esc(e[0]) + '">' + esc(e[1]) + '</option>').join('') + '<option value="autre">Autre enseigne…</option>';
+    $('#cfKey').value = card ? (card.key || 'autre') : '';
+    $('#cfName').hidden = !(card && !card.key); $('#cfName').value = card && !card.key ? card.name : '';
+    $('#cfNumber').value = card ? card.number : ''; $('#cfFormat').value = card ? card.format : '';
+    cardColor = card ? card.color : AP.CARD_COLORS[S.cards.length % AP.CARD_COLORS.length];
+    renderSwatches();
+    $('#cfErr').hidden = true; $('#cardForm').hidden = false; $('#cardAdd').hidden = true;
+    $('#sectCards').open = true;
+    $('#cardForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  function closeCardForm() { $('#cardForm').hidden = true; $('#cardAdd').hidden = false; cardEdit = null; }
+  function renderSwatches() {
+    $('#cfColors').innerHTML = AP.CARD_COLORS.map((c, i) => '<button class="chip swatch" type="button" data-color="' + c + '" aria-pressed="' + (c === cardColor) + '" aria-label="Couleur ' + (i + 1) + '" style="background:' + c + '"></button>').join('');
+  }
+  async function submitCardForm(e) {
+    e.preventDefault();
+    const key = $('#cfKey').value;
+    const c = AP.makeCard({ id: cardEdit && cardEdit.id, added: cardEdit && cardEdit.added, key: key === 'autre' ? '' : key,
+      name: key === 'autre' ? $('#cfName').value : (key ? AP.enseigneLabel(key) : $('#cfName').value),
+      number: $('#cfNumber').value, format: $('#cfFormat').value, color: cardColor });
+    if (c.error) { $('#cfErr').textContent = c.error; $('#cfErr').hidden = false; return; }
+    const r = AP.putCard(S.cards, c);
+    if (r.error) { $('#cfErr').textContent = r.error; $('#cfErr').hidden = false; return; }
+    S.cards = r.cards; await saveCards(); closeCardForm();
+    toast('Carte ' + c.name + ' enregistrée.');
+  }
+  // Code de la carte lu sur une photo (tous les formats de cartes).
+  async function scanCardImage(file) {
+    if (!lib()) { toast('Module de lecture indisponible : saisissez le numéro.'); return; }
+    const F = lib().Html5QrcodeSupportedFormats;
+    try {
+      const r = new (lib().Html5Qrcode)('reader-file', { formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.QR_CODE, F.PDF_417, F.ITF], verbose: false });
+      const res = await r.scanFileV2(file, false);
+      try { r.clear(); } catch (e) { /* rien */ }
+      $('#cfNumber').value = res.decodedText;
+      const f = AP.cardFormatOf(res.result && res.result.format && res.result.format.formatName);
+      $('#cfFormat').value = f && AP.cardFormatFits(f, res.decodedText) ? f : '';
+      toast('Code lu : vérifiez le numéro puis enregistrez.');
+    } catch (e) { toast('Aucun code lisible sur la photo. Rapprochez-vous, évitez les reflets, ou saisissez le numéro.'); }
+  }
+  async function photoCard() {
+    if (SYS && SYS.captureTicket) {
+      try { const r = await SYS.captureTicket(); const blob = await (await fetch(r.dataUrl)).blob(); scanCardImage(new File([blob], 'carte.jpg', { type: 'image/jpeg' })); }
+      catch (e) { if (!e || e.code !== 'CANCEL') toast(e && e.code === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour LotCheck dans les réglages Android.' : 'Photo impossible : ' + errMsg(e)); }
+      return;
+    }
+    $('#cfPhoto').click();
+  }
+  function drawCardCode(c) {
+    const box = $('#cvCode');
+    box.innerHTML = '';
+    try {
+      if (JSB[c.format] && window.JsBarcode && AP.cardFormatFits(c.format, c.number)) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        box.appendChild(svg);
+        window.JsBarcode(svg, c.number, { format: JSB[c.format], displayValue: false, width: 3, height: 120, margin: 14, background: '#ffffff', lineColor: '#000000' });
+        svg.removeAttribute('height'); svg.style.width = '100%';
+        return;
+      }
+      if (c.format === 'QR' && window.qrcode) {
+        const q = window.qrcode(0, 'M'); q.addData(c.number); q.make();
+        box.innerHTML = q.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+        const s = box.querySelector('svg'); if (s) { s.style.width = 'min(78vw, 320px)'; s.style.height = 'auto'; }
+        return;
+      }
+    } catch (e) { /* format non dessinable : numéro seul */ }
+    box.innerHTML = '<p class="muted">Ce type de code ne peut pas être redessiné à l’écran. Donnez le numéro ci-dessous au caissier.</p>';
+  }
+  function bannerHtml(c) {
+    const b = AP.cardBanner(c, S.latest);
+    const src = b.at ? '<br><small>Rappels au ' + esc(new Date(b.at).toLocaleDateString('fr-FR')) + ' · Source : RappelConso</small>' : '';
+    const broad = b.broad ? '<br>Et ' + b.broad + ' rappel' + (b.broad > 1 ? 's' : '') + ' vendu' + (b.broad > 1 ? 's' : '') + ' partout ou sans magasin précisé, à vérifier aussi.' : '';
+    const go = '<br><button class="btn sm primary" type="button" id="cvGo">Voir les rappels</button>';
+    if (b.state === 'nodata') return { cls: '', html: 'Liste des rappels pas encore chargée : connectez-vous pour la mettre à jour.' };
+    if (b.state === 'stale') return { cls: '', html: 'Liste des rappels à mettre à jour (plus de 30 jours) : ouvrez LotCheck avec une connexion.' + src };
+    if (b.state === 'count') return { cls: 'cv-alert', html: '<b>' + b.count + ' rappel' + (b.count > 1 ? 's' : '') + ' en cours ' + (b.count > 1 ? 'citent ' : 'cite ') + esc(b.label) + '</b> : ' +
+      esc(b.items.map((r) => r.title).join(' ; ')) + (b.count > b.items.length ? '…' : '.') + broad + go + src };
+    if (!b.known) return { cls: '', html: 'Cette enseigne n’est pas reconnue dans les fiches de rappel : consultez la liste complète.' + broad + go + src };
+    return { cls: '', html: 'Aucun rappel en cours ne cite ' + esc(b.label) + '.' + broad + (b.broad ? go : '') + src };
+  }
+  async function openCard(id) {
+    const c = S.cards.find((x) => x.id === id); if (!c) return;
+    cardOpen = c;
+    $('#cvName').textContent = c.name; $('.cv-head').style.background = c.color;
+    $('#cvNum').textContent = c.number.length <= 24 ? c.number.replace(/(.{4})(?=.)/g, '$1 ') : c.number;
+    const bn = bannerHtml(c), bx = $('#cvBanner');
+    bx.className = 'cv-banner ' + bn.cls; bx.innerHTML = bn.html;
+    const go = $('#cvGo');
+    if (go) go.onclick = () => {
+      closeCard();
+      if (c.key && AP.storeKeys(S.prefs).indexOf(c.key) < 0) { S.prefs.store = { name: c.name, key: c.key, addr: '' }; storesChanged(); }
+      if (S.zone && S.zone !== 'fr') setZone('fr');
+      location.hash = 'rappels'; window.scrollTo(0, 0);
+    };
+    $('#cardView').hidden = false;
+    drawCardCode(c);
+    history.pushState({ lotcheckCard: 1 }, '');
+    // Lecture par la caisse : luminosité au maximum et écran allumé (APK), écran allumé (navigateur).
+    if (SYS && SYS.screen) SYS.screen({ bright: true }).catch(() => {});
+    else if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wakeLock = w; }).catch(() => {});
+  }
+  function closeCard(fromBack) {
+    if ($('#cardView').hidden) return;
+    $('#cardView').hidden = true; cardOpen = null;
+    if (SYS && SYS.screen) SYS.screen({ bright: false }).catch(() => {});
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    if (!fromBack && history.state && history.state.lotcheckCard) history.back();
+  }
+  let wipeArmed = 0, delArmed = 0;
+  function bindCards() {
+    $('#cardAdd').addEventListener('click', () => openCardForm(null));
+    $('#cfCancel').addEventListener('click', closeCardForm);
+    $('#cardForm').addEventListener('submit', submitCardForm);
+    $('#cfKey').addEventListener('change', (e) => { $('#cfName').hidden = e.target.value !== 'autre'; if (e.target.value === 'autre') $('#cfName').focus(); });
+    $('#cfColors').addEventListener('click', (e) => { const b = e.target.closest('[data-color]'); if (b) { cardColor = b.dataset.color; renderSwatches(); } });
+    $('#cfScan').addEventListener('click', photoCard);
+    $('#cfPhoto').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanCardImage(f); });
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b) openCard(b.dataset.card); });
+    $('#cvClose').addEventListener('click', () => closeCard());
+    window.addEventListener('popstate', () => closeCard(true));
+    $('#cvEdit').addEventListener('click', () => { const c = cardOpen; closeCard(); location.hash = 'produits'; setTimeout(() => openCardForm(c), 150); });
+    $('#cvDel').addEventListener('click', async () => {
+      const b = $('#cvDel');
+      if (Date.now() - delArmed > 4000) { delArmed = Date.now(); b.textContent = 'Confirmer la suppression'; setTimeout(() => { b.textContent = 'Supprimer'; }, 4000); return; }
+      const c = cardOpen; S.cards = S.cards.filter((x) => x.id !== c.id); closeCard(); await saveCards(); toast('Carte ' + c.name + ' supprimée.');
+    });
+    $('#cardsInStores').addEventListener('change', (e) => { S.prefs.cardsInStores = e.target.checked; saveP(); renderStoreBar(); renderList(); });
+    $('#cardExport').addEventListener('click', async () => {
+      if (!S.cards.length) { toast('Aucune carte à exporter.'); return; }
+      const text = AP.cardsExport(S.cards);
+      try {
+        if (SYS && SYS.share) { await SYS.share({ title: 'Mes cartes LotCheck', text }); return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'cartes-lotcheck.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      } catch (e) { toast('Export impossible : ' + errMsg(e)); }
+    });
+    $('#cardImport').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+      const r = AP.cardsImport(await f.text(), S.cards);
+      if (r.error) { toast(r.error); return; }
+      S.cards = r.cards; await saveCards();
+      toast(r.added + ' carte' + (r.added > 1 ? 's' : '') + ' importée' + (r.added > 1 ? 's' : '') + (r.skipped ? ', ' + r.skipped + ' ignorée' + (r.skipped > 1 ? 's' : '') : '') + '.');
+    });
+    $('#cardWipe').addEventListener('click', async () => {
+      const b = $('#cardWipe');
+      if (Date.now() - wipeArmed > 4000) { wipeArmed = Date.now(); b.textContent = 'Toucher encore pour tout supprimer'; setTimeout(() => { b.textContent = 'Supprimer toutes les cartes'; }, 4000); return; }
+      S.cards = []; await saveCards(); toast('Toutes les cartes ont été supprimées.');
+    });
+  }
+
   /* ---------- Raccourcis : widgets et icône (APK) ---------- */
   // Photo du ticket avec l'appareil photo d'Android (plus fiable que le sélecteur de fichiers, possible sans toucher l'écran).
   async function captureTicket() {
@@ -1409,7 +1596,7 @@
         : S.ensAll ? '<button class="chip more" type="button" data-ens-all>Moins d’enseignes</button>' : '');
   }
   const ENS_FIRST = 12; // supermarchés les plus courants, affichés d'emblée
-  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStores(); renderHabituels(); renderList(); }
+  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStoreCard(); renderStores(); renderHabituels(); renderList(); }
 
   /* ---------- Magasin où l'on se trouve : reconnu application ouverte ----------
      Option « Reconnaître le magasin où je suis ». Tant que LotCheck est affiché, la position est suivie sur le
@@ -1496,11 +1683,12 @@
     renderHere(null); renderStoreBar(); renderCurrent(); renderList();
   }
   function renderHere(sum) {
+    renderStoreCard();
     const h = AP.hereStore(S.prefs), box = $('#hereBar');
     if (!h || !sum || !sum.count) { box.hidden = true; box.innerHTML = ''; return; }
     box.innerHTML = '<span><b>Vous êtes chez ' + esc(h.name) + '.</b> ' + sum.count + ' rappel' + (sum.count > 1 ? 's' : '') + ' en cours ' +
       (sum.count > 1 ? 'citent' : 'cite') + ' cette enseigne : ' + esc(sum.items.slice(0, 2).map((r) => r.title).join(', ')) + (sum.count > 2 ? '…' : '.') + ' Vérifiez vos achats.</span>' +
-      '<button class="btn sm primary" type="button" id="hereGo">Voir les rappels</button><button class="btn sm ghost" type="button" id="hereX">OK</button>';
+      '<button class="btn sm primary" type="button" id="hereGo">Voir les rappels</button>' + (cardFor(h.key) ? '<button class="btn sm ghost" type="button" data-card="' + esc(cardFor(h.key).id) + '">Ma carte</button>' : '') + '<button class="btn sm ghost" type="button" id="hereX">OK</button>';
     box.hidden = false;
     $('#hereGo').onclick = () => { box.hidden = true; if (S.zone && S.zone !== 'fr') setZone('fr'); location.hash = 'rappels'; window.scrollTo(0, 0); };
     $('#hereX').onclick = () => { box.hidden = true; };

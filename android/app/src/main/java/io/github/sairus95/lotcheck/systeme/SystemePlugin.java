@@ -12,6 +12,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.view.Window;
+import android.view.WindowManager;
 
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
@@ -71,6 +73,28 @@ public class SystemePlugin extends Plugin {
         if (pendingAction != null) o.put("action", pendingAction);
         pendingAction = null;
         call.resolve(o);
+    }
+
+    /* ---------- Carte de fidélité présentée en caisse ---------- */
+
+    /** { bright: true } : luminosité au maximum et écran maintenu allumé ; { bright: false } : réglages rétablis. */
+    @PluginMethod
+    public void screen(PluginCall call) {
+        final boolean bright = Boolean.TRUE.equals(call.getBoolean("bright", false));
+        if (getActivity() == null) { call.resolve(); return; }
+        getActivity().runOnUiThread(() -> {
+            try {
+                Window w = getActivity().getWindow();
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.screenBrightness = bright ? 1f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                w.setAttributes(lp);
+                if (bright) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Luminosité inchangée : " + e.getMessage());
+            }
+        });
     }
 
     /* ---------- Photo du ticket avec l'appareil photo d'Android ---------- */

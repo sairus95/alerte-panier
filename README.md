@@ -21,6 +21,7 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Guide du remboursement** : dans chaque fiche, quoi faire, où rapporter, quel justificatif, d'après la fiche officielle ; suivi « À faire / Rapporté, en attente / Remboursé » et photo du justificatif sur le téléphone (Mes produits → Mes démarches).
 - **Partager à un proche** : message prêt à envoyer (produit, lots, motif, consigne, lien vers la fiche officielle).
 - **Widget d'écran d'accueil** (APK Android) : alertes non lues, rappels en cours dans mes magasins et pour mon foyer, dernier rappel, et deux boutons **Ticket** et **Produit** (1.11.0).
+- **Portefeuille de cartes de fidélité** (1.13.0, Mes produits → « Mes cartes de fidélité ») : 20 cartes au plus, ajoutées en photographiant leur code (EAN-13, EAN-8, UPC, Code 128, Code 39, QR, PDF417) ou en tapant le numéro. En caisse : code redessiné sans réseau, luminosité au maximum et écran allumé (APK), numéro en clair. Sous la carte, jamais devant le code : rappels en cours de l'enseigne et rappels vendus partout. Bouton « Montrer ma carte » sur l'écran Magasin et dans le bandeau « Vous êtes chez… ». Les enseignes des cartes peuvent être mises en avant (réglage), les numéros restent sur le téléphone ; export / import en fichier.
 - **Widget « Scanner un ticket »** (1.11.0, 2 × 1) : un toucher ouvre LotCheck directement sur l'appareil photo ; la photo du ticket est lue et comparée aux rappels. Mêmes raccourcis par **appui long sur l'icône** (« Scanner un ticket », « Scanner un produit »).
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
@@ -117,6 +118,15 @@ Réglage **Réglages → Alertes → « Vérifier aussi quand LotCheck est ferm�
 - **Widget** (`systeme/WidgetProvider`, `res/layout/widget_lotcheck.xml`) : chiffres envoyés par l'application (`LotCheckSysteme.widget`) et par la veille (nouvelles alertes) ; aucune connexion propre ; le toucher ouvre les alertes ; boutons Ticket et Produit.
 - **Widget « Scanner un ticket » et raccourcis** (1.11.0, `systeme/TicketWidgetProvider`, `res/xml/shortcuts.xml`) : liens internes `lotcheck://ticket` et `lotcheck://scanner` (`RaccourcisRules`) ; l'application les lit au démarrage ou au retour (`LotCheckSysteme.takeAction`, événement `action`). Ticket : `LotCheckSysteme.captureTicket` ouvre l'appareil photo d'Android (autorisation caméra demandée), redresse la photo et la réduit à 2 000 px, puis la lecture habituelle du ticket démarre. Le bouton « Photographier » de l'écran Ticket utilise aussi cet appareil photo dans l'APK.
 - **Sauvegarde Android désactivée** (`allowBackup="false"`) : les données de santé du foyer et le reste des données personnelles ne partent pas dans la sauvegarde Google.
+
+## Portefeuille de cartes de fidélité (1.13.0)
+
+- **Données** : clé locale `cards` (IndexedDB), `{ id, name, key, number, format, color, added }`, 20 au plus (`AP.makeCard`, `AP.putCard`). Seules les enseignes (`AP.cardKeys`, sans numéro) vont dans `prefs.cardKeys` : tri des rappels (`AP.storeKeys`, réglage `cardsInStores`, activé par défaut) et veille application fermée. Aucun numéro dans `AP.veilleConfig` (testé).
+- **Ajout** : photo du code (APK : `LotCheckSysteme.captureTicket` ; navigateur : sélecteur de fichier) lue par html5-qrcode avec tous les formats de cartes (`AP.cardFormatOf`), ou saisie (format deviné : EAN si la clé est juste, sinon Code 128, `AP.cardFormatGuess`). Enseigne choisie dans la liste ou « Autre » (nom libre) ; couleur au choix ; noms en texte, sans logo.
+- **En caisse** : `lib/jsbarcode.min.js` (EAN, UPC, Code 128, Code 39) et `lib/qrcode.js` (QR), MIT, embarqués ; PDF417 non redessiné (numéro affiché). APK : `LotCheckSysteme.screen({ bright })` (luminosité de la fenêtre au maximum, `FLAG_KEEP_SCREEN_ON`, rétablis en fermant) ; navigateur : Wake Lock. Retour Android = fermer la carte.
+- **Bandeau** (`AP.cardBanner`) : mêmes comptes que `AP.storeSummary`, rappels vendus partout signalés, « Aucun rappel en cours ne cite … » sinon ; liste de plus de 30 jours → « à mettre à jour » ; « Voir les rappels » ouvre la liste avec l'enseigne en tête.
+- **Vie privée** : numéros jamais envoyés, sauvegarde Android désactivée : **Exporter** (partage ou fichier `cartes-lotcheck.json`) et **Importer** ; suppression d'une carte ou de toutes (double toucher).
+- **Tests** : `tests/cartes.test.js` ; essai dans Chromium : EAN-13, Code 128 et QR affichés puis relus par le lecteur de l'application.
 
 ## Installer la version web sur le téléphone
 
@@ -217,6 +227,8 @@ Le format réel du champ reste à vérifier sur de vraies fiches RappelConso (vo
 Une correspondance reste une piste à vérifier (lot, date limite), jamais une certitude.
 
 ## Limites connues
+
+- **Cartes de fidélité** : certains anciens lecteurs laser de caisse ne lisent pas les écrans (donner le numéro) ; PDF417 non redessiné ; cagnotte et offres des enseignes non reproduites.
 
 - **Alertes application fermée** : APK Android, environ toutes les 30 minutes (espacé par Android en économie d'énergie). Version web : sur Android installé, quelques fois par jour (Periodic Background Sync) ; sur iPhone, à l'ouverture. Des alertes instantanées demanderaient un serveur de notifications push (voir la spécification, §7).
 - **Foyer** : lecture par mots-clés de la fiche : un motif rédigé de façon inhabituelle peut échapper ; le profil ne remplace jamais la lecture de la fiche. Les changements de téléphone ne transfèrent pas les données (sauvegarde Android désactivée).

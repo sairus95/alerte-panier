@@ -207,3 +207,41 @@ test('textes Android : apostrophes échappées (sinon la compilation de l’APK 
     assert.ok(!/(^|[^\\])@/.test(m[2].slice(0, 1)) , m[1]);
   }
 });
+
+test('cadre du code-barres : bande centrée à la forme d’un code EAN, toujours dans l’image', () => {
+  const b = plain(AP.scanBox(400, 300)); // écran de téléphone, cadre 4:3
+  assert.deepStrictEqual(b, { width: 344, height: 186 });
+  assert.ok(b.width / b.height > 1.7 && b.width / b.height < 1.9);
+  const big = plain(AP.scanBox(1000, 750)); assert.strictEqual(big.width, 400); // plafonné
+  const flat = plain(AP.scanBox(400, 120)); assert.ok(flat.height <= 120 * 0.9 && flat.height >= 74, JSON.stringify(flat)); // image très basse
+  for (const [w, h] of [[320, 240], [360, 270], [412, 309], [300, 400]]) {
+    const x = AP.scanBox(w, h); assert.ok(x.width <= w && x.height <= h, w + 'x' + h);
+  }
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  assert.match(css, /#qr-shaded-region\{display:none!important\}/); // un seul cadre affiché (plus celui du lecteur)
+});
+
+test('zone analysée = fenêtre affichée, malgré le recadrage de la vidéo', () => {
+  // Cadre 380 × 285 (4:3), vidéo 1920 × 1080 (16:9) affichée recadrée ; le lecteur mesure 380 × 214.
+  const box = AP.scanBox(380, 285);
+  const r = plain(AP.scanRegionFor(box, 380, 285, 1920, 1080, 380, 214));
+  // Fenêtre affichée en pixels vidéo : échelle 285/1080 → 1239 × 690 px ; zone du lecteur en pixels vidéo :
+  const vx = r.width * 1920 / 380, vy = r.height * 1080 / 214, s = 285 / 1080;
+  assert.ok(vx >= box.width / s && vx <= box.width / s * 1.1, 'largeur ' + vx);
+  assert.ok(vy >= box.height / s && vy <= box.height / s * 1.1, 'hauteur ' + vy);
+  // Jamais plus grande que l'image du lecteur ; valeurs inconnues → cadre simple.
+  const big = AP.scanRegionFor({ width: 999, height: 999 }, 380, 285, 1920, 1080, 380, 214);
+  assert.ok(big.width <= 380 && big.height <= 214);
+  const fb = AP.scanBox(380, 214), f2 = plain(AP.scanRegionFor(box, 380, 285, 0, 0, 380, 214));
+  assert.deepStrictEqual(f2, { width: fb.width - fb.width % 2, height: fb.height - fb.height % 2 });
+});
+
+test('zone analysée toujours de dimensions paires (largeur impaire = aucun code décodé)', () => {
+  for (let fw = 300; fw <= 430; fw += 7) for (const [vw, vh] of [[1920, 1080], [1280, 720], [640, 480], [1080, 1920]]) {
+    const fh = Math.round(fw * 3 / 4), lw = fw, lh = Math.round(fw * vh / vw);
+    const r = AP.scanRegionFor(AP.scanBox(fw, fh), fw, fh, vw, vh, lw, lh);
+    assert.strictEqual(r.width % 2, 0, 'largeur ' + r.width); assert.strictEqual(r.height % 2, 0, 'hauteur ' + r.height);
+  }
+  const d = AP.scanRegionFor(AP.scanBox(381, 285), 381, 285, 0, 0, 381, 215);
+  assert.strictEqual(d.width % 2 + d.height % 2, 0);
+});

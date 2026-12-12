@@ -89,8 +89,14 @@
         <svg class="big"><use href="#i-scan"/></svg>
         <span>Touchez ici pour ouvrir la caméra,<br>puis visez le code-barres</span>
       </button>
-      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-      <i class="laser" id="laser" hidden></i>
+      <!-- Fenêtre de visée : la même zone que celle analysée (AP.scanBox), le reste est assombri -->
+      <div class="scanwin" id="scanWin" hidden>
+        <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+        <i class="laser" id="laser"></i>
+        <span class="scanhint">Placez le code-barres dans le cadre</span>
+      </div>
+      <button class="finder-tool" id="torchBtn" type="button" aria-pressed="false" hidden>Lampe</button>
+      <button class="finder-tool zoom" id="zoomBtn" type="button" hidden>×2</button>
     </div>
     <div class="row2">
       <button class="btn primary" id="camBtn" type="button"><svg class="ico"><use href="#i-camera"/></svg><span>Caméra</span></button>

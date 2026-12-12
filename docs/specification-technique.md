@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.12.1 — 12 décembre 2026 (cadrage du code-barres : fenêtre unique alignée sur la zone analysée, dimensions paires, lampe et zoom, §6.1)*
 *Version 1.12 — 12 décembre 2026 (onglet Santé et source ANSM retirés §6.8 ; ergonomie de l'interface §6.9)*
 *Version 1.11 — 11 décembre 2026 (widget « Scanner un ticket », boutons du widget, raccourcis de l'icône, appareil photo natif pour le ticket, §6.8.1)*
 *Version 1.10.3 — 11 décembre 2026 (onglet Santé vide : historique de 12 mois lu dans la liste du site de l'ANSM, §6.8 point 3 bis)*
@@ -173,6 +174,8 @@ Pour un futur backend (§3) :
 ### 6.1 Scan
 
 1. L'utilisateur scanne le code-barres (EAN-13, EAN-8 ou UPC).
+   - **Cadrage (1.12.1)** : fenêtre de visée unique, centrée, de la forme d'un code EAN (`AP.scanBox` : 86 % de la largeur, 400 px au plus, rapport 1,8, 62 % de la hauteur au plus), extérieur assombri ; le cadre du lecteur html5-qrcode est masqué. La vidéo remplit le viseur (`object-fit: cover`, malgré le style en ligne du lecteur). Le lecteur découpe l'image « étirée » (rapports largeur et hauteur séparés) : `AP.scanRegionFor` calcule la zone à lui donner pour analyser exactement la fenêtre affichée (+8 %). **Dimensions toujours paires** : une largeur impaire empêche tout décodage (constaté et testé avec une vidéo de code-barres).
+   - Caméra : 1920 × 1080 idéal et mise au point continue (réglages ignorés s'ils ne sont pas pris en charge, nouvel essai sans eux en cas d'échec) ; boutons Lampe (`torch`) et ×2 (`zoom`) selon les capacités de la caméra.
 2. Le code est normalisé en GTIN-14, puis recherché **d'abord dans le cache local** (fonctionne sans réseau en magasin), ensuite sur le backend.
 3. Trois résultats possibles :
    - 🔴 **Rappel trouvé** : fiche détail avec les lots et dates concernés, que l'utilisateur doit **comparer avec son produit** (un même GTIN peut n'être rappelé que pour certains lots), et la conduite à tenir.

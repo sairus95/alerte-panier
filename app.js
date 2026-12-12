@@ -751,16 +751,52 @@
   const lib = () => window.__Html5QrcodeLibrary__;
   function formats() { const F = lib().Html5QrcodeSupportedFormats; return [F.EAN_13, F.EAN_8, F.UPC_A]; }
   function camLabel(t) { $('#camBtn span').textContent = t; }
+  // Fenêtre de visée affichée (AP.scanBox du cadre) et zone analysée par le lecteur ajustée pour lui correspondre.
+  function scanRegion(lw, lh) {
+    const f = $('#finder'), fw = f.clientWidth, fh = f.clientHeight, b = AP.scanBox(fw, fh);
+    f.style.setProperty('--sw', b.width + 'px'); f.style.setProperty('--sh', b.height + 'px');
+    const v = document.querySelector('#reader video');
+    return AP.scanRegionFor(b, fw, fh, v && v.videoWidth, v && v.videoHeight, lw, lh);
+  }
+  let torchOn = false, zoomed = false;
+  async function cameraTools() {
+    torchOn = false; zoomed = false;
+    let caps = {};
+    try { caps = cam.getRunningTrackCapabilities() || {}; } catch (e) { /* navigateur sans cette fonction */ }
+    const torch = $('#torchBtn'), zoom = $('#zoomBtn');
+    torch.hidden = !caps.torch; torch.setAttribute('aria-pressed', 'false'); torch.textContent = 'Lampe';
+    const zmax = caps.zoom && caps.zoom.max ? caps.zoom.max : 0;
+    zoom.hidden = !(zmax >= 2); zoom.textContent = '×2'; zoom.setAttribute('aria-pressed', 'false');
+  }
+  async function toggleTorch() {
+    try { await cam.applyVideoConstraints({ advanced: [{ torch: !torchOn }] }); torchOn = !torchOn; }
+    catch (e) { toast('Lampe indisponible sur ce téléphone.'); return; }
+    $('#torchBtn').setAttribute('aria-pressed', String(torchOn));
+  }
+  // ×2 : viser de plus loin, là où l'appareil photo fait bien la mise au point (codes petits ou flous de près).
+  async function toggleZoom() {
+    try { await cam.applyVideoConstraints({ advanced: [{ zoom: zoomed ? 1 : 2 }] }); zoomed = !zoomed; }
+    catch (e) { toast('Zoom indisponible sur ce téléphone.'); return; }
+    $('#zoomBtn').setAttribute('aria-pressed', String(zoomed));
+  }
   async function toggleCam() {
     if (camOn) { stopCam(); return; }
     if (!lib()) { toast('Module de scan indisponible : saisissez le code.'); return; }
     try {
       cam = cam || new (lib().Html5Qrcode)('reader', { formatsToSupport: formats(), verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
       camLabel('Démarrage…');
-      await cam.start({ facingMode: 'environment' },
-        { fps: 12, qrbox: (w, h) => ({ width: Math.max(60, Math.floor(Math.min(w * 0.86, 340))), height: Math.max(60, Math.floor(Math.min(h * 0.5, 170))) }) },
-        (txt) => { stopCam(); if (navigator.vibrate) navigator.vibrate(80); checkCode(txt); }, () => {});
-      camOn = true; $('#finderIdle').hidden = true; $('#laser').hidden = false; camLabel('Arrêter');
+      const conf = { fps: 15, qrbox: scanRegion, disableFlip: true,
+        // Image nette et mise au point continue quand le téléphone le permet (sinon ignoré).
+        videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] } };
+      const onCode = (txt) => { stopCam(); if (navigator.vibrate) navigator.vibrate(80); checkCode(txt); };
+      try { await cam.start({ facingMode: 'environment' }, conf, onCode, () => {}); }
+      catch (e) {
+        if (/NotAllowed|Permission|denied/i.test(String(e && (e.name || e.message || e)))) throw e;
+        delete conf.videoConstraints; // téléphone qui refuse ces réglages : réglages simples
+        await cam.start({ facingMode: 'environment' }, conf, onCode, () => {});
+      }
+      camOn = true; $('#finderIdle').hidden = true; $('#scanWin').hidden = false; camLabel('Arrêter');
+      cameraTools();
     } catch (e) {
       camOn = false; camLabel('Caméra');
       const denied = /NotAllowed|Permission|denied/i.test(String(e && (e.name || e.message || e)));
@@ -769,7 +805,7 @@
   }
   async function stopCam() {
     if (cam && camOn) { try { await cam.stop(); cam.clear(); } catch (e) { /* déjà arrêtée */ } }
-    camOn = false; $('#finderIdle').hidden = false; $('#laser').hidden = true; camLabel('Caméra');
+    camOn = false; $('#finderIdle').hidden = false; $('#scanWin').hidden = true; $('#torchBtn').hidden = true; $('#zoomBtn').hidden = true; camLabel('Caméra');
   }
   async function scanPhoto(file) {
     if (!lib()) { toast('Module de scan indisponible : saisissez le code.'); return; }
@@ -1963,6 +1999,8 @@
     $('#more').addEventListener('click', () => { if (S.zone === 'eu') { S.euShown += 50; renderEU(); } else loadList(false); });
     $('#camBtn').addEventListener('click', toggleCam);
     $('#finderIdle').addEventListener('click', toggleCam);
+    $('#torchBtn').addEventListener('click', toggleTorch);
+    $('#zoomBtn').addEventListener('click', toggleZoom);
     $('#photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanPhoto(f); });
     $('#manual').addEventListener('submit', (e) => { e.preventDefault(); $('#code').blur(); checkCode($('#code').value); });
     $('#locBtn').addEventListener('click', locate);

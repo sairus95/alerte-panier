@@ -1462,6 +1462,28 @@ var AP = (function () {
     return { json: j, empty: !(j.elements && j.elements.length) };
   }
 
+  /* ---------- Cadre de visée du code-barres ---------- */
+  // Zone analysée ET fenêtre affichée (mêmes dimensions) : bande horizontale centrée, à la forme d'un code EAN
+  // (environ 1,8 fois plus large que haute), assez grande pour viser sans s'approcher trop (mise au point).
+  function scanBox(w, h) {
+    w = Math.max(1, w || 0); h = Math.max(1, h || 0);
+    var width = Math.round(Math.min(w * 0.86, 400));
+    var height = Math.round(Math.min(width / 1.8, h * 0.62));
+    height = Math.max(Math.min(80, Math.round(h * 0.9)), height);
+    return { width: Math.max(50, width), height: Math.max(50, height) };
+  }
+  // Le lecteur (html5-qrcode) mesure sa zone sur une image « étirée » (lw × lh), alors que l'écran montre la vidéo
+  // recadrée pour remplir le cadre (object-fit: cover). Zone à lui donner pour analyser exactement la fenêtre
+  // affichée (box, dans un cadre fw × fh), avec 8 % de marge, sans dépasser son image.
+  function scanRegionFor(box, fw, fh, vw, vh, lw, lh) {
+    if (!(fw > 0 && fh > 0 && vw > 0 && vh > 0 && lw > 0 && lh > 0)) { var d = scanBox(lw, lh); return evenBox(d.width, d.height); }
+    var s = Math.max(fw / vw, fh / vh);
+    var bw = box.width / s * (lw / vw) * 1.08, bh = box.height / s * (lh / vh) * 1.08;
+    return evenBox(Math.max(50, Math.min(Math.floor(lw), Math.round(bw))), Math.max(50, Math.min(Math.floor(lh), Math.round(bh))));
+  }
+  // Dimensions paires : avec une largeur impaire, le lecteur ne décode plus aucun code-barres (constaté le 12/12/2026).
+  function evenBox(w, h) { return { width: w - (w % 2), height: h - (h % 2) }; }
+
   /* ---------- Mise à jour de l'application (APK) ---------- */
   var UPDATE_API = 'https://api.github.com/repos/sairus95/alerte-panier/releases/latest';
   var UPDATE_EVERY = 12 * 3600000; // deux recherches par jour au plus (limite anonyme de GitHub : 60 appels par heure)
@@ -1524,7 +1546,7 @@ var AP = (function () {
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
-    overpassQuery: overpassQuery, parseStores: parseStores, distance: distance,
+    overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,
     MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,

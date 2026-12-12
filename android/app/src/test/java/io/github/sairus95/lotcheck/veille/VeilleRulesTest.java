@@ -157,4 +157,76 @@ public class VeilleRulesTest {
         assertEquals("9", hits.get(0).recall.id); // foyer avant enseigne
         assertFalse(VeilleRules.summaryTitle(hits).isEmpty());
     }
+
+    /* ---------- Détection renforcée (1.14.0) ---------- */
+
+    /** Correspondance par le nom : mêmes résultats qu'en JavaScript (noms-cas.tsv, écrit par tests/detection.test.js). */
+    @Test public void nomsCommeEnJavaScript() throws Exception {
+        VeilleRules.Config c = cfg(Collections.<String>emptyList(), Collections.<String>emptyList(), Collections.<String>emptyList());
+        int n = 0, hits = 0;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                VeilleRulesTest.class.getClassLoader().getResourceAsStream("noms-cas.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", -1);
+                if (p[0].equals("#stop")) { c.stop.addAll(Arrays.asList(p[1].split(" "))); continue; }
+                if (p[0].equals("#weak")) { c.weak.addAll(Arrays.asList(p[1].split(" "))); continue; }
+                if (p.length != 11) continue;
+                List<Double> w = new ArrayList<>();
+                for (String x : p[2].split(" ")) w.add(Double.parseDouble(x));
+                VeilleRules.Name e = new VeilleRules.Name(p[0], Arrays.asList(p[1].split(" ")), w,
+                    p[3].isEmpty() ? Collections.<String>emptyList() : Arrays.asList(p[3].split(" ")), "1".equals(p[4]));
+                List<String> g = new ArrayList<>();
+                for (int i = 0; i < Integer.parseInt(p[8]); i++) g.add("3017620422003");
+                VeilleRules.Recall rec = new VeilleRules.Recall("1", p[5], "2026-12-10", "", "", g).products(p[6], p[7]);
+                double[] got = VeilleRules.nameScore(e, rec, c);
+                int want = Integer.parseInt(p[9]);
+                assertEquals(line, want, got == null ? 0 : (int) got[0]);
+                if (got != null) assertEquals(line, Double.parseDouble(p[10]), got[1], 1e-4);
+                n++; if (want > 0) hits++;
+            }
+        }
+        assertTrue(n > 50);
+        assertTrue(hits > 5);
+    }
+
+    @Test public void codeArticleDesEtiquettesDeBalance() {
+        assertEquals("2123456", VeilleRules.variableKey("2123456000009"));
+        assertEquals("2123456", VeilleRules.variableKey("2123456018905"));
+        assertEquals("", VeilleRules.variableKey("3017620422003"));
+        assertEquals("", VeilleRules.variableKey("2123456000002")); // clé fausse
+        assertEquals("", VeilleRules.variableKey("2000000012346")); // code article tout à zéro
+        assertTrue(VeilleRules.validGTIN("3017620422003"));
+        assertTrue(VeilleRules.isBroad(""));
+        assertTrue(VeilleRules.isBroad("Tous distributeurs"));
+        assertFalse(VeilleRules.isBroad("Lidl"));
+    }
+
+    @Test public void scanCodeArticleEtNom() {
+        VeilleRules.Config c = cfg(Arrays.asList("3017620422003", "2123456018905"), Arrays.asList("carrefour"), Collections.<String>emptyList());
+        c.scans(Arrays.asList("5000112637922", "3017620422003"));
+        assertEquals(new HashSet<>(Arrays.asList("5000112637922")), c.scans);
+        c.shops.add("carrefour");
+        c.stop.addAll(Arrays.asList("de", "la", "a"));
+        c.names.add(new VeilleRules.Name("comté", Arrays.asList("comte"), Arrays.asList(1.0), Collections.<String>emptyList(), false));
+        VeilleRules.Hit h = VeilleRules.match(rec("s", "2026-12-10", "Lidl", "", "5000112637922$$$$"), c);
+        assertEquals(VeilleRules.SCAN, h.why);
+        assertEquals("Un produit que vous avez scanné est rappelé", VeilleRules.title(h, c));
+        h = VeilleRules.match(rec("v", "2026-12-10", "Carrefour", "", "2123456000009$$$$"), c);
+        assertEquals(VeilleRules.VARIABLE, h.why);
+        assertEquals(VeilleRules.VARIABLE, VeilleRules.match(rec("v2", "2026-12-10", "Tous distributeurs", "", "2123456000009$$$$"), c).why);
+        assertNull(VeilleRules.match(rec("v3", "2026-12-10", "Lidl", "", "2123456000009$$$$"), c)); // code interne d'une autre enseigne
+        VeilleRules.Recall coupe = new VeilleRules.Recall("n", "Comté AOP à la coupe", "2026-12-10", "Lidl", "Alimentation", null).products("Fromagerie", "");
+        h = VeilleRules.match(coupe, c);
+        assertEquals(VeilleRules.NOM, h.why);
+        assertEquals("comté", h.key);
+        assertEquals("Rappel possible : même nom qu’un de vos produits", VeilleRules.title(h, c));
+        assertEquals("Comté AOP à la coupe · votre produit : comté", VeilleRules.body(h));
+        assertFalse(c.empty());
+        List<VeilleRules.Hit> hits = VeilleRules.select(Arrays.asList(coupe, rec("e", "2026-12-10T12:00:00+00:00", "Carrefour", "", ""),
+            rec("s", "2026-12-10T09:00:00+00:00", "Lidl", "", "5000112637922$$$$")), c, 0, new HashSet<String>());
+        assertEquals("s", hits.get(0).recall.id);  // scan avec les produits suivis
+        assertEquals("n", hits.get(1).recall.id);  // nom avant enseigne
+        assertTrue(VeilleRules.summaryTitle(hits).endsWith("dont un de vos produits"));
+    }
 }

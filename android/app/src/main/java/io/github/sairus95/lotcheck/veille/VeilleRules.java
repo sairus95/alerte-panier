@@ -3,6 +3,7 @@ package io.github.sairus95.lotcheck.veille;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -38,12 +39,17 @@ public final class VeilleRules {
     public static final long KEEP = 30 * DAY;
 
     public static final String PRODUIT = "produit", FOYER = "foyer", ENSEIGNE = "enseigne", CATEGORIE = "categorie";
+    /** 1.14.0 : scan récent, code article d'une étiquette à prix variable, nom proche. */
+    public static final String SCAN = "scan", VARIABLE = "variable", NOM = "nom";
 
     /** Fiche RappelConso réduite à ce que la veille compare. */
     public static final class Recall {
         public final String id, title, distrib, cat;
         public final long at;
         public final List<String> gtins;
+        /** Marque et modèles (comparaison par le nom). */
+        public String brand = "", models = "";
+        List<String> tokAll, tokBrand;
         /** Textes normalisés lus par les règles du foyer : fiche sans le titre (« risk ») et avec (« all »). */
         public String risk = "", all = "";
         public Recall(String id, String title, String date, String distrib, String cat, List<String> gtins) {
@@ -53,6 +59,12 @@ public final class VeilleRules {
             this.distrib = distrib == null ? "" : distrib;
             this.cat = cat == null ? "" : cap(cat.trim());
             this.gtins = gtins == null ? Collections.<String>emptyList() : gtins;
+        }
+        public Recall products(String brand, String models) {
+            this.brand = brand == null ? "" : brand;
+            this.models = models == null ? "" : models;
+            tokAll = null;
+            return this;
         }
         /** Motif, risques, description du risque, préconisations ; titre, catégorie, sous-catégorie. */
         public Recall texts(String motif, String risques, String desc, String precos, String subcat) {
@@ -84,6 +96,17 @@ public final class VeilleRules {
         }
     }
 
+    /** Nom comparable préparé par core.js (nameEntry) : mots, poids, mots de la marque, produit avec code-barres. */
+    public static final class Name {
+        public final String n;
+        public final List<String> t, b;
+        public final List<Double> w;
+        public final boolean c;
+        public Name(String n, List<String> t, List<Double> w, List<String> b, boolean c) {
+            this.n = n == null ? "" : n; this.t = t; this.w = w; this.b = b; this.c = c;
+        }
+    }
+
     /** Ce que l'application a confié au téléphone. */
     public static final class Config {
         public final Set<String> products = new LinkedHashSet<>();
@@ -92,6 +115,12 @@ public final class VeilleRules {
         public final List<ApprocheRules.Brand> brands;
         public final Set<String> cats = new LinkedHashSet<>();
         public final List<Member> foyer = new ArrayList<>();
+        /** 1.14.0 : scans récents, noms, mots ignorés et faibles (core.js), enseignes pour les codes article. */
+        public final Set<String> scans = new LinkedHashSet<>();
+        public final Set<String> variables = new HashSet<>();
+        public final List<Name> names = new ArrayList<>();
+        public final Set<String> stop = new HashSet<>(), weak = new HashSet<>();
+        public final List<String> shops = new ArrayList<>();
         public Config(List<String> products, List<String> keys, Map<String, String> labels, List<ApprocheRules.Brand> brands, List<String> cats) {
             for (String p : products) { String k = stripZ(p); if (!k.isEmpty()) this.products.add(k); }
             this.keys.addAll(keys);
@@ -99,7 +128,15 @@ public final class VeilleRules {
             this.brands = brands;
             for (String c : cats) { String n = ApprocheRules.norm(c); if (!n.isEmpty()) this.cats.add(n); }
         }
-        public boolean empty() { return products.isEmpty() && keys.isEmpty() && cats.isEmpty() && foyer.isEmpty(); }
+        public boolean empty() { return products.isEmpty() && scans.isEmpty() && names.isEmpty() && keys.isEmpty() && cats.isEmpty() && foyer.isEmpty(); }
+        /** Scans récents (hors produits suivis) ; codes article calculés pour les deux listes. */
+        public Config scans(List<String> codes) {
+            for (String p : codes) { String k = stripZ(p); if (!k.isEmpty() && !products.contains(k)) scans.add(k); }
+            variables.clear();
+            for (String k : products) { String v = variableKey(k); if (!v.isEmpty()) variables.add(v); }
+            for (String k : scans) { String v = variableKey(k); if (!v.isEmpty()) variables.add(v); }
+            return this;
+        }
         public String label(String key) {
             String l = labels == null ? null : labels.get(key);
             return l == null || l.isEmpty() ? key : l;
@@ -180,10 +217,110 @@ public final class VeilleRules {
         return false;
     }
 
-    /** Raison de l'alerte, ou null : produit suivi d'abord, puis enseigne, puis catégorie. */
+    /* ---------- Détection renforcée (mêmes règles que core.js 1.14.0) ---------- */
+
+    public static boolean validGTIN(String code) {
+        if (code == null || !code.matches("\\d{8}|\\d{12,14}")) return false;
+        int sum = 0, n = code.length();
+        for (int i = n - 2, j = 0; i >= 0; i--, j++) sum += (code.charAt(i) - '0') * (j % 2 == 0 ? 3 : 1);
+        return (10 - sum % 10) % 10 == code.charAt(n - 1) - '0';
+    }
+
+    /** Code article d'une étiquette à prix ou poids variable (EAN-13 commençant par 2), "" sinon. */
+    public static String variableKey(String code) {
+        String k = stripZ(code);
+        if (k.length() != 13 || k.charAt(0) != '2' || !validGTIN(k) || k.substring(1, 7).matches("0+")) return "";
+        return k.substring(0, 7);
+    }
+
+    private static final Pattern BROAD = Pattern.compile(
+        "\\b(tous|toutes|ensemble|france entiere|grandes? surfaces?|gms|nombreux|divers|multiples|reseaux?)\\b");
+
+    /** Même règle que isBroad() : distribution large ou non précisée. */
+    public static boolean isBroad(String distrib) {
+        String n = ApprocheRules.norm(distrib);
+        return n.isEmpty() || BROAD.matcher(n).find();
+    }
+
+    /** Mots comme words() dans core.js : chiffres et lettres séparés. */
+    static String[] words(String s) {
+        return ApprocheRules.norm(s).replaceAll("(\\d)([a-z])", "$1 $2").replaceAll("([a-z])(\\d)", "$1 $2").split(" ");
+    }
+
+    static void tokens(Recall r, Config c) {
+        if (r.tokAll != null) return;
+        List<String> all = new ArrayList<>(), brand = new ArrayList<>();
+        for (String w : words(r.title + " " + r.brand + " " + r.models)) {
+            if (w.length() >= 3 && !w.matches("\\d+") && !c.stop.contains(w) && !all.contains(w)) all.add(w);
+        }
+        for (String w : words(r.brand)) if (w.length() >= 3 && !c.stop.contains(w)) brand.add(w);
+        r.tokAll = all; r.tokBrand = brand;
+    }
+
+    static boolean tokMatch(String a, String b) {
+        if (a.equals(b)) return true;
+        if (a.length() < 3 || b.length() < 3) return false;
+        return a.length() < b.length() ? b.startsWith(a) : a.startsWith(b);
+    }
+
+    private static boolean anyMatch(String t, List<String> list) {
+        for (String x : list) if (tokMatch(t, x)) return true;
+        return false;
+    }
+
+    /** Même règle que nameScore() : { niveau (2 forte, 1 possible), score } ou null. */
+    public static double[] nameScore(Name e, Recall r, Config c) {
+        if (e == null || e.t.isEmpty()) return null;
+        if (e.c && !r.gtins.isEmpty()) return null;
+        tokens(r, c);
+        if (r.tokAll.isEmpty()) return null;
+        if (!e.b.isEmpty() && !r.tokBrand.isEmpty()) {
+            boolean same = false;
+            for (String w : e.b) if (anyMatch(w, r.tokBrand)) { same = true; break; }
+            if (!same) return null;
+        }
+        double tot = 0, got = 0, rtot = 0, rgot = 0;
+        boolean brandHit = false;
+        for (int i = 0; i < e.t.size(); i++) {
+            String t = e.t.get(i);
+            double w = i < e.w.size() ? e.w.get(i) : 1;
+            tot += w;
+            if (anyMatch(t, r.tokAll)) {
+                got += w;
+                if (anyMatch(t, r.tokBrand)) brandHit = true;
+            }
+        }
+        for (String x : r.tokAll) {
+            double w = c.weak.contains(x) ? 0.5 : 1;
+            rtot += w;
+            if (anyMatch(x, e.t)) rgot += w;
+        }
+        double ratio = Math.max(got / tot, rtot > 0 ? rgot / rtot : 0);
+        boolean ok = (got >= 2 && ratio >= 0.6) || (!e.c && e.t.size() == 1 && e.t.get(0).length() >= 4 && got >= 1);
+        if (!ok) return null;
+        return new double[] { brandHit && got >= 2 ? 2 : 1, got + ratio };
+    }
+
+    private static boolean soldInShops(Recall r, Config c) {
+        if (c.shops.isEmpty()) return true;
+        for (String k : c.shops) if (soldAt(r.distrib, k, c.brands)) return true;
+        return isBroad(r.distrib);
+    }
+
+    /**
+     * Raison de l'alerte, ou null : produit suivi, scan récent, code article, foyer, nom proche, enseigne, catégorie.
+     */
     public static Hit match(Recall r, Config c) {
         for (String g : r.gtins) if (c.products.contains(stripZ(g))) return new Hit(r, PRODUIT, "");
+        for (String g : r.gtins) if (c.scans.contains(stripZ(g))) return new Hit(r, SCAN, "");
+        if (!c.variables.isEmpty() && soldInShops(r, c)) {
+            for (String g : r.gtins) { String v = variableKey(g); if (!v.isEmpty() && c.variables.contains(v)) return new Hit(r, VARIABLE, ""); }
+        }
         for (Member m : c.foyer) for (Rule ru : m.rules) if (ru.test(r)) return new Hit(r, FOYER, m.name);
+        Name best = null;
+        double bv = -1;
+        for (Name e : c.names) { double[] s = nameScore(e, r, c); if (s != null && s[1] > bv) { bv = s[1]; best = e; } }
+        if (best != null) return new Hit(r, NOM, best.n);
         for (String k : c.keys) if (soldAt(r.distrib, k, c.brands)) return new Hit(r, ENSEIGNE, k);
         if (!r.cat.isEmpty() && c.cats.contains(ApprocheRules.norm(r.cat))) return new Hit(r, CATEGORIE, "");
         return null;
@@ -202,11 +339,17 @@ public final class VeilleRules {
             if (h != null) out.add(h);
         }
         Collections.sort(out, (a, b) -> {
-            int pa = PRODUIT.equals(a.why) ? 0 : FOYER.equals(a.why) ? 1 : 2, pb = PRODUIT.equals(b.why) ? 0 : FOYER.equals(b.why) ? 1 : 2;
+            int pa = rank(a.why), pb = rank(b.why);
             if (pa != pb) return pa - pb;
             return Long.compare(b.recall.at, a.recall.at);
         });
         return out;
+    }
+
+    static int rank(String why) {
+        if (PRODUIT.equals(why) || SCAN.equals(why)) return 0;
+        if (FOYER.equals(why) || VARIABLE.equals(why) || NOM.equals(why)) return 1;
+        return 2;
     }
 
     public static long newest(List<Recall> recs, long prev) {
@@ -219,14 +362,22 @@ public final class VeilleRules {
 
     public static String title(Hit h, Config c) {
         if (PRODUIT.equals(h.why)) return "Un de vos produits est rappelé";
+        if (SCAN.equals(h.why)) return "Un produit que vous avez scanné est rappelé";
         if (FOYER.equals(h.why)) return "Rappel important pour " + h.key;
+        if (VARIABLE.equals(h.why)) return "Rappel possible : un de vos produits pesés ou à la coupe";
+        if (NOM.equals(h.why)) return "Rappel possible : même nom qu’un de vos produits";
         if (ENSEIGNE.equals(h.why)) return "Nouveau rappel chez " + c.label(h.key);
         return "Nouveau rappel : " + h.recall.cat;
     }
 
-    public static String summaryTitle(List<Hit> hits) {
+    /** Texte de la notification (même formule que hitBody() dans core.js). */
+    public static String body(Hit h) {
+        return h.recall.title + (NOM.equals(h.why) && !h.key.isEmpty() ? " · votre produit : " + h.key : "");
+    }
+
+        public static String summaryTitle(List<Hit> hits) {
         boolean prod = false, foyer = false;
-        for (Hit h : hits) { if (PRODUIT.equals(h.why)) prod = true; if (FOYER.equals(h.why)) foyer = true; }
+        for (Hit h : hits) { if (PRODUIT.equals(h.why) || SCAN.equals(h.why)) prod = true; if (FOYER.equals(h.why)) foyer = true; }
         return hits.size() + " nouveaux rappels vous concernent" + (prod ? ", dont un de vos produits" : foyer ? ", dont un pour votre foyer" : "");
     }
 

@@ -168,8 +168,11 @@ function server(db) {
     let rows = (codes ? db.codes : db.list).slice().sort((a, b) => (a.date_publication < b.date_publication ? 1 : -1));
     const where = u.searchParams.get('where');
     if (where) {
+      const range = where.match(/gtin>=(\d+) and gtin<=(\d+)/), brand = where.match(/search\(marque_produit,"([^"]+)"\)/);
       const wanted = Array.from(where.matchAll(/gtin=(\d+)/g)).map((x) => x[1]);
-      rows = rows.filter((r) => wanted.includes(String(r.gtin)));
+      if (range) rows = rows.filter((r) => r.gtin >= +range[1] && r.gtin <= +range[2]);
+      else if (brand) rows = rows.filter((r) => String(r.marque_produit).toLowerCase().indexOf(brand[1].toLowerCase()) >= 0);
+      else rows = rows.filter((r) => wanted.includes(String(r.gtin)));
     }
     const off = +(u.searchParams.get('offset') || 0), lim = +(u.searchParams.get('limit') || 10);
     return reply({ total_count: rows.length, results: rows.slice(off, off + lim) });
@@ -278,4 +281,70 @@ test('un schéma enregistré par une ancienne version est relu', async () => {
   const s = await AP.loadSchema();
   assert.strictEqual(s.map.gtin, undefined);
   assert.strictEqual(s.map.ident, 'identification_produits');
+});
+
+/* ---------- Détection renforcée (1.14.0) ---------- */
+test('scan récent non suivi : alerte pour un rappel publié après le scan, pas avant', async () => {
+  const code = '3760289220694';
+  const db = { list: [fiche(1, 1)], codes: [Object.assign({}, REAL, { date_publication: new Date(Date.now() - 86400000).toISOString() })] };
+  const srv = server(db);
+  let AP = load(srv.fetchImpl);
+  await AP.kv.set('seen', ['x']);
+  await AP.kv.set('history', [{ code, at: Date.now() - 3 * 86400000 }]);
+  let r = await AP.checkNew();
+  assert.ok(r.watched);
+  assert.deepStrictEqual(plain(r.hits.map((h) => [h.id, h.why])), [['556', ['scan']]]);
+  // Scanné APRÈS la publication : le résultat du scan l'a déjà montré, pas d'alerte.
+  AP = load(server(db).fetchImpl);
+  await AP.kv.set('seen', ['x']);
+  await AP.kv.set('history', [{ code, at: Date.now() - 3600000 }]);
+  r = await AP.checkNew();
+  assert.strictEqual(r.hits.length, 0);
+  // Surveillance désactivée dans Réglages.
+  AP = load(server(db).fetchImpl);
+  await AP.kv.set('seen', ['x']);
+  await AP.kv.set('prefs', { scanDays: 0 });
+  await AP.kv.set('history', [{ code, at: Date.now() - 3 * 86400000 }]);
+  r = await AP.checkNew();
+  assert.strictEqual(r.hits.length, 0);
+});
+
+test('nom écrit à la main : alerte « rappel possible » pour une fiche sans code-barres', async () => {
+  const coupe = fiche(2, 2, { gtin: undefined, identification_produits: '$l1$date limite de consommation$$', marque_produit: 'fromagerie exemple', modeles_ou_references: 'comté aop à la coupe' });
+  const srv = server({ list: [fiche(1, 1), coupe], codes: [] });
+  const AP = load(srv.fetchImpl);
+  await AP.kv.set('seen', ['x']);
+  await AP.kv.set('prefs', { watchNames: ['comté'] });
+  const r = await AP.checkNew();
+  assert.deepStrictEqual(plain(r.hits.map((h) => [h.id, h.why, h.via])), [['1002', ['nom'], 'comté']]);
+  assert.strictEqual(AP.whyText(r.hits[0].why), 'Rappel possible : même nom qu’un de vos produits');
+  assert.match(AP.hitBody(r.hits[0]), /votre produit : comté$/);
+});
+
+test('étiquette de balance : recherche par code article (en ligne et hors ligne)', async () => {
+  const withCk = (b) => { let x = 0; b.split('').reverse().forEach((d, i) => { x += +d * (i % 2 === 0 ? 3 : 1); }); return b + ((10 - (x % 10)) % 10); };
+  const recalled = withCk('212345600000'), mine = withCk('212345601890'), other = withCk('212345700000');
+  const srv = server({ list: [], codes: [Object.assign({}, REAL, { gtin: +recalled, identification_produits: recalled + '$r1$non concerné$$' }),
+    Object.assign({}, REAL, { numero_fiche: 'autre', gtin: +other, identification_produits: other + '$r2$non concerné$$' })] });
+  const AP = load(srv.fetchImpl);
+  const s = await AP.loadSchema();
+  const got = await AP.lookupVariable(s, mine);
+  assert.deepStrictEqual(plain(got.map((r) => r.gtins)), [[recalled]]);
+  assert.ok(srv.calls.some((u) => /gtin%3E%3D2123456000000/.test(u)));
+  assert.deepStrictEqual(plain(await AP.lookupVariable(s, '3760289220694')), []); // code ordinaire : pas de recherche
+  const idx = { map: {} };
+  idx.map[recalled] = [['556', 'Rôti', '2026-12-01', 0, 'Traiteur']];
+  idx.map[other] = [['557', 'Autre', '2026-12-01', 0, '']];
+  assert.deepStrictEqual(plain(AP.lookupIndexVariable(idx, mine).map((r) => r.id)), ['556']);
+});
+
+test('produit scanné avec marque : recherche des rappels sans code-barres de la même marque', async () => {
+  const coupe = fiche(3, 2, { gtin: undefined, identification_produits: '', marque_produit: 'juraflore', modeles_ou_references: 'comté aop 18 mois à la coupe' });
+  const avecCode = fiche(4, 2, { identification_produits: REAL.identification_produits, marque_produit: 'juraflore', modeles_ou_references: 'comté aop 18 mois râpé' });
+  const srv = server({ list: [coupe, avecCode], codes: [] });
+  const AP = load(srv.fetchImpl);
+  const s = await AP.loadSchema();
+  const got = await AP.lookupByName(s, 'Comté AOP 18 mois – Juraflore', '3270190000000');
+  assert.deepStrictEqual(plain(got.map((x) => [x.r.id, x.level])), [['1003', 'forte']]);
+  assert.deepStrictEqual(plain(await AP.lookupByName(s, 'Comté AOP 18 mois', '3270190000000')), []); // marque inconnue : pas de requête
 });

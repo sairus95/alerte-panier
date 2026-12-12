@@ -480,6 +480,44 @@ var AP = (function () {
     });
   }
 
+  // Étiquette à prix ou poids variable : fiches dont un code a le même code article (7 premiers chiffres).
+  function lookupVariable(s, code) {
+    var v = variableKey(code);
+    if (!v) return Promise.resolve([]);
+    return loadSchema(false, 'codes').catch(function () { return s; }).then(function (cs) {
+      var f = cs && cs.map.gtin;
+      if (!f) return [];
+      var t = cs.types[f];
+      var where = t === 'int' || t === 'double' ? f + '>=' + v + '000000 and ' + f + '<=' + v + '999999' : 'startswith(' + f + ',' + q(v) + ')';
+      return query(cs, { where: where, limit: 50 }).then(function (j) {
+        return variableMatches(dedupe((j.results || []).map(function (r) { return toRecall(r, cs); })), code);
+      });
+    });
+  }
+  function lookupIndexVariable(index, code) {
+    var v = variableKey(code), out = [], seen = {};
+    if (!v || !index || !index.map) return out;
+    Object.keys(index.map).forEach(function (k) {
+      if (k.length !== 13 || k.slice(0, 7) !== v || variableKey(k) !== v) return;
+      index.map[k].forEach(function (x) {
+        if (seen[x[0]]) return;
+        seen[x[0]] = 1;
+        out.push({ id: x[0], title: x[1], date: x[2], ended: !!x[3], brand: x[4] || '', gtins: [gtinShow(k)], partial: true });
+      });
+    });
+    return out;
+  }
+  /* Rappels sans code-barres de la même marque qu'un produit scanné (nom Open Food Facts « Nom – Marque »).
+     Une seule requête, sur le jeu « liste » (il contient les fiches sans code-barres). */
+  function lookupByName(s, label, code) {
+    var brand = splitName(label).brand;
+    if (!s || !brand || !nameEntry(label, code)) return Promise.resolve([]);
+    var where = s.map.brand ? 'search(' + s.map.brand + ',' + q(brand) + ')' : q(brand);
+    return query(s, { where: where, limit: 50 }).catch(function () { return query(s, { where: q(brand), limit: 50 }); }).then(function (j) {
+      return nameCandidates((j.results || []).map(function (r) { return toRecall(r, s); }), label, code);
+    });
+  }
+
   /* ---------- Tickets de caisse ----------
      Les libellés d'un ticket sont abrégés et sans code-barres (« FROM FRAIS HERB 150G »).
      On compare donc des mots : un mot abrégé correspond à un mot du rappel s'il en est le début.
@@ -615,6 +653,170 @@ var AP = (function () {
       if (lines.indexOf(clean) < 0) lines.push(clean);
     });
     return { store: store, date: date, lines: lines.slice(0, 80) };
+  }
+
+  /* ---------- Détection renforcée (1.14.0) ----------
+     Trois filets en plus du code-barres exact, tous présentés comme des pistes à vérifier :
+     1. le NOM : un rappel sans code-barres (vrac, coupe, fruits et légumes) dont le nom et la marque
+        ressemblent à un produit suivi, scanné ou écrit à la main ;
+     2. les codes à PRIX OU POIDS VARIABLE (étiquettes de balance, EAN-13 commençant par 2) : seul le code
+        article (7 premiers chiffres) est comparé, le reste change à chaque étiquette ;
+     3. les SCANS RÉCENTS : surveillés 30 jours (réglable) même s'ils ne sont pas suivis. */
+  var DAY = 86400000;
+  var SCAN_DAYS = [30, 60, 90, 0], SCAN_DEFAULT = 30, SHOW_HISTORY = 30, MAX_HISTORY = 200;
+  var MAX_NAMES = 30, MAX_NAME_ENTRIES = 120;
+  var PRODUCT_WHY = ['produit', 'scan', 'variable', 'nom'];
+
+  // Code article d'une étiquette à prix ou poids variable, '' sinon. Code article tout à zéro : ignoré (code factice).
+  function variableKey(code) {
+    var k = stripZ(code);
+    if (k.length !== 13 || k.charAt(0) !== '2' || !validGTIN(k) || /^0+$/.test(k.slice(1, 7))) return '';
+    return k.slice(0, 7);
+  }
+  function variableMatches(recs, code) {
+    var v = variableKey(code);
+    return v ? (recs || []).filter(function (r) { return (r.gtins || []).some(function (g) { return variableKey(g) === v; }); }) : [];
+  }
+
+  function scanDays(prefs) { var d = prefs && prefs.scanDays; return SCAN_DAYS.indexOf(d) >= 0 ? d : SCAN_DEFAULT; }
+  // Scans encore surveillés (moins de N jours).
+  function recentScans(history, prefs, now) {
+    var days = scanDays(prefs), lim = (now || Date.now()) - days * DAY;
+    if (!days) return [];
+    return (history || []).filter(function (h) { return h && stripZ(h.code) && (h.at || 0) >= lim; });
+  }
+  // Historique : les 30 derniers scans affichés, plus ceux encore surveillés (200 au plus).
+  function keepHistory(history, prefs, now) {
+    var lim = (now || Date.now()) - scanDays(prefs) * DAY;
+    return (history || []).filter(function (h, i) { return i < SHOW_HISTORY || (h.at || 0) >= lim; }).slice(0, MAX_HISTORY);
+  }
+  function addScan(history, code, prefs, now) {
+    now = now || Date.now();
+    var k = stripZ(code), prev = null;
+    var rest = (history || []).filter(function (h) { if (stripZ(h.code) === k) { prev = h; return false; } return true; });
+    return keepHistory([{ code: String(code), at: now, name: prev ? prev.name || '' : '' }].concat(rest), prefs, now);
+  }
+  // Un scan ne déclenche une alerte que pour un rappel publié APRÈS lui (avant, le résultat du scan l'a montré).
+  function afterScan(r, at) { var d = parseDate(r && r.date); return !d || !at || d.getTime() > at; }
+
+  // Nom d'Open Food Facts enregistré au scan : « Nom – Marque ».
+  function splitName(label) {
+    var s = String(label || '').trim(), i = s.lastIndexOf(' – ');
+    return i > 0 ? { name: s.slice(0, i).trim(), brand: s.slice(i + 3).trim() } : { name: s, brand: '' };
+  }
+  /* Entrée comparable (partagée avec la veille Android) : n libellé, t mots, w poids (0,5 pour un mot faible),
+     b mots de la marque connue, c 1 si le produit a un code-barres. */
+  function nameEntry(label, code) {
+    var sp = code ? splitName(label) : { name: String(label || '').trim(), brand: '' };
+    var t = ticketTokens(sp.name + ' ' + sp.brand);
+    if (!t.length) return null;
+    return { n: String(label || '').trim().slice(0, 80), t: t, w: t.map(function (x) { return WEAK[x] ? 0.5 : 1; }),
+      b: sp.brand ? ticketTokens(sp.brand) : [], c: code ? 1 : 0 };
+  }
+  /* Ressemblance entre une entrée et une fiche, ou null.
+     - Produit avec code-barres et fiche avec codes-barres : le code a déjà tranché, pas de comparaison de nom.
+     - Deux marques connues et différentes : aucune correspondance.
+     - Au moins deux mots en commun et 60 % des mots de l'un ou de l'autre ; un seul mot suffit pour un nom
+       écrit à la main d'un seul mot (« comté »).
+     « forte » si la marque fait partie des mots retrouvés. Jamais une certitude. */
+  function nameScore(e, r) {
+    if (!e || !r || !e.t || !e.t.length) return null;
+    if (e.c && r.gtins && r.gtins.length) return null;
+    var rt = recallTokens(r);
+    if (!rt.all.length) return null;
+    if (e.b.length && rt.brand.length && !e.b.some(function (w) { return rt.brand.some(function (x) { return tokMatch(w, x); }); })) return null;
+    var tot = 0, got = 0, brandHit = false, rtot = 0, rgot = 0;
+    e.t.forEach(function (t, i) {
+      tot += e.w[i];
+      if (rt.all.some(function (x) { return tokMatch(t, x); })) {
+        got += e.w[i];
+        if (rt.brand.some(function (x) { return tokMatch(t, x); })) brandHit = true;
+      }
+    });
+    rt.all.forEach(function (x) {
+      var w = WEAK[x] ? 0.5 : 1;
+      rtot += w;
+      if (e.t.some(function (t) { return tokMatch(t, x); })) rgot += w;
+    });
+    var ratio = Math.max(got / tot, rtot ? rgot / rtot : 0);
+    var ok = (got >= 2 && ratio >= 0.6) || (!e.c && e.t.length === 1 && e.t[0].length >= 4 && got >= 1);
+    return ok ? { level: brandHit && got >= 2 ? 'forte' : 'possible', v: got + ratio } : null;
+  }
+  // Fiches en cours au nom proche d'un libellé, les plus ressemblantes d'abord.
+  function nameCandidates(recs, label, code) {
+    var e = nameEntry(label, code), out = [];
+    if (!e) return out;
+    dedupe(recs || []).forEach(function (r) {
+      if (r.ended) return;
+      var s = nameScore(e, r);
+      if (s) out.push({ r: r, level: s.level, v: s.v });
+    });
+    return out.sort(function (a, b) { return b.v - a.v; });
+  }
+  function cleanNames(list) {
+    var out = [];
+    (list || []).forEach(function (n) {
+      var s = String(n || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (s && nameEntry(s, '') && !out.some(function (x) { return norm(x) === norm(s); })) out.push(s);
+    });
+    return out.slice(0, MAX_NAMES);
+  }
+
+  // Ce qui est comparé à chaque fiche : produits suivis, scans récents, codes article, noms.
+  function watchSets(products, history, prefs, now) {
+    prefs = prefs || {};
+    var prod = new Set(), scans = new Map(), vkeys = new Map(), names = [], recent = recentScans(history, prefs, now);
+    function addVar(k, label) { var v = variableKey(k); if (v && !vkeys.has(v)) vkeys.set(v, label || gtinShow(k)); }
+    function addName(label, code) {
+      if (names.length >= MAX_NAME_ENTRIES) return;
+      var e = nameEntry(label, code);
+      if (e && !names.some(function (x) { return x.n === e.n; })) names.push(e);
+    }
+    (products || []).forEach(function (p) { var k = stripZ(p && p.code); if (k) { prod.add(k); addVar(k, p.name); } });
+    recent.forEach(function (h) {
+      var k = stripZ(h.code);
+      if (prod.has(k)) return;
+      if (!scans.has(k)) scans.set(k, h.at || 0);
+      addVar(k, h.name);
+    });
+    cleanNames(prefs.watchNames).forEach(function (n) { addName(n, ''); });
+    (products || []).forEach(function (p) { if (p && p.name) addName(p.name, p.code); });
+    recent.forEach(function (h) { if (h.name) addName(h.name, h.code); });
+    return { prod: prod, scans: scans, vkeys: vkeys, names: names };
+  }
+  /* Raison « produit » d'une fiche : produit suivi > scan récent > code article > nom. null si aucune.
+     Code article : codes internes à chaque enseigne, donc ignoré pour une fiche vendue seulement ailleurs. */
+  function productHit(r, w, keys) {
+    if (!r || !w) return null;
+    var gs = r.gtins || [], i, k, v, best = null;
+    for (i = 0; i < gs.length; i++) if (w.prod.has(stripZ(gs[i]))) return { why: 'produit' };
+    for (i = 0; i < gs.length; i++) { k = stripZ(gs[i]); if (w.scans.has(k)) return { why: 'scan', at: w.scans.get(k) }; }
+    if (!keys || !keys.length || storeRank(r, keys) > 0) {
+      for (i = 0; i < gs.length; i++) { v = variableKey(gs[i]); if (v && w.vkeys.has(v)) return { why: 'variable', via: w.vkeys.get(v) }; }
+    }
+    w.names.forEach(function (e) {
+      var s = nameScore(e, r);
+      if (s && (!best || s.v > best.v)) best = { why: 'nom', via: e.n, level: s.level, v: s.v };
+    });
+    return best;
+  }
+
+  // Titre d'une alerte (application, service worker, notifications) : mêmes formules que VeilleRules.title().
+  function whyText(w) {
+    w = w || [];
+    var has = function (x) { return w.indexOf(x) >= 0; };
+    return has('europe') ? 'Un de vos produits est signalé dangereux en Europe'
+      : has('lot') ? 'Fiche mise à jour : votre lot est concerné'
+      : has('produit') ? 'Un de vos produits est rappelé'
+      : has('scan') ? 'Un produit que vous avez scanné est rappelé'
+      : has('foyer') ? 'Rappel important pour votre foyer'
+      : has('variable') ? 'Rappel possible : un de vos produits pesés ou à la coupe'
+      : has('nom') ? 'Rappel possible : même nom qu’un de vos produits'
+      : has('ticket') ? 'Un rappel pourrait concerner un de vos achats'
+      : has('enseigne') ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
+  }
+  function hitBody(h) {
+    return h.title + (h.lot ? ' · lot ' + h.lot : '') + (h.via ? ' · votre produit : ' + h.via : '');
   }
 
 
@@ -826,9 +1028,18 @@ var AP = (function () {
   }
 
   /* ---------- Vérification des nouveaux rappels (app + arrière-plan) ---------- */
-  function reasons(r, prefs, prodSet, tickets) {
+  // w (watchSets) : détection renforcée ; info reçoit le produit concerné (« via ») pour un code article ou un nom.
+  function reasons(r, prefs, prodSet, tickets, w, info) {
     var why = [];
-    if (prefs.alertProducts !== false && matchesProducts(r, prodSet)) why.push('produit');
+    if (prefs.alertProducts !== false) {
+      if (w) {
+        var ph = productHit(r, w, storeKeys(prefs));
+        if (ph && !(ph.why === 'scan' && !afterScan(r, ph.at))) {
+          why.push(ph.why);
+          if (info && ph.via) info.via = ph.via;
+        }
+      } else if (matchesProducts(r, prodSet)) why.push('produit');
+    }
     if (prefs.alertTickets !== false && (tickets || []).some(function (t) { return ticketMatch(t, r); })) why.push('ticket');
     var keys = storeKeys(prefs);
     if (prefs.alertStores !== false && keys.some(function (k) { return soldAt(r, k); })) why.push('enseigne');
@@ -1155,12 +1366,14 @@ var AP = (function () {
      enseignes et catégories suivies. Rien ne quitte le téléphone (une requête anonyme à RappelConso). */
   function veilleConfig(prefs, products, history, sync, latest) {
     prefs = prefs || {};
-    var codes = [];
-    (products || []).concat(history || []).forEach(function (p) {
+    var codes = [], w = watchSets(products, history, prefs);
+    (products || []).forEach(function (p) {
       var k = stripZ(p && p.code);
       if (k && codes.indexOf(k) < 0) codes.push(k);
     });
-    var keys = prefs.alertStores === false ? [] : storeKeys(Object.assign({}, prefs, { here: null }));
+    var shops = storeKeys(Object.assign({}, prefs, { here: null }));
+    var keys = prefs.alertStores === false ? [] : shops;
+    var off = prefs.alertProducts === false;
     var labels = {};
     keys.forEach(function (k) { labels[k] = enseigneLabel(k); });
     var foyer = prefs.alertFoyer === false ? [] : (prefs.profiles || []).filter(function (p) { return p && !p.paused; }).map(function (p) {
@@ -1170,7 +1383,11 @@ var AP = (function () {
     return {
       enabled: !!prefs.notif && prefs.bgCheck !== false,
       foyer: foyer,
-      products: prefs.alertProducts === false ? [] : codes.slice(0, 600),
+      products: off ? [] : codes.slice(0, 600),
+      // 1.14.0 : scans récents (non suivis), noms comparables et mots ignorés, enseignes pour les codes article.
+      scans: off ? [] : Array.from(w.scans.keys()).slice(0, 200),
+      names: off ? [] : w.names,
+      stop: Object.keys(STOP), weak: Object.keys(WEAK), shops: shops,
       keys: keys, labels: labels,
       cats: prefs.alertCats === false ? [] : (prefs.cats || []).slice(),
       brands: ENSEIGNES.map(function (e) { return [e[0], e[1], e[2].source]; }),
@@ -1265,6 +1482,21 @@ var AP = (function () {
     });
     return { hits: hits, updates: updates, versions: nv };
   }
+  // Scans récents trouvés par la surveillance ciblée : alerte pour une fiche publiée après le scan.
+  function compareScans(scans, watched, prefs, alerted, prodSet) {
+    var hits = [], now = Date.now();
+    if (prefs.alertProducts === false) return hits;
+    (scans || []).forEach(function (h) {
+      var k = stripZ(h.code);
+      if (prodSet && prodSet.has(k)) return;
+      (watched || []).forEach(function (r) {
+        if (alerted.has(r.id) || !afterScan(r, h.at) || !r.gtins.some(function (g) { return stripZ(g) === k; })) return;
+        alerted.add(r.id);
+        hits.push({ id: r.id, title: r.title, why: ['scan'], at: now, read: false, recall: r });
+      });
+    });
+    return hits;
+  }
   function applyUpdates(products, updates) {
     var by = {};
     updates.forEach(function (u) { by[stripZ(u.code)] = u; });
@@ -1290,24 +1522,28 @@ var AP = (function () {
       .then(function (v) {
         var s = v[0], seen = new Set(v[1] || []), prefs = v[2] || {}, products = v[3] || [], alerts = v[5] || [];
         var tickets = activeTickets(v[6]), sync = Object.assign({}, v[7] || {}), versions = v[8] || {};
-        var prodSet = new Set(products.map(function (p) { return stripZ(p.code); }));
-        (v[4] || []).forEach(function (h) { prodSet.add(stripZ(h.code)); });
+        var ws = watchSets(products, v[4], prefs), prodSet = ws.prod, scans = recentScans(v[4], prefs);
+        // Surveillance ciblée : produits suivis d'abord, puis scans récents (120 codes au plus).
         return fetchRecent(s, sync.last).then(function (got) {
-          return watchProducts(products, opts.force, sync.watchAt).catch(function () { return null; }).then(function (watched) {
+          return watchProducts(products.concat(scans), opts.force, sync.watchAt).catch(function () { return null; }).then(function (watched) {
             var recs = got.page, pool = dedupe(recs.concat(got.extra));
             var first = seen.size === 0, alerted = new Set(alerts.map(function (a) { return a.id; })), hits = [];
+            var mineOnly = function (w) { return PRODUCT_WHY.indexOf(w) >= 0; };
             pool.forEach(function (r) {
               if (alerted.has(r.id)) return;
-              var why = reasons(r, prefs, prodSet, tickets);
+              var info = {}, why = reasons(r, prefs, prodSet, tickets, ws, info);
               // Premier lancement : on n'alerte que sur les produits et les achats de l'utilisateur.
-              if (first) why = why.filter(function (w) { return w === 'produit' || w === 'ticket'; });
-              else if (seen.has(r.id)) why = why.filter(function (w) { return w === 'produit'; });
-              if (why.length) { alerted.add(r.id); hits.push({ id: r.id, title: r.title, why: why, at: Date.now(), read: false, recall: r }); }
+              if (first) why = why.filter(function (w) { return mineOnly(w) || w === 'ticket'; });
+              else if (seen.has(r.id)) why = why.filter(mineOnly);
+              if (why.length) {
+                alerted.add(r.id);
+                hits.push(Object.assign({ id: r.id, title: r.title, why: why, at: Date.now(), read: false, recall: r }, info.via ? { via: info.via } : {}));
+              }
             });
             var updates = [], writes = [];
             if (watched) {
               var w = compareWatched(products, watched, versions, prefs, alerted);
-              hits = hits.concat(w.hits); updates = w.updates;
+              hits = hits.concat(w.hits, compareScans(scans, watched, prefs, alerted, prodSet)); updates = w.updates;
               sync.watchAt = Date.now();
               writes.push(kv.set('versions', Object.assign({}, versions, w.versions)));
               writes.push(kv.set('products', applyUpdates(products, updates)));
@@ -1670,7 +1906,13 @@ var AP = (function () {
     guideSteps: guideSteps, shareText: shareText,
     OVERPASS_SERVERS: OVERPASS_SERVERS, overpassRegional: overpassRegional, overpassRetryable: overpassRetryable, overpassAnswer: overpassAnswer, textSnippet: textSnippet,
     UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
-    releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate
+    releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate,
+    SCAN_DAYS: SCAN_DAYS, SHOW_HISTORY: SHOW_HISTORY, MAX_HISTORY: MAX_HISTORY, MAX_NAMES: MAX_NAMES,
+    variableKey: variableKey, variableMatches: variableMatches, lookupVariable: lookupVariable, lookupIndexVariable: lookupIndexVariable,
+    scanDays: scanDays, recentScans: recentScans, keepHistory: keepHistory, addScan: addScan, afterScan: afterScan,
+    splitName: splitName, nameEntry: nameEntry, nameScore: nameScore, nameCandidates: nameCandidates, cleanNames: cleanNames,
+    lookupByName: lookupByName, watchSets: watchSets, productHit: productHit, compareScans: compareScans,
+    whyText: whyText, hitBody: hitBody, recallTokens: recallTokens
   };
 })();
 if (typeof self !== 'undefined') self.AP = AP;

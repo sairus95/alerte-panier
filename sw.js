@@ -4,7 +4,7 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.13.1';
+const VERSION = 'lotcheck-v1.14.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'lib/jsbarcode.min.js', 'lib/qrcode.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
@@ -49,13 +49,7 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
-function whyText(w) {
-  return w.indexOf('europe') >= 0 ? 'Un de vos produits est signalé dangereux en Europe'
-    : w.indexOf('lot') >= 0 ? 'Fiche mise à jour : votre lot est concerné'
-    : w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
-    : w.indexOf('ticket') >= 0 ? 'Un rappel pourrait concerner un de vos achats'
-    : w.indexOf('enseigne') >= 0 ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
-}
+const whyText = AP.whyText;
 
 async function backgroundCheck() {
   const r = await AP.checkNew();
@@ -63,7 +57,7 @@ async function backgroundCheck() {
   const prefs = r.prefs || {};
   if (prefs.notif) {
     await Promise.all(r.hits.slice(0, 3).map((h) => self.registration.showNotification(whyText(h.why), {
-      body: h.title + (h.lot ? ' · lot ' + h.lot : ''), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id }
+      body: AP.hitBody(h), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id }
     })));
   }
   const clients = await self.clients.matchAll({ type: 'window' });

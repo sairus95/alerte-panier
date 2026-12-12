@@ -41,9 +41,13 @@
     return 'le ' + new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
   }
   const fmtTime = (ts) => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const saveP = () => { kv.set('prefs', S.prefs); veilleSync(); };
+  const saveP = () => { watchC = null; kv.set('prefs', S.prefs); veilleSync(); };
   const reg = (r) => { if (r && r.id) S.byId.set(r.id, r); };
   const myCodes = () => new Set(S.products.map((p) => AP.stripZ(p.code)));
+  // Détection renforcée (1.14.0) : produits suivis, scans récents, codes article, noms. Recalculé après chaque changement.
+  let watchC = null;
+  const watch = () => watchC || (watchC = AP.watchSets(S.products, S.history, S.prefs));
+  const softHit = (r) => { const h = AP.productHit(r, watch(), AP.storeKeys(S.prefs)); return h && h.why !== 'produit' ? h : null; };
   function setNet(mode) {
     S.mode = mode;
     $('#net').textContent = mode === 'demo' ? 'Aperçu' : mode === 'offline' ? 'Hors ligne' : 'En direct';
@@ -170,7 +174,10 @@
       mk(5, { ago: 4, title: 'Chargeur secteur USB-C 20 W', cat: 'Appareils électriques, outils', brand: 'Exemple Tech', models: 'CH-20C', lot: 'Numéros de série commençant par 2506', motif: 'Échauffement anormal en cours de charge', risques: 'Incendie, brûlures', conduite: 'Débrancher et ne plus utiliser. Rapporter au magasin pour remboursement.', distrib: 'Action, Gifi' }),
       mk(6, { ago: 5, title: 'Steak haché 5 % MG – 2 × 125 g', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Boucherie', models: 'Steak haché pur bœuf', lot: '2511-0457$Date limite de consommation$30/11/2026', motif: 'Présence possible d’E. coli producteurs de shigatoxines (STEC)', risques: 'Escherichia coli STEC', precos: 'En cas de diarrhée, surtout chez l’enfant, consulter rapidement un médecin.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Auchan, Super U, Hyper U', temp: 'Entre 0 et 4 °C' }),
       mk(7, { ago: 9, title: 'Croquettes pour chat adulte 2 kg', cat: 'Aliments pour animaux', brand: 'Exemple Animaux', models: 'Croquettes poulet', lot: 'C2507$Date de durabilité minimale$01/2027', motif: 'Teneur excessive en vitamine D', risques: 'Troubles de santé chez l’animal', conduite: 'Ne plus donner à votre animal. Rapporter le produit.', distrib: 'Maxi Zoo' }),
-      mk(8, { ago: 40, title: 'Casque de vélo enfant taille S', cat: 'Sports-loisirs', brand: 'Exemple Sport', models: 'Réf. KID-S', lot: 'Lots 2024-30 à 2024-44', motif: 'Non conforme à la norme de sécurité', risques: 'Blessures à la tête en cas de chute', conduite: 'Ne plus utiliser. Remboursement en magasin.', distrib: 'Decathlon', fin: day(5), ended: true })
+      mk(8, { ago: 40, title: 'Casque de vélo enfant taille S', cat: 'Sports-loisirs', brand: 'Exemple Sport', models: 'Réf. KID-S', lot: 'Lots 2024-30 à 2024-44', motif: 'Non conforme à la norme de sécurité', risques: 'Blessures à la tête en cas de chute', conduite: 'Ne plus utiliser. Remboursement en magasin.', distrib: 'Decathlon', fin: day(5), ended: true }),
+      // 1.14.0 : rappel sans code-barres (à la coupe) et étiquette de balance (prix variable).
+      mk(9, { ago: 1, gtins: [], ident: '', title: 'Comté AOP au lait cru à la coupe', cat: 'Alimentation', subcat: 'Lait et produits laitiers', brand: 'Fromagerie Exemple', models: 'Comté AOP 18 mois', lot: [], motif: 'Présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)', precos: 'Les personnes qui ont consommé ce produit et qui présentent de la fièvre doivent consulter leur médecin en lui signalant cette consommation.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Rayons coupe de nombreux magasins', temp: 'Entre 0 et 4 °C' }),
+      mk(10, { ago: 2, gtins: [ck('212345600000')], ident: ck('212345600000') + '$R4471$Date limite de consommation$20/12/2026', title: 'Rôti de porc cuit au rayon traiteur', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Traiteur', models: 'Rôti de porc cuit tranché', lot: [], motif: 'Présence possible de Salmonella', risques: 'Salmonella spp', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Tous distributeurs', temp: 'Entre 0 et 4 °C' })
     ];
   }
   function enterDemo(auto) {
@@ -185,7 +192,10 @@
     const hint = $('#demoHint');
     if (!hint) {
       const p = document.createElement('p'); p.className = 'muted'; p.id = 'demoHint';
-      p.innerHTML = 'Code d’exemple à essayer : <button class="chip" type="button" data-try="' + S.demo[0].gtins[0] + '">' + S.demo[0].gtins[0] + '</button>';
+      const ck = (b) => { let x = 0; b.split('').reverse().forEach((d, i) => { x += +d * (i % 2 === 0 ? 3 : 1); }); return b + ((10 - (x % 10)) % 10); };
+      const pese = ck('212345601890'); // même article que la fiche d'exemple 10, autre prix
+      p.innerHTML = 'Codes d’exemple à essayer : <button class="chip" type="button" data-try="' + S.demo[0].gtins[0] + '">' + S.demo[0].gtins[0] + '</button> ' +
+        '<button class="chip" type="button" data-try="' + pese + '">' + pese + ' (pesé)</button>';
       $('#manual').after(p);
     }
     $('#tkDemo').hidden = false;
@@ -226,14 +236,16 @@
   function card(r, keys) {
     const at = keys.filter((k) => AP.soldAt(r, k));
     const mine = AP.matchesProducts(r, myCodes());
+    const soft = mine ? null : softHit(r);
     const fo = AP.foyerHits(r, S.prefs.profiles);
     const img = S.mode === 'live' ? safeUrl(r.images && r.images[0]) : '';
     const meta = [r.brand, fmtDate(r.date)].filter(Boolean).join(' · ');
-    return '<article class="card' + (mine || at.length || (fo[0] && fo[0].level === 'haute') ? ' hot' : '') + '" role="button" tabindex="0" data-id="' + esc(r.id) + '">' +
+    return '<article class="card' + (mine || (soft && soft.why === 'scan') || at.length || (fo[0] && fo[0].level === 'haute') ? ' hot' : '') + '" role="button" tabindex="0" data-id="' + esc(r.id) + '">' +
       '<div><span class="tag">' + esc(r.cat || 'Rappel') + '</span><h3>' + esc(r.title) + '</h3>' +
       (meta ? '<p class="meta">' + esc(meta) + '</p>' : '') +
       (r.motif ? '<p class="motif">' + esc(r.motif) + '</p>' : '') +
       '<div class="badges">' + (mine ? '<span class="badge fill">Dans mes produits</span>' : '') +
+      (soft ? '<span class="badge ' + (soft.why === 'scan' ? 'fill' : 'grey') + '">' + (soft.why === 'scan' ? 'Scanné récemment' : soft.why === 'variable' ? 'Même code article qu’un de mes produits' : 'Nom proche d’un de mes produits') + '</span>' : '') +
       fo.map((h) => '<span class="badge ' + (h.level === 'haute' ? 'fill' : 'grey') + '">' + (h.level === 'haute' ? 'Pour ' : 'À noter pour ') + esc(h.name) + '</span>').join('') +
       at.map((k) => '<span class="badge red">Chez ' + esc(AP.enseigneLabel(k)) + '</span>').join('') +
       (r.ended ? '<span class="badge grey">' + (r.finUnknown ? 'Fin non communiquée' : 'Procédure terminée') + '</span>' : '<span class="badge red">Rappel en cours</span>') +
@@ -329,19 +341,12 @@
   }
 
   /* ---------- Alertes ---------- */
-  function whyText(w) {
-    return w.indexOf('europe') >= 0 ? 'Un de vos produits est signalé dangereux en Europe'
-      : w.indexOf('lot') >= 0 ? 'Fiche mise à jour : votre lot est concerné'
-      : w.indexOf('produit') >= 0 ? 'Un de vos produits est rappelé'
-      : w.indexOf('foyer') >= 0 ? 'Rappel important pour votre foyer'
-      : w.indexOf('ticket') >= 0 ? 'Un rappel pourrait concerner un de vos achats'
-      : w.indexOf('enseigne') >= 0 ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
-  }
+  const whyText = AP.whyText;
   function renderAlerts() {
     const unread = S.alerts.filter((a) => !a.read);
     $('#dot').hidden = !unread.length;
     $('#alerts').innerHTML = unread.slice(0, 4).map((a) =>
-      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(a.title + (a.lot ? ' · lot ' + a.lot : '')) + '</span></div></button>'
+      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(AP.hitBody(a)) + '</span></div></button>'
     ).join('') + (unread.length ? '<div class="alerts-foot"><button class="linkbtn" type="button" id="readAll">Tout marquer comme lu</button></div>' : '');
   }
   function markRead(id) {
@@ -355,7 +360,7 @@
     if (LN) { if (S.prefs.notif) nativeNotify(hits); return; }
     if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
     hits.slice(0, 3).forEach((h) => {
-      const opt = { body: h.title + (h.lot ? ' · lot ' + h.lot : ''), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
+      const opt = { body: AP.hitBody(h), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
       const t = whyText(h.why);
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(t, opt)).catch(() => {});
       else { try { new Notification(t, opt); } catch (e) { /* non pris en charge */ } }
@@ -530,7 +535,7 @@
     S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a]));
     // Un produit suivi signalé dans l'UE : alerte, une seule fois par alerte.
     const done = new Set((await kv.get('euAlerted')) || []);
-    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products, done);
+    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products.concat(AP.recentScans(S.history, S.prefs)), done);
     if (hits.length) {
       kv.set('euAlerted', Array.from(done).slice(-800));
       S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -846,8 +851,22 @@
       if (S.index) { recs = AP.lookupIndex(S.index, code); how = 'index'; }
       else how = 'none';
     }
+    // Étiquette à prix ou poids variable (1.14.0) : même code article, prix ou poids différent.
+    let vrecs = [];
+    if (!recs.length && AP.variableKey(code)) {
+      try {
+        if (S.mode === 'demo') vrecs = AP.variableMatches(S.demo, code);
+        else if (how === 'live' && S.schema) vrecs = await AP.lookupVariable(S.schema, code);
+        else if (S.index) vrecs = AP.lookupIndexVariable(S.index, code);
+      } catch (e) { if (S.index) vrecs = AP.lookupIndexVariable(S.index, code); }
+      vrecs.forEach((r) => { if (!r.partial) reg(r); });
+    }
+    const varBlock = vrecs.length ? '<h3 class="h2">Même code article : rappel possible</h3>' +
+      '<p class="callout">Étiquette de balance (prix ou poids variable) : les 7 premiers chiffres du code, qui désignent l’article, sont les mêmes que ' +
+      (vrecs.length > 1 ? 'sur ces fiches' : 'sur cette fiche') + '. Ces codes sont propres à chaque enseigne : vérifiez que le magasin, le produit et le lot correspondent.</p>' +
+      vrecs.map((r) => card(r, AP.storeKeys(S.prefs))).join('') : '';
     const eu = (await euP) || [];
-    if (how === 'none' && !eu.length) { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans Réglages pour vérifier sans réseau.'); return; }
+    if (how === 'none' && !eu.length && !vrecs.length) { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans Réglages pour vérifier sans réseau.'); return; }
     recs.forEach((r) => { if (!r.partial) reg(r); });
     if (how !== 'none') setStatus(code, recs.length ? 'rappel' : 'ok');
     const euBlock = eu.length ? '<h3 class="h2">Signalé dangereux dans l’Union européenne</h3>' +
@@ -870,14 +889,34 @@
       box.innerHTML = resBox('bad', 'i-alert', 'Produit signalé dangereux en Europe', 'Code <span class="code">' + esc(code) + '</span>',
         name + warn + '<p>' + (how === 'none' ? 'Vérification RappelConso impossible hors ligne. ' : 'Aucune fiche RappelConso en France, mais ') +
         'ce code-barres figure dans une alerte européenne. Le produit n’est pas forcément vendu en France : vérifiez la marque, le modèle et le lot.</p>' +
-        eu.map(euCard).join('') + followBtn(code));
+        eu.map(euCard).join('') + varBlock + '<div id="resNames"></div>' + followBtn(code));
+    } else if (vrecs.length) {
+      box.innerHTML = resBox('warn', 'i-alert', 'Rappel possible pour ce produit pesé', 'Code <span class="code">' + esc(code) + '</span>',
+        name + '<p>Aucune fiche ne porte exactement ce code-barres' + (how === 'none' ? ' (vérification hors ligne impossible)' : '') + ', mais une fiche cite le même article.</p>' + varBlock + '<div id="resNames"></div>' + followBtn(code));
     } else {
       const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
       box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
-        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + followBtn(code));
+        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + '<div id="resNames"></div>' + followBtn(code));
     }
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    fetchName(code);
+    // Rappels sans code-barres au nom proche : seulement si aucune fiche ne porte ce code.
+    fetchName(code).then((nm) => { if (!recs.length) nameHints(code, nm); });
+  }
+  async function nameHints(code, label) {
+    const box = $('#resNames');
+    if (!box || !label || $('#code').value !== code) return;
+    let found = AP.nameCandidates(Array.from(S.byId.values()), label, code);
+    if (S.mode === 'live' && S.schema) {
+      try { found = found.concat(await AP.lookupByName(S.schema, label, code)); } catch (e) { /* facultatif */ }
+    }
+    const seen = new Set();
+    found = found.filter((x) => !seen.has(x.r.id) && seen.add(x.r.id)).sort((a, b) => b.v - a.v).slice(0, 3);
+    if (!found.length || !document.body.contains(box)) return;
+    found.forEach((x) => reg(x.r));
+    box.innerHTML = '<h3 class="h2">Rappel sans code-barres au nom proche</h3>' +
+      '<p class="callout">Ces fiches ne citent aucun code-barres, mais leur nom ' + (found.some((x) => x.level === 'forte') ? 'et leur marque ressemblent' : 'ressemble') +
+      ' à « ' + esc(label) + ' ». Ce n’est pas une certitude : comparez le produit, la marque, le lot et la date avec la fiche.</p>' +
+      found.map((x) => card(x.r, AP.storeKeys(S.prefs))).join('');
   }
   function nameOf(code) {
     const k = AP.stripZ(code);
@@ -885,19 +924,21 @@
     return p && p.name ? p.name : '';
   }
   async function fetchName(code) {
-    if (S.mode !== 'live' || nameOf(code)) return;
+    if (S.mode !== 'live' || nameOf(code)) return nameOf(code);
     try {
       const j = await AP.getJSON('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_fr,brands', 8000);
       const p = j && j.product; if (!p) return;
       const name = [p.product_name_fr || p.product_name, (p.brands || '').split(',')[0]].filter(Boolean).join(' – ');
-      if (!name) return;
+      if (!name) return '';
       const k = AP.stripZ(code);
       S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
       S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
       kv.set('history', S.history); kv.set('products', S.products);
       const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
       renderProducts();
-    } catch (e) { /* nom facultatif */ }
+      veilleSync();
+      return name;
+    } catch (e) { return ''; /* nom facultatif */ }
   }
 
   /* ---------- Ticket de caisse ---------- */
@@ -1369,8 +1410,9 @@
   /* ---------- Mes produits ---------- */
   function addHistory(code) {
     const k = AP.stripZ(code), prev = S.history.find((h) => AP.stripZ(h.code) === k);
-    S.history = [{ code: code, at: Date.now(), name: prev ? prev.name : '' }].concat(S.history.filter((h) => AP.stripZ(h.code) !== k)).slice(0, 30);
+    S.history = AP.addScan(S.history, code, S.prefs);
     kv.set('history', S.history); renderProducts();
+    if (!prev || !AP.recentScans([prev], S.prefs).length) veilleSync();
   }
   function follow(code, name) {
     const k = AP.stripZ(code);
@@ -1392,9 +1434,17 @@
     return p.status;
   }
   function renderProducts() {
+    watchC = null;
     const followed = new Set(S.products.map((p) => AP.stripZ(p.code)));
-    $('#products').innerHTML = S.products.length ? S.products.map((p) => {
+    const items = (S.latest && S.latest.items) || [], keys = AP.storeKeys(S.prefs);
+    $('#products').innerHTML = S.products.length ? S.products.map((p, i) => {
       const st = statusOf(p);
+      // Piste par le code article ou le nom (rappels en cours chargés), si aucun rappel ne porte ce code.
+      let soft = null;
+      if (st !== 'rappel' && i < 100) {
+        const w1 = AP.watchSets([p], [], {});
+        items.some((r) => { if (r.ended) return false; const h = AP.productHit(r, w1, keys); if (h && h.why !== 'produit') soft = { h, r }; return !!soft; });
+      }
       const lc = st === 'rappel' && p.lotCheck ? p.lotCheck : null;
       const LV = { concerne: 'concerné par le rappel', probable: 'peut-être concerné', absent: 'absent de la fiche de rappel', sanslot: 'fiche sans lot précis : concerné' };
       const txt = lc && LV[lc.verdict] ? 'Rappel pour ce code-barres · votre lot ' + (lc.lot || lc.date) + ' : ' + LV[lc.verdict] +
@@ -1403,18 +1453,62 @@
         : st === 'ok' ? 'Aucun rappel officiel connu · vérifié ' + fmtAgo(p.checked) : 'Pas encore vérifié';
       const eu = S.eu ? AP.euByCode(S.eu, p.code) : [];
       return '<div class="prod' + ((st === 'rappel' && !(lc && lc.verdict === 'absent')) || eu.length ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small>' +
-        (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') + '</div>' +
+        (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') +
+        (soft ? '<small><button class="linkbtn" type="button" data-id="' + esc(soft.r.id) + '">' + (soft.h.why === 'variable' ? 'Rappel possible (même code article)' : 'Rappel possible au nom proche') + ' : ' + esc(soft.r.title) + '</button></small>' : '') + '</div>' +
         '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
         '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
     }).join('') : '<div class="empty"><p>Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit » : vous serez alerté s’il est rappelé plus tard.</p>' +
       '<a class="btn primary" href="#scanner"><svg class="ico"><use href="#i-scan"/></svg><span>Scanner un produit</span></a></div>';
     $('#checkAll').hidden = !S.products.length;
-    $('#history').innerHTML = S.history.length ? S.history.map((h) =>
+    const days = AP.scanDays(S.prefs);
+    $('#scanInfo').textContent = days ? 'Surveillés ' + days + ' jours : vous serez prévenu si l’un d’eux est rappelé ensuite, même sans le suivre.' : 'Scans récents non surveillés (Réglages → Alertes).';
+    renderNames();
+    $('#history').innerHTML = S.history.length ? S.history.slice(0, AP.SHOW_HISTORY).map((h) =>
       '<div class="prod"><div><b>' + esc(h.name || 'Produit scanné') + '</b><small class="code">' + esc(h.code) + '</small><small>' + esc(fmtAgo(h.at)) + '</small></div>' +
       '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(h.code) + '" aria-label="Vérifier à nouveau"><svg class="ico"><use href="#i-search"/></svg></button>' +
       (followed.has(AP.stripZ(h.code)) ? '' : '<button class="btn sm ghost" type="button" data-follow-code="' + esc(h.code) + '">Suivre</button>') + '</div></div>'
     ).join('') : '<p class="muted">Vos scans récents apparaîtront ici.</p>';
   }
+  /* ---------- Produits sans code-barres (1.14.0) ----------
+     Vrac, coupe, fruits et légumes : l'utilisateur écrit le nom (et la marque s'il la connaît). Chaque nouveau rappel
+     au nom proche déclenche une alerte « rappel possible ». Les noms restent sur le téléphone. */
+  function knownRecalls() {
+    const by = new Map();
+    ((S.latest && S.latest.items) || []).concat(Array.from(S.byId.values())).forEach((r) => { if (r && r.id && r.title) by.set(r.id, r); });
+    return Array.from(by.values());
+  }
+  function renderNames() {
+    const list = AP.cleanNames(S.prefs.watchNames), recs = knownRecalls();
+    $('#names').innerHTML = list.map((n, i) => {
+      const m = AP.nameCandidates(recs, n, '');
+      const txt = m.length
+        ? '<small><button class="linkbtn" type="button" data-id="' + esc(m[0].r.id) + '">Rappel possible : ' + esc(m[0].r.title) + (m.length > 1 ? ' (et ' + (m.length - 1) + ' autre' + (m.length > 2 ? 's' : '') + ')' : '') + '</button></small>'
+        : '<small>Aucun rappel en cours au nom proche parmi les ' + recs.filter((r) => !r.ended).length + ' rappels chargés</small>';
+      return '<div class="prod' + (m.length ? ' bad' : '') + '"><div><b>' + esc(n) + '</b>' + txt + '</div>' +
+        '<div class="acts"><button class="iconbtn" type="button" data-name-del="' + i + '" aria-label="Ne plus surveiller ce nom"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
+    }).join('');
+    $('#nameAdd').disabled = list.length >= AP.MAX_NAMES;
+  }
+  function addName(e) {
+    e.preventDefault();
+    const inp = $('#nameInput'), v = inp.value.replace(/\s+/g, ' ').trim();
+    if (!v) return;
+    if (!AP.nameEntry(v, '')) { toast('Écrivez le nom du produit, par exemple « comté Juraflore ».'); return; }
+    const before = AP.cleanNames(S.prefs.watchNames), after = AP.cleanNames(before.concat(v));
+    if (after.length === before.length) { toast(before.length >= AP.MAX_NAMES ? 'Liste pleine : ' + AP.MAX_NAMES + ' noms au plus.' : 'Ce nom est déjà surveillé.'); return; }
+    S.prefs.watchNames = after; saveP();
+    inp.value = ''; inp.blur();
+    renderProducts(); renderList();
+    const m = AP.nameCandidates(knownRecalls(), v, '');
+    toast(m.length ? 'Rappel possible au nom proche : touchez-le pour vérifier.' : 'Nom surveillé : vous serez prévenu si un rappel porte un nom proche.');
+  }
+  function delName(i) {
+    const list = AP.cleanNames(S.prefs.watchNames);
+    if (i < 0 || i >= list.length) return;
+    list.splice(i, 1); S.prefs.watchNames = list; saveP(); renderProducts(); renderList();
+    toast('Nom retiré.');
+  }
+
   async function checkAll() {
     if (!S.products.length) { toast('Aucun produit à vérifier.'); return; }
     const btn = $('#checkAll'), lbl = btn.querySelector('span'); btn.disabled = true;
@@ -1802,6 +1896,7 @@
   function renderSettings() {
     $('#notif').checked = !!S.prefs.notif && (LN ? true : 'Notification' in window && Notification.permission === 'granted');
     $('#aProd').checked = S.prefs.alertProducts !== false;
+    $('#scanDays').value = String(AP.scanDays(S.prefs));
     $('#aTicket').checked = S.prefs.alertTickets !== false;
     $('#aStore').checked = S.prefs.alertStores !== false;
     $('#aCat').checked = S.prefs.alertCats !== false;
@@ -1867,7 +1962,7 @@
     }
     if (!hits.length) return;
     LN.schedule({ notifications: hits.slice(0, 3).map((h) => ({
-      id: notifId(h.id), title: whyText(h.why), body: h.title + (h.lot ? ' · lot ' + h.lot : ''), extra: { id: h.id }
+      id: notifId(h.id), title: whyText(h.why), body: AP.hitBody(h), extra: { id: h.id }
     })) }).catch(() => {});
   }
   function initNative() {
@@ -2143,7 +2238,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-zone],[data-eucat],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
+      const t = e.target.closest('[data-zone],[data-eucat],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -2167,6 +2262,7 @@
       else if (d.share) { const r = S.byId.get(d.share); if (r) share(r); }
       else if (d.followCode) follow(d.followCode);
       else if (d.check) { location.hash = 'scanner'; checkCode(d.check); }
+      else if (d.nameDel !== undefined) delName(+d.nameDel);
       else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); veilleSync(); toast('Produit retiré.'); }
       else if (d.store) { const s = S.stores[+d.store]; if (s) { S.prefs.store = { name: s.name, key: s.key, addr: s.addr }; storesChanged(); toast('Magasin choisi : ses rappels passent en tête.'); } }
       else if (d.allerg) t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'));
@@ -2208,7 +2304,9 @@
     $('#bgCheck').addEventListener('change', (e) => { S.prefs.bgCheck = e.target.checked; saveP(); renderVeille(); });
     $('#aFoyer').addEventListener('change', (e) => { S.prefs.alertFoyer = e.target.checked; saveP(); renderSums(); });
     $('#profAdd').addEventListener('submit', addProfile);
+    $('#nameForm').addEventListener('submit', addName);
     $('#autoStore').addEventListener('change', (e) => toggleAutoStore(e.target.checked));
+    $('#scanDays').addEventListener('change', (e) => { S.prefs.scanDays = +e.target.value; S.history = AP.keepHistory(S.history, S.prefs); kv.set('history', S.history); saveP(); renderProducts(); });
     [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); renderSums(); }));
     $('#idxBtn').addEventListener('click', downloadIndex);
     $('#wipe').addEventListener('click', wipe);

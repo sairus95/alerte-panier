@@ -126,23 +126,27 @@ test('veille application fermée : seulement ce qu’il faut pour comparer, rien
     store: { key: 'lidl', name: 'Lidl Bastille' }
   };
   const products = [{ code: '03017620422003', name: 'Pâte à tartiner', lotCheck: { lot: 'L2412' } }];
-  const history = [{ code: '3017620422003' }, { code: '5000112637922' }];
+  // Scans : surveillés 30 jours (1.14.0), un scan sans date n'est plus surveillé.
+  const history = [{ code: '3017620422003', at: Date.now() }, { code: '5000112637922', at: Date.now() - 86400000 }, { code: '3274080005003' }];
   const c = plain(AP.veilleConfig(prefs, products, history, { last: '2026-12-10T08:00:00+00:00' }, [{ id: '556' }, { id: 557 }]));
   assert.strictEqual(c.enabled, true);
-  assert.deepStrictEqual(c.products, ['3017620422003', '5000112637922']);
+  assert.deepStrictEqual(c.products, ['3017620422003']);
+  assert.deepStrictEqual(c.scans, ['5000112637922']);
+  assert.deepStrictEqual(c.names.map((n) => n.n), ['Pâte à tartiner']);
   assert.deepStrictEqual(c.keys, ['lidl', 'x:epicerie du coin', 'leclerc']);
   assert.strictEqual(c.labels['x:epicerie du coin'], 'Epicerie Du Coin');
   assert.deepStrictEqual(c.cats, ['Alimentation']);
   assert.strictEqual(c.since, '2026-12-10T08:00:00+00:00');
   assert.deepStrictEqual(c.seen, ['556', '557']);
   assert.ok(c.brands.some((b) => b[0] === 'carrefour' && new RegExp(b[2]).test(' carrefour market ')));
-  const s = JSON.stringify(Object.assign({}, c, { brands: [] }));
-  assert.ok(!/L2412|Pâte|Bastille|"lat"|"lon"|48\.85/.test(s), 'ni lot, ni nom de produit, ni position');
+  // Les noms des produits servent à la comparaison par le nom (gardés sur le téléphone) : rien d'autre.
+  const s = JSON.stringify(Object.assign({}, c, { brands: [], names: [] }));
+  assert.ok(!/L2412|Pâte|Bastille|"lat"|"lon"|48\.85/.test(s), 'ni lot, ni nom de produit hors comparaison, ni position');
   // Réglages : notifications coupées ou option désactivée → veille arrêtée ; alertes par type respectées.
   assert.strictEqual(AP.veilleConfig({}, [], [], null).enabled, false);
   assert.strictEqual(AP.veilleConfig({ notif: true, bgCheck: false }, [], [], null).enabled, false);
   const off = plain(AP.veilleConfig(Object.assign({}, prefs, { alertProducts: false, alertStores: false, alertCats: false }), products, history, null));
-  assert.deepStrictEqual([off.products, off.keys, off.cats], [[], [], []]);
+  assert.deepStrictEqual([off.products, off.scans, off.names, off.keys, off.cats], [[], [], [], [], []]);
 });
 
 test('les enseignes envoyées au téléphone sont celles de core.js (motifs lus en Java)', () => {

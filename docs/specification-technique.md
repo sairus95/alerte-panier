@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.14 — 12 décembre 2026 (détection renforcée : produits sans code-barres par le nom, étiquettes de balance par le code article, scans récents surveillés, §6.1 bis)*
 *Version 1.13.1 — 12 décembre 2026 (cartes de fidélité déplacées dans l'écran Magasin, §12.1.1)*
 *Version 1.13 — 12 décembre 2026 (portefeuille de cartes de fidélité, §12.1.1)*
 *Version 1.12.1 — 12 décembre 2026 (cadrage du code-barres : fenêtre unique alignée sur la zone analysée, dimensions paires, lampe et zoom, §6.1)*
@@ -184,6 +185,23 @@ Pour un futur backend (§3) :
    - 🟢 **Aucun rappel connu** : formulation prudente obligatoire. Écrire « Aucun rappel officiel connu pour ce code-barres », **jamais** « Produit sûr ».
    - ⚪ **Produit sans code-barres ou introuvable** : proposer la recherche par nom ou par marque.
 4. Le produit scanné peut être ajouté à **« Mes produits »** pour être alerté si un rappel est publié plus tard.
+
+### 6.1 bis Détection renforcée ✅ (app 1.14.0)
+
+Objectif : rattraper les rappels que le code-barres exact ne trouve pas, sans jamais présenter une piste comme une certitude.
+
+1. **Par le nom** (rappels sans code-barres : vrac, coupe, fruits et légumes, et fiches qui ne citent que des lots).
+   - Libellés comparés : noms écrits à la main dans Mes produits → « Produits sans code-barres » (`prefs.watchNames`, 30 au plus), noms Open Food Facts des produits suivis et des scans récents (« Nom – Marque »).
+   - Règle (`AP.nameScore`, identique en Java) : mots utiles (mêmes listes que les tickets), début de mot accepté ; au moins deux mots en commun couvrant 60 % des mots du libellé **ou** de la fiche (titre, marque, modèles) ; un seul mot pour un nom écrit à la main d'un mot (4 lettres au moins, pas un mot faible) ; marques connues et différentes : rien ; produit avec code-barres face à une fiche avec codes-barres : rien (le code a tranché).
+   - Niveau « forte » si la marque fait partie des mots retrouvés, « possible » sinon. Texte : « Rappel possible : même nom qu'un de vos produits », avec le libellé concerné.
+   - Au scan, sans fiche pour ce code : rappels sans code-barres de la même marque (une requête `search(marque_produit, …)` sur le jeu « liste ») et rappels déjà chargés.
+2. **Étiquettes de balance** (prix ou poids variable).
+   - `AP.variableKey` : EAN-13 commençant par 2, clé de contrôle juste, code article (chiffres 2 à 7) non nul → 7 premiers chiffres.
+   - Scan : plage sur la colonne entière du jeu « codes » (`gtin >= 2xxxxxx000000 and gtin <= 2xxxxxx999999`), base hors ligne parcourue sinon. Résultat « Rappel possible pour ce produit pesé » avec l'avertissement « codes propres à chaque enseigne ».
+   - Alerte : seulement si la fiche est vendue dans une de vos enseignes, largement ou sans précision (`storeRank > 0`), ou si aucune enseigne n'est connue.
+3. **Scans récents** : surveillés 30 jours par défaut (`prefs.scanDays` : 30, 60, 90 ou 0), historique de 200 scans au plus (30 affichés). Ils entrent dans la surveillance ciblée après les produits suivis (120 codes au plus) ; alerte « Un produit que vous avez scanné est rappelé » seulement pour une fiche publiée après le scan.
+4. **Priorité** d'une raison « produit » (`AP.productHit`) : produit suivi > scan récent > code article > nom ; dans la veille Android : produit, scan, code article, foyer, nom, enseigne, catégorie.
+5. **Vie privée** : noms, scans et codes restent sur le téléphone ; la veille Android les reçoit par `AP.veilleConfig` (`scans`, `names`, `stop`, `weak`, `shops`), jamais envoyés.
 
 ### 6.2 Liste des produits rappelés
 

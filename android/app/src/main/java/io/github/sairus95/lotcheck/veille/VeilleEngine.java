@@ -51,7 +51,8 @@ public final class VeilleEngine {
     static final int JOB_ID = 46018;
     static final String API = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records";
     static final String FIELDS = "id,numero_fiche,libelle,date_publication,identification_produits,distributeurs,categorie_produit,"
-        + "sous_categorie_produit,motif_rappel,risques_encourus,description_complementaire_risque,preconisations_sanitaires";
+        + "sous_categorie_produit,motif_rappel,risques_encourus,description_complementaire_risque,preconisations_sanitaires,"
+        + "marque_produit,modeles_ou_references";
 
     /** Application au premier plan : elle vérifie elle-même toutes les 15 min, la veille attend. */
     static volatile boolean foreground = false;
@@ -100,6 +101,23 @@ public final class VeilleEngine {
             }
         } catch (Exception e) { Log.w(TAG, "enseignes illisibles", e); }
         VeilleRules.Config cfg = new VeilleRules.Config(products, keys, labels, brands, cats);
+        // 1.14.0 : scans récents, noms comparables, mots ignorés et faibles, enseignes (codes article).
+        cfg.scans(strings(p.getString("scans", "[]")));
+        cfg.stop.addAll(strings(p.getString("stop", "[]")));
+        cfg.weak.addAll(strings(p.getString("weak", "[]")));
+        cfg.shops.addAll(strings(p.getString("shops", "[]")));
+        try {
+            JSONArray a = new JSONArray(p.getString("names", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                List<String> t = strings(o.optJSONArray("t") == null ? "[]" : o.optJSONArray("t").toString());
+                List<String> b = strings(o.optJSONArray("b") == null ? "[]" : o.optJSONArray("b").toString());
+                List<Double> w = new ArrayList<>();
+                JSONArray wa = o.optJSONArray("w");
+                for (int j = 0; j < t.size(); j++) w.add(wa == null ? 1.0 : wa.optDouble(j, 1.0));
+                if (!t.isEmpty()) cfg.names.add(new VeilleRules.Name(o.optString("n"), t, w, b, o.optInt("c", 0) == 1));
+            }
+        } catch (Exception e) { Log.w(TAG, "noms illisibles", e); }
         try { // Foyer : [{ name, rules: [{ need: [motifs], scope }] }] (données de santé, gardées sur le téléphone)
             JSONArray a = new JSONArray(p.getString("foyer", "[]"));
             for (int i = 0; i < a.length(); i++) {
@@ -201,6 +219,7 @@ public final class VeilleEngine {
             if (id.isEmpty()) id = str(o, "numero_fiche");
             out.add(new VeilleRules.Recall(id, str(o, "libelle"), str(o, "date_publication"), str(o, "distributeurs"),
                 str(o, "categorie_produit"), VeilleRules.gtins(str(o, "gtin"), str(o, "identification_produits")))
+                .products(str(o, "marque_produit"), str(o, "modeles_ou_references"))
                 .texts(str(o, "motif_rappel"), str(o, "risques_encourus"), str(o, "description_complementaire_risque"),
                     str(o, "preconisations_sanitaires"), str(o, "sous_categorie_produit")));
         }
@@ -259,8 +278,8 @@ public final class VeilleEngine {
                     int id = 0x5200 + (h.recall.id.hashCode() & 0xFFFF);
                     NotificationCompat.Builder b = base(c, id, h.recall.id)
                         .setContentTitle(VeilleRules.title(h, cfg))
-                        .setContentText(h.recall.title)
-                        .setStyle(new NotificationCompat.BigTextStyle().bigText(h.recall.title + "\nSource : RappelConso. Touchez pour voir la fiche."));
+                        .setContentText(VeilleRules.body(h))
+                        .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.body(h) + "\nSource : RappelConso. Touchez pour voir la fiche."));
                     nm.notify(id, b.build());
                 }
             } else {

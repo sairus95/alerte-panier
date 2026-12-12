@@ -24,6 +24,10 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Portefeuille de cartes de fidélité** (1.13.0 ; depuis la 1.13.1 dans l'écran **Magasin** → « Mes cartes de fidélité », lien depuis Mes produits) : 20 cartes au plus, ajoutées en photographiant leur code (EAN-13, EAN-8, UPC, Code 128, Code 39, QR, PDF417) ou en tapant le numéro. En caisse : code redessiné sans réseau, luminosité au maximum et écran allumé (APK), numéro en clair. Sous la carte, jamais devant le code : rappels en cours de l'enseigne et rappels vendus partout. Bouton « Montrer ma carte » sur l'écran Magasin et dans le bandeau « Vous êtes chez… ». Les enseignes des cartes peuvent être mises en avant (réglage), les numéros restent sur le téléphone ; export / import en fichier.
 - **Widget « Scanner un ticket »** (1.11.0, 2 × 1) : un toucher ouvre LotCheck directement sur l'appareil photo ; la photo du ticket est lue et comparée aux rappels. Mêmes raccourcis par **appui long sur l'icône** (« Scanner un ticket », « Scanner un produit »).
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
+- **Détection renforcée** (1.14.0) : en plus du code-barres exact, trois filets présentés comme des « rappels possibles », à vérifier sur la fiche :
+  - **produits sans code-barres** (Mes produits → « Produits sans code-barres ») : vrac, coupe, fruits et légumes, écrits à la main (« comté Juraflore ») et comparés au nom et à la marque de chaque nouveau rappel ; les noms des produits scannés servent aussi pour les rappels qui ne citent aucun code-barres ;
+  - **étiquettes de balance** (prix ou poids variable, code commençant par 2) : seul le code article (7 premiers chiffres) est comparé, au scan comme pour les alertes ;
+  - **scans récents surveillés** 30 jours (60, 90 ou non dans Réglages → Alertes) même sans « Suivre » : alerte si un rappel est publié après le scan.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
 
 ## Ergonomie (1.12.0)
@@ -127,6 +131,16 @@ Réglage **Réglages → Alertes → « Vérifier aussi quand LotCheck est ferm�
 - **Bandeau** (`AP.cardBanner`) : mêmes comptes que `AP.storeSummary`, rappels vendus partout signalés, « Aucun rappel en cours ne cite … » sinon ; liste de plus de 30 jours → « à mettre à jour » ; « Voir les rappels » ouvre la liste avec l'enseigne en tête.
 - **Vie privée** : numéros jamais envoyés, sauvegarde Android désactivée : **Exporter** (partage ou fichier `cartes-lotcheck.json`) et **Importer** ; suppression d'une carte ou de toutes (double toucher).
 - **Tests** : `tests/cartes.test.js` ; essai dans Chromium : EAN-13, Code 128 et QR affichés puis relus par le lecteur de l'application.
+
+## Détection renforcée (1.14.0)
+
+- **Nom** : `AP.nameEntry` prépare un libellé (mots utiles comme pour les tickets, mots faibles à 0,5, marque Open Food Facts après « – »). `AP.nameScore` : deux mots en commun et 60 % des mots du libellé ou de la fiche (un seul mot pour un nom écrit à la main d'un mot) ; marques connues et différentes → aucune correspondance ; produit avec code-barres face à une fiche avec codes-barres → le code tranche, pas de nom. « Forte » si la marque est retrouvée. Noms écrits à la main : `prefs.watchNames` (30 au plus, `AP.cleanNames`).
+- **Code article** : `AP.variableKey` (EAN-13 commençant par 2, clé juste, code article non nul). Scan : `AP.lookupVariable` (jeu « codes », plage `gtin >= 2xxxxxx000000 and gtin <= 2xxxxxx999999`), `AP.lookupIndexVariable` hors ligne. Alerte ignorée si la fiche n'est vendue que dans d'autres enseignes que les vôtres (codes propres à chaque enseigne).
+- **Scans** : `AP.addScan` garde les 30 derniers scans affichés et ceux encore surveillés (200 au plus) ; `AP.recentScans` ; surveillance ciblée (`watchProducts`) et alertes « Un produit que vous avez scanné est rappelé » pour une fiche publiée **après** le scan (`AP.afterScan`).
+- **Au scan** : sans fiche pour ce code, LotCheck cherche les rappels sans code-barres de la même marque (`AP.lookupByName`, une requête) et les affiche sous « Rappel sans code-barres au nom proche ».
+- **Partout** : `AP.watchSets` + `AP.productHit` (produit suivi > scan > code article > nom), badges sur les cartes de rappel, ligne « Rappel possible » sous un produit suivi, titres d'alerte communs (`AP.whyText`, `AP.hitBody`) à l'application, au service worker et à Android.
+- **Android** : `VeilleRules` applique les mêmes règles application fermée (scans, codes article, noms). `AP.veilleConfig` envoie `scans`, `names`, `stop`, `weak`, `shops` ; cas partagés `noms-cas.tsv` écrits par `tests/detection.test.js` et relus en JUnit.
+- **Tests** : `tests/detection.test.js`, `tests/data.test.js` (surveillance d'un scan, nom écrit à la main, recherche par code article et par marque), `VeilleRulesTest`.
 
 ## Installer la version web sur le téléphone
 
@@ -234,7 +248,8 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Foyer** : lecture par mots-clés de la fiche : un motif rédigé de façon inhabituelle peut échapper ; le profil ne remplace jamais la lecture de la fiche. Les changements de téléphone ne transfèrent pas les données (sauvegarde Android désactivée).
 - **Widget** : APK Android seulement ; chiffres à jour à chaque ouverture de LotCheck et à chaque alerte de la veille.
 - **Magasin reconnu** : application ouverte et affichée seulement ; dépend de la précision de la position en intérieur et des magasins présents dans OpenStreetMap.
-- **Produits sans code-barres** (vrac, coupe) : présents dans la liste et la recherche, mais pas trouvables par scan ; rarement identifiables sur un ticket.
+- **Produits sans code-barres** (vrac, coupe) : comparés par le nom et la marque (1.14.0), ce qui reste une piste : un nom trop général (« lait ») donne des rappels possibles sans rapport, un nom rédigé autrement sur la fiche peut échapper.
+- **Étiquettes de balance** : la règle « 7 premiers chiffres = article » est la plus courante en France mais pas universelle ; ces codes sont propres à chaque enseigne.
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
 - **Europe** : 12 derniers mois seulement ; environ la moitié des alertes Safety Gate ont un code-barres ; les alertes RASFF n'ont ni marque ni lot, et leur sujet reste en anglais ; pas de rapprochement avec RappelConso (chaque alerte s'affiche avec sa source).
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.

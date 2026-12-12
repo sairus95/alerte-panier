@@ -68,7 +68,8 @@ public class VeillePlugin extends Plugin {
     /**
      * Réglage et données, à chaque synchronisation et à chaque changement de réglage :
      * { enabled, products: [codes], keys: [enseignes], labels: { clé: nom }, cats: [catégories],
-     *   brands: [[clé, nom, motif]], since: date de la dernière fiche vue par l'application, seen: [identifiants] }.
+     *   brands: [[clé, nom, motif]], since: date de la dernière fiche vue par l'application, seen: [identifiants],
+     *   scans: [codes scannés récemment], names: [{ n, t, w, b, c }], stop, weak: [mots], shops: [enseignes] }.
      */
     @PluginMethod
     public void configure(PluginCall call) {
@@ -82,6 +83,11 @@ public class VeillePlugin extends Plugin {
         put(e, "brands", call.getArray("brands"));
         put(e, "appSeen", call.getArray("seen"));
         put(e, "foyer", call.getArray("foyer"));
+        put(e, "scans", call.getArray("scans"));
+        put(e, "names", call.getArray("names"));
+        put(e, "stop", call.getArray("stop"));
+        put(e, "weak", call.getArray("weak"));
+        put(e, "shops", call.getArray("shops"));
         JSObject labels = call.getObject("labels");
         if (labels != null) e.putString("labels", labels.toString());
         String since = call.getString("since");

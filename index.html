@@ -244,9 +244,17 @@
     <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
     <a class="btn ghost wide tk-link" href="#cartes"><svg class="ico"><use href="#i-card"/></svg><span>Mes cartes de fidélité</span></a>
     <div id="products" class="plist"></div>
+    <h2 class="h2">Produits sans code-barres</h2>
+    <p class="muted">Vrac, fromage ou viande à la coupe, fruits et légumes : écrivez le nom et, si vous la connaissez, la marque. Vous serez prévenu si un rappel porte un nom proche.</p>
+    <form class="nameform" id="nameForm" autocomplete="off">
+      <input id="nameInput" type="text" maxlength="80" placeholder="Ex. : comté Juraflore" aria-label="Nom du produit à surveiller">
+      <button class="btn primary" id="nameAdd" type="submit">Ajouter</button>
+    </form>
+    <div id="names" class="plist"></div>
     <h2 class="h2">Mes démarches de remboursement</h2>
     <div id="dems" class="plist"></div>
     <h2 class="h2">Derniers scans</h2>
+    <p class="muted" id="scanInfo"></p>
     <div id="history" class="plist"></div>
   </section>
 
@@ -262,7 +270,10 @@
         <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand LotCheck est fermé (environ toutes les 30 minutes)</span></label>
         <p class="fine" id="bgInfo" hidden></p>
         <p class="sub">Me prévenir quand un rappel concerne…</p>
-        <label class="switch"><input type="checkbox" id="aProd" checked><span>un de mes produits</span></label>
+        <label class="switch"><input type="checkbox" id="aProd" checked><span>un de mes produits (suivis, scannés récemment, pesés ou sans code-barres)</span></label>
+        <label class="selrow">Surveiller mes scans récents pendant
+          <select id="scanDays"><option value="30">30 jours</option><option value="60">60 jours</option><option value="90">90 jours</option><option value="0">Ne pas les surveiller</option></select>
+        </label>
         <label class="switch"><input type="checkbox" id="aTicket" checked><span>un achat de mes tickets de caisse</span></label>
         <label class="switch"><input type="checkbox" id="aStore" checked><span>mes enseignes et magasins</span></label>
         <label class="switch"><input type="checkbox" id="aCat" checked><span>mes catégories suivies</span></label>

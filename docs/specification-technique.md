@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.12 — 12 décembre 2026 (onglet Santé et source ANSM retirés §6.8 ; ergonomie de l'interface §6.9)*
 *Version 1.11 — 11 décembre 2026 (widget « Scanner un ticket », boutons du widget, raccourcis de l'icône, appareil photo natif pour le ticket, §6.8.1)*
 *Version 1.10.3 — 11 décembre 2026 (onglet Santé vide : historique de 12 mois lu dans la liste du site de l'ANSM, §6.8 point 3 bis)*
 *Version 1.10.2 — 11 décembre 2026 (arrêts en arrière-plan corrigés : permission ACCESS_NETWORK_STATE exigée par JobScheduler depuis Android 14, planifications et récepteurs protégés, §6.5 bis)*
@@ -33,7 +34,7 @@ Principe directeur : l'application **ne fabrique pas sa propre liste**. Elle rel
 | Source | Contenu | Rôle dans l'app | Priorité |
 |---|---|---|---|
 | **RappelConso V2** (DGCCRF, DGAL, DGEC, DGPR) — data.economie.gouv.fr | Rappels alimentaires et non alimentaires en France depuis le 31/03/2021, mis à jour en temps réel, avec code-barres (GTIN) | Source principale | MVP |
-| **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso), flux RSS du jour | Source secondaire ✅ (app 1.8.0, §6.8) | V2 |
+| **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso) | Intégrée en 1.8.0, **retirée en 1.12.0** (§6.8) | — |
 | **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux (≈ 75 par semaine, CC0) | Source complémentaire ✅ (app 1.7.0, §6.7) | V3 |
 | **RASFF** | Alertes européennes sur l'alimentation, l'alimentation animale et les matériaux au contact (sans marque ni lot) | Source complémentaire ✅ (app 1.8.0, §6.7.1) | V3 |
 | **INC, 60 Millions de consommateurs** | Articles et essais | Non intégrés : reproduction soumise à accord (demande d'autorisation pour des liens et extraits) | — |
@@ -306,16 +307,14 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 3. **Fichier** : fusionné dans `eu/alertes.json` (`src: 'rasff'`, id `RASFF <référence>`), trié par date. `build-eu.js` garde les données de la veille d'une source qui échoue (avertissement dans le workflow) et n'échoue que si aucune source n'a de données ; `sources` indique le nombre et la fraîcheur par source.
 4. **Application** : cartes « Alerte alimentaire RASFF · origine », fiche avec risque, classification, pays, lien vers la notification et encadré « un risque signalé sur un type de produit ». Non utilisées pour le scan ni pour les produits suivis (pas de code-barres).
 
-### 6.8 Médicaments et dispositifs médicaux : ANSM ✅ (app 1.8.0)
+### 6.8 Médicaments et dispositifs médicaux : ANSM — retiré (app 1.12.0)
 
-1. **Source** : flux RSS 2.0 de l'ANSM (`/rss/informations_securite?produitsSante=medicaments`, `…dispositifs_medicaux`, `…dispositifs_medicaux_de_diagnostic_in_vitro`, `/rss/informations_securite`, `/rss/actualites`). Ils ne contiennent que les publications du jour.
-2. **Relevé cumulé** (`scripts/ansm.js`, `scripts/build-ansm.js`) : trois passages par jour (`donnees.yml` : 05:23, 11:41, 21:41 UTC) ; chaque passage part du fichier publié et ajoute les nouveaux éléments ; 24 mois gardés ; `since` = date du premier relevé.
-3. **Tri** : titre ou résumé mentionnant un rappel ou un retrait de lot(s), produit(s), boîtes ou dispositifs ; « rappel vaccinal » écarté. Type déduit du flux (médicament, dispositif médical, diagnostic in vitro).
-3 bis. **Liste du site (1.10.3)** : `https://ansm.sante.fr/informations-de-securite/?page=N` (20 fiches par page, plus récentes d'abord ; chaque fiche est un lien `/informations-de-securite/<nom>` dont le texte donne le type, la catégorie, « Publié le … - Mis à jour le … », le titre). `parseListing` ne dépend que de ce lien et de son texte. Gardés : « Rappel de produit », et « Défaut qualité » annonçant un rappel/retrait. Premier passage : historique de 12 mois (`historyFrom`), 80 pages au plus, pause de 1,2 s entre pages ; ensuite 3 pages par relevé. Page illisible ou injoignable : arrêt, historique conservé. Cause corrigée : liste vide le 11/12/2026 (flux du jour sans rappel, titres sans le mot « rappel »).
-4. **Fichier** : `ansm/rappels.json` (branche `donnees`) ; copie embarquée dans l'APK.
-5. **Application** : onglet **Santé** (France / Europe / Santé), recherche, pastilles par type, fiche avec lien officiel et l'encadré « N'arrêtez pas un traitement de vous-même ».
-6. **Cadre** : informations publiques réutilisables (CRPA L321-1) avec mention de la source et de la date ; liens vers ansm.sante.fr.
-7. **Limites** : historique limité à 12 mois au premier relevé, puis cumulé (24 mois gardés) ; lecture de la liste du site dépendante de sa présentation ; tri par mots-clés ; pas de scan CIP/Datamatrix ; pas d'alerte sur les produits suivis.
+Intégré de la 1.8.0 à la 1.11.0 (onglet **Santé**, relevé cumulé des flux RSS et de la liste du site de l'ANSM, `ansm/rappels.json`). Retiré à la demande en 1.12.0 :
+
+1. Interface : plus d'onglet Santé (Rappels : France / Europe), plus de lien ANSM dans les sources.
+2. Code : `AP.loadSante`, `santeFilter`, `santeKinds`, `renderSante`, `detailSante` supprimés ; `scripts/ansm.js`, `scripts/build-ansm.js`, `tests/ansm.test.js` et leurs fixtures supprimés.
+3. Données : `donnees.yml` ne relève plus l'ANSM (un seul passage par jour, 05:23 UTC, pour l'Europe) et retire `ansm/` de la branche `donnees` ; l'APK n'embarque plus de copie ; la liste gardée sur le téléphone (clé `sante`) est libérée au démarrage.
+4. Les médicaments ne sont donc plus couverts : l'application renvoie implicitement à ansm.sante.fr (absents de RappelConso).
 
 ---
 
@@ -324,6 +323,18 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 - **Partager à un proche** : `AP.shareText` (produit, lots, motif, consigne, lien vers la fiche officielle) ; feuille de partage Android (`LotCheckSysteme.share`), Web Share, ou copie.
 - **Widget Android** (`WidgetProvider`) : alertes non lues, dernier titre, rappels en cours de mes magasins et de mon foyer, heure ; mis à jour par l'application (`LotCheckSysteme.widget`) et par la veille (`addUnread`) ; pas de mise à jour périodique propre ; toucher = alertes ; boutons **Ticket** et **Produit** (1.11.0).
 - **Widget « Scanner un ticket »** (1.11.0, `TicketWidgetProvider`, 2 × 1) et **raccourcis de l'icône** (`res/xml/shortcuts.xml`) : intention explicite vers `MainActivity` avec `lotcheck://ticket` ou `lotcheck://scanner` (`RaccourcisRules.action`, testé en JUnit) ; `SystemePlugin` garde l'action (démarrage ou `onNewIntent`) et la rend une fois (`takeAction`, événement `action`). Ticket : `captureTicket` → `ACTION_IMAGE_CAPTURE` vers un fichier du cache (FileProvider), autorisation caméra demandée (obligatoire puisque CAMERA est déclarée), photo redressée (EXIF), 2 000 px, JPEG → `readTicketImage`. Scanner : écran Scanner et caméra ouverte.
+
+---
+
+### 6.9 Ergonomie de l'interface ✅ (app 1.12.0)
+
+1. **Rappels** : bandeau compact ; barre collante (`#toolbar`, `position: sticky` sous l'en-tête, hauteur `--toph` mesurée) avec recherche et catégories, repliée en descendant (classe `tuck`) et revenue dès qu'on remonte ; bouton ✕ (`#qClear`). Toucher l'onglet de l'écran affiché ramène en haut.
+2. **Scanner** : le viseur (`#finderIdle`, bouton) ouvre la caméra ; boutons « Caméra » / « Photo » sur une ligne.
+3. **Mon magasin** : bouton « Supermarchés autour de moi », magasins habituels, enseignes suivies (12 plus courantes + celles suivies ; « + N autres enseignes », `S.ensAll`) ; « Être prévenu en magasin » regroupe la reconnaissance du magasin et l'alerte à l'approche ; textes de confidentialité repliés (`details.more`).
+4. **Mes produits** : état vide avec bouton « Scanner un produit » ; « Vérifier tous mes produits » masqué sans produit.
+5. **Réglages** (onglet renommé, icône engrenage ; les alertes reçues restent en tête de Rappels) : rubriques `<details class="sect">` avec ligne d'état (`renderSums` : notifications et types d'alerte actifs, membres du foyer, date de la base hors ligne, version installée ou disponible). Alertes ouverte par défaut. Formulaire du foyer derrière « + Ajouter un membre » (`#profOpen`).
+6. **Barre du haut** : bouton de mise à jour en icône seule, libellé jaune quand une version est prête (§6.6 point 2).
+7. Tests : `tests/ergonomie.test.js` (zones, éléments utilisés par le code, rubriques, barre collante, enseignes), essai dans Chrome au format téléphone (390 × 844).
 
 ---
 
@@ -358,7 +369,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 - **Licence des données** : vérifier la licence affichée sur le jeu de données (généralement la Licence Ouverte Etalab). Elle impose de **citer la source** (« Source : RappelConso — DGCCRF ») et la date de mise à jour.
 - **RGPD** : la géolocalisation (y compris l'alerte à l'approche, traitée sur le téléphone ; seule une position arrondie à ~100 m part vers OpenStreetMap, et l'heure des alertes envoyées est gardée 24 h), l'historique de scan et les tickets de caisse sont des données personnelles. Il faut un consentement explicite, le traitement local quand c'est possible, une durée de conservation limitée (90 jours pour les tickets), une politique de confidentialité et une suppression de compte simple.
 - **Responsabilité** : mention dans l'app et les CGU. L'application relaie les informations officielles. Une absence de rappel ne garantit pas qu'un produit est sans danger. En cas de symptômes, il faut consulter un médecin ou appeler le 15.
-- **Médicaments** : rappels de l'ANSM relayés depuis la 1.8.0 (§6.8), avec la source, la date et l'encadré « N'arrêtez pas un traitement de vous-même ». Ne pas présenter la liste comme complète (historique depuis le premier relevé).
+- **Médicaments** : rappels de l'ANSM relayés de la 1.8.0 à la 1.11.0, retirés en 1.12.0 (§6.8).
 - **INC, 60 Millions de consommateurs** : aucun contenu repris sans accord écrit ; demandes d'autorisation à envoyer (liens et extraits).
 
 ---
@@ -374,7 +385,7 @@ Pour limiter les données personnelles, la correspondance « Mes produits » peu
 **V2**
 5. Localisation et filtre par enseigne (OpenStreetMap) — ✅ alerte à l'approche d'un magasin, application fermée (APK 1.3.0)
 6. ✅ « Mes magasins habituels » (1.9.0) ; ✅ alertes application fermée sans serveur (APK 1.9.0, §6.4.1) ; ✅ magasin reconnu application ouverte (1.9.0)
-7. ✅ Intégration ANSM (médicaments et dispositifs médicaux, 1.8.0, §6.8)
+7. ~~Intégration ANSM~~ (1.8.0, retirée en 1.12.0, §6.8)
 
 **V3**
 8. ✅ Safety Gate (Europe) — liste, scan et produits suivis (1.7.0, §6.7) ; RASFF, alertes alimentaires (1.8.0, §6.7.1)
@@ -396,7 +407,6 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - [ ] Étudier l'existant (RappAlert.fr, l'application RappelConso) pour définir ce qui différencie l'app.
 - [ ] **Safety Gate** : relever un rapport en français (`?language=fr`) pour confirmer que la structure et les numéros d'alerte sont identiques à l'anglais ; vérifier les premiers passages du workflow `donnees.yml`.
 - [ ] **RASFF** : vérifier le premier passage réel de `donnees.yml` (la recherche publique n'a pas pu être appelée depuis l'environnement de développement ; format vérifié sur une notification réelle).
-- [ ] **ANSM** : contrôler pendant deux semaines les rappels gardés et écartés par le tri (comparer avec la page « Informations de sécurité » du site).
 - [ ] **INC et 60 Millions** : réponse aux demandes d'autorisation (liens « Pour aller plus loin », extraits).
 - [ ] **Veille application fermée** : mesurer sur de vrais téléphones (Samsung, Xiaomi, Pixel) l'intervalle réel entre deux passages en économie d'énergie.
 - [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).

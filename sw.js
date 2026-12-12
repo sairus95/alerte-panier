@@ -28,7 +28,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // Données RappelConso, OpenStreetMap, Open Food Facts : toujours en direct (l'app gère le hors ligne).
   if (url.origin === self.location.origin) {
-    if (/\/(eu|ansm)\//.test(url.pathname)) return; // données partagées : déjà enregistrées par l'application
+    if (/\/eu\//.test(url.pathname)) return; // données partagées : déjà enregistrées par l'application
     if (req.mode === 'navigate') {
       e.respondWith(fetch(req).then((r) => { const copy = r.clone(); caches.open(VERSION).then((c) => c.put('index.html', copy)); return r; })
         .catch(() => caches.match('index.html')));

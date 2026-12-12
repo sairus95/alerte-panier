@@ -62,16 +62,18 @@
     </div>
     <button class="storebar" id="storeBar" type="button"></button>
     <div id="alerts"></div>
-    <div class="seg" id="zone" role="group" aria-label="Rappels de France, alertes européennes ou rappels de produits de santé">
+    <div class="seg" id="zone" role="group" aria-label="Rappels de France ou alertes européennes">
       <button type="button" data-zone="fr" aria-pressed="true">France</button>
       <button type="button" data-zone="eu" aria-pressed="false">Europe</button>
-      <button type="button" data-zone="sante" aria-pressed="false">Santé</button>
     </div>
-    <form class="search" id="searchForm" role="search">
-      <svg class="ico"><use href="#i-search"/></svg>
-      <input id="q" type="search" placeholder="Marque, produit, numéro de lot…" aria-label="Rechercher un rappel" autocomplete="off" enterkeyhint="search">
-    </form>
-    <div class="chips scroll" id="cats" role="group" aria-label="Catégories"></div>
+    <div class="toolbar" id="toolbar">
+      <form class="search" id="searchForm" role="search">
+        <svg class="ico"><use href="#i-search"/></svg>
+        <input id="q" type="search" placeholder="Marque, produit, numéro de lot…" aria-label="Rechercher un rappel" autocomplete="off" enterkeyhint="search">
+        <button class="clear" id="qClear" type="button" aria-label="Effacer la recherche" hidden><svg class="ico"><use href="#i-x"/></svg></button>
+      </form>
+      <div class="chips scroll" id="cats" role="group" aria-label="Catégories"></div>
+    </div>
     <div id="list" class="list" aria-live="polite"></div>
     <button class="btn ghost wide" id="more" type="button" hidden>Afficher plus de rappels</button>
     <p class="fine" id="listSrc">Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.</p>
@@ -83,16 +85,16 @@
     <h1 id="t-scan" class="vt">Scanner un produit</h1>
     <div class="finder" id="finder">
       <div id="reader"></div>
-      <div class="finder-idle" id="finderIdle">
+      <button class="finder-idle" id="finderIdle" type="button">
         <svg class="big"><use href="#i-scan"/></svg>
-        <p>Visez le code-barres du produit</p>
-      </div>
+        <span>Touchez ici pour ouvrir la caméra,<br>puis visez le code-barres</span>
+      </button>
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
       <i class="laser" id="laser" hidden></i>
     </div>
     <div class="row2">
-      <button class="btn primary" id="camBtn" type="button"><svg class="ico"><use href="#i-camera"/></svg><span>Ouvrir la caméra</span></button>
-      <label class="btn ghost" for="photo"><svg class="ico"><use href="#i-scan"/></svg><span>Depuis une photo</span></label>
+      <button class="btn primary" id="camBtn" type="button"><svg class="ico"><use href="#i-camera"/></svg><span>Caméra</span></button>
+      <label class="btn ghost" for="photo"><svg class="ico"><use href="#i-scan"/></svg><span>Photo</span></label>
       <input id="photo" type="file" accept="image/*" capture="environment" hidden>
     </div>
     <form class="manual" id="manual">
@@ -156,30 +158,35 @@
   <!-- MAGASINS -->
   <section id="view-magasins" class="view" aria-labelledby="t-mag" hidden>
     <h1 id="t-mag" class="vt">Mon magasin</h1>
-    <p class="lead">Les rappels vendus dans votre enseigne passent en tête de liste et déclenchent une alerte. <strong>Aucun rappel n'est masqué.</strong></p>
+    <p class="lead">Les rappels de votre enseigne passent en tête de liste. <strong>Aucun rappel n'est masqué.</strong></p>
     <div id="current"></div>
-    <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Trouver les supermarchés autour de moi</span></button>
+    <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Supermarchés autour de moi</span></button>
     <p class="muted err" id="storeErr" role="alert" hidden></p>
     <div id="stores" class="stores"></div>
-    <div class="card-set">
-      <h2 class="h2">Reconnaître le magasin où je suis</h2>
-      <label class="switch"><input type="checkbox" id="autoStore"><span>Quand LotCheck est ouvert, reconnaître le magasin où je me trouve et afficher ses rappels en premier</span></label>
-      <p class="muted" id="autoStoreInfo"></p>
-      <p class="fine">La position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
-    </div>
+
     <h2 class="h2">Mes magasins habituels</h2>
     <div id="habs" class="stores"></div>
     <p class="muted" id="habInfo"></p>
-    <div class="card-set" id="apCard" hidden>
-      <h2 class="h2">Alerte à l'approche d'un magasin</h2>
-      <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir quand j'approche d'un magasin concerné par un rappel, même application fermée</span></label>
-      <p class="muted" id="apTxt"></p>
-      <div id="apActs"></div>
-      <p class="fine">La position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
-    </div>
+
     <h2 class="h2">Mes enseignes suivies</h2>
     <p class="muted">Sans localisation : les rappels de ces enseignes passent en tête et déclenchent une alerte.</p>
     <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
+
+    <div class="card-set">
+      <h2 class="h2">Être prévenu en magasin</h2>
+      <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand LotCheck est ouvert</span></label>
+      <p class="muted" id="autoStoreInfo"></p>
+      <div id="apCard" hidden>
+        <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir à l'approche d'un magasin concerné par un rappel, même application fermée</span></label>
+        <p class="muted" id="apTxt"></p>
+        <div id="apActs"></div>
+      </div>
+      <details class="more">
+        <summary>Comment ma position est utilisée</summary>
+        <p class="fine">Reconnaissance du magasin : la position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
+        <p class="fine">Alerte à l'approche : la position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
+      </details>
+    </div>
     <p class="fine">Magasins : © contributeurs OpenStreetMap. Votre position n'est envoyée qu'au service de recherche de magasins et n'est pas conservée.</p>
   </section>
 
@@ -187,7 +194,7 @@
   <section id="view-produits" class="view" aria-labelledby="t-prod" hidden>
     <h1 id="t-prod" class="vt">Mes produits</h1>
     <p class="lead">Les produits suivis sont comparés à chaque nouveau rappel publié. S'il y a correspondance, vous êtes alerté.</p>
-    <button class="btn primary wide" id="checkAll" type="button"><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
+    <button class="btn primary wide" id="checkAll" type="button" hidden><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
     <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
     <div id="products" class="plist"></div>
     <h2 class="h2">Mes démarches de remboursement</h2>
@@ -198,70 +205,97 @@
 
   <!-- RÉGLAGES -->
   <section id="view-reglages" class="view" aria-labelledby="t-reg" hidden>
-    <h1 id="t-reg" class="vt">Alertes et réglages</h1>
-    <div class="card-set" id="updSet">
-      <h2 class="h2">Mises à jour</h2>
-      <p class="muted" id="updTxt"></p>
-      <button class="btn primary wide" id="updBtn" type="button">Mettre à jour LotCheck</button>
-      <p class="fine" id="updProg" role="status" hidden></p>
-      <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mise à jour automatique : chercher les nouvelles versions et me les proposer</span></label>
-      <button class="btn ghost wide" id="bugBtn" type="button">Signaler un problème (envoyer un rapport)</button>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Alertes</h2>
-      <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
-      <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand LotCheck est fermé (environ toutes les 30 minutes)</span></label>
-      <p class="fine" id="bgInfo" hidden></p>
-      <label class="switch"><input type="checkbox" id="aProd" checked><span>Quand un de mes produits est rappelé</span></label>
-      <label class="switch"><input type="checkbox" id="aTicket" checked><span>Quand un rappel pourrait concerner un achat de mes tickets</span></label>
-      <label class="switch"><input type="checkbox" id="aStore" checked><span>Quand un rappel concerne mes enseignes</span></label>
-      <label class="switch"><input type="checkbox" id="aCat" checked><span>Quand un rappel concerne mes catégories suivies</span></label>
-      <label class="switch"><input type="checkbox" id="aFoyer" checked><span>Quand un rappel concerne un membre de mon foyer</span></label>
-      <p class="muted">Catégories suivies :</p>
-      <div class="chips wrap" id="followCats"></div>
-      <p class="fine" id="notifInfo">Les nouveaux rappels sont vérifiés à l'ouverture de l'application puis toutes les 15 minutes tant qu'elle est ouverte. Sur Android, une fois l'application installée, le téléphone peut aussi vérifier en arrière-plan quelques fois par jour.</p>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Mon foyer</h2>
-      <p class="muted">Bébé, grossesse, allergies, personne âgée, animal : les rappels qui les concernent d’après la fiche officielle passent en tête et déclenchent une alerte prioritaire. Rien n’est masqué.</p>
-      <div id="foyer" class="plist"></div>
-      <form id="profAdd" class="prof-add">
-        <label>Prénom ou surnom <input id="pName" maxlength="30" autocomplete="off"></label>
-        <label>Profil <select id="pKind"></select></label>
-        <p class="muted">Allergies (14 allergènes à déclaration obligatoire) :</p>
-        <div class="chips wrap" id="pAllerg" role="group" aria-label="Allergies"></div>
-        <label class="switch"><input type="checkbox" id="pFragile"><span>Immunité affaiblie (traitement, maladie chronique…)</span></label>
-        <button class="btn primary wide" type="submit">Ajouter au foyer</button>
-      </form>
-      <p class="fine">Ces informations de santé restent sur ce téléphone : elles ne sont envoyées nulle part. La correspondance est lue dans le texte de la fiche officielle et ne remplace ni sa lecture, ni l’avis d’un médecin.</p>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Comprendre les risques</h2>
-      <p class="muted">Symptômes, délais et bons réflexes, d’après les autorités sanitaires.</p>
-      <div class="chips wrap" id="riskList"></div>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Scanner sans réseau</h2>
-      <p class="muted" id="idxInfo">Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.</p>
-      <button class="btn ghost wide" id="idxBtn" type="button">Télécharger la base hors ligne</button>
-    </div>
-    <div class="card-set" id="installSet" hidden>
-      <h2 class="h2">Installer l'application</h2>
-      <p class="muted" id="installTxt"></p>
-      <button class="btn primary wide" id="installBtn" type="button" hidden>Installer sur ce téléphone</button>
-    </div>
-    <div class="card-set">
-      <h2 class="h2">Sources et limites</h2>
-      <ul class="links">
-        <li><a href="https://rappel.conso.gouv.fr/" target="_blank" rel="noopener">RappelConso, le site officiel des rappels <svg class="ico s"><use href="#i-out"/></svg></a></li>
-        <li><a href="https://ansm.sante.fr/" target="_blank" rel="noopener">Médicaments et dispositifs médicaux : rappels de l'ANSM <svg class="ico s"><use href="#i-out"/></svg></a><span class="muted"> (onglet Santé)</span></li>
-        <li><a href="https://ec.europa.eu/safety-gate-alerts/" target="_blank" rel="noopener">Alertes européennes Safety Gate <svg class="ico s"><use href="#i-out"/></svg></a></li>
-        <li><a href="https://webgate.ec.europa.eu/rasff-window/screen/search" target="_blank" rel="noopener">Alertes alimentaires européennes RASFF <svg class="ico s"><use href="#i-out"/></svg></a></li>
-        <li><a href="https://signal.conso.gouv.fr/" target="_blank" rel="noopener">Signaler un problème sur un produit : SignalConso <svg class="ico s"><use href="#i-out"/></svg></a></li>
-      </ul>
-      <p class="fine">« Aucun rappel connu » ne garantit pas qu'un produit est sans danger. En cas de symptômes après avoir consommé ou utilisé un produit, consultez un médecin. Urgence : 15 ou 112.</p>
-      <p class="fine">Les données publiques viennent de RappelConso (data.economie.gouv.fr). Les noms de produits scannés viennent d'Open Food Facts. Vos produits, scans, tickets et réglages restent sur ce téléphone. Lecture des tickets : Tesseract.js (licence Apache 2.0).</p>
-    </div>
+    <h1 id="t-reg" class="vt">Réglages</h1>
+    <p class="lead">Touchez une rubrique pour l'ouvrir.</p>
+
+    <details class="sect" id="sectAlerts" open>
+      <summary><svg class="ico"><use href="#i-bell"/></svg><span><b>Alertes</b><small id="sumAlerts"></small></span></summary>
+      <div class="sect-body">
+        <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
+        <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand LotCheck est fermé (environ toutes les 30 minutes)</span></label>
+        <p class="fine" id="bgInfo" hidden></p>
+        <p class="sub">Me prévenir quand un rappel concerne…</p>
+        <label class="switch"><input type="checkbox" id="aProd" checked><span>un de mes produits</span></label>
+        <label class="switch"><input type="checkbox" id="aTicket" checked><span>un achat de mes tickets de caisse</span></label>
+        <label class="switch"><input type="checkbox" id="aStore" checked><span>mes enseignes et magasins</span></label>
+        <label class="switch"><input type="checkbox" id="aCat" checked><span>mes catégories suivies</span></label>
+        <label class="switch"><input type="checkbox" id="aFoyer" checked><span>un membre de mon foyer</span></label>
+        <p class="sub">Catégories suivies</p>
+        <div class="chips wrap" id="followCats"></div>
+        <p class="fine" id="notifInfo">Les nouveaux rappels sont vérifiés à l'ouverture de l'application puis toutes les 15 minutes tant qu'elle est ouverte. Sur Android, une fois l'application installée, le téléphone peut aussi vérifier en arrière-plan quelques fois par jour.</p>
+      </div>
+    </details>
+
+    <details class="sect" id="sectFoyer">
+      <summary><svg class="ico"><use href="#i-basket"/></svg><span><b>Mon foyer</b><small id="sumFoyer"></small></span></summary>
+      <div class="sect-body">
+        <p class="muted">Bébé, grossesse, allergies, personne âgée, animal : les rappels qui les concernent d’après la fiche officielle passent en tête et déclenchent une alerte prioritaire. Rien n’est masqué.</p>
+        <div id="foyer" class="plist"></div>
+        <button class="btn ghost wide" id="profOpen" type="button">+ Ajouter un membre</button>
+        <form id="profAdd" class="prof-add" hidden>
+          <label>Prénom ou surnom <input id="pName" maxlength="30" autocomplete="off"></label>
+          <label>Profil <select id="pKind"></select></label>
+          <p class="muted">Allergies (14 allergènes à déclaration obligatoire) :</p>
+          <div class="chips wrap" id="pAllerg" role="group" aria-label="Allergies"></div>
+          <label class="switch"><input type="checkbox" id="pFragile"><span>Immunité affaiblie (traitement, maladie chronique…)</span></label>
+          <div class="row2">
+            <button class="btn primary" type="submit">Ajouter</button>
+            <button class="btn ghost" type="button" id="profCancel">Annuler</button>
+          </div>
+        </form>
+        <p class="fine">Ces informations restent sur ce téléphone : elles ne sont envoyées nulle part. La correspondance est lue dans le texte de la fiche officielle et ne remplace ni sa lecture, ni l’avis d’un médecin.</p>
+      </div>
+    </details>
+
+    <details class="sect">
+      <summary><svg class="ico"><use href="#i-alert"/></svg><span><b>Comprendre les risques</b><small>Symptômes, délais et bons réflexes</small></span></summary>
+      <div class="sect-body">
+        <p class="muted">D’après les autorités sanitaires. En cas de symptômes, consultez un médecin. Urgence : 15 ou 112.</p>
+        <div class="chips wrap" id="riskList"></div>
+      </div>
+    </details>
+
+    <details class="sect">
+      <summary><svg class="ico"><use href="#i-scan"/></svg><span><b>Scanner sans réseau</b><small id="sumIdx"></small></span></summary>
+      <div class="sect-body">
+        <p class="muted" id="idxInfo">Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.</p>
+        <button class="btn ghost wide" id="idxBtn" type="button">Télécharger la base hors ligne</button>
+      </div>
+    </details>
+
+    <details class="sect" id="updSet">
+      <summary><svg class="ico"><use href="#i-update"/></svg><span><b>Mises à jour et problèmes</b><small id="sumUpd"></small></span></summary>
+      <div class="sect-body">
+        <p class="muted" id="updTxt"></p>
+        <button class="btn primary wide" id="updBtn" type="button">Mettre à jour LotCheck</button>
+        <p class="fine" id="updProg" role="status" hidden></p>
+        <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mise à jour automatique : chercher les nouvelles versions et me les proposer</span></label>
+        <button class="btn ghost wide" id="bugBtn" type="button">Signaler un problème (envoyer un rapport)</button>
+      </div>
+    </details>
+
+    <details class="sect" id="installSet" hidden>
+      <summary><svg class="ico"><use href="#i-check"/></svg><span><b>Installer l'application</b><small>Sur l'écran d'accueil</small></span></summary>
+      <div class="sect-body">
+        <p class="muted" id="installTxt"></p>
+        <button class="btn primary wide" id="installBtn" type="button" hidden>Installer sur ce téléphone</button>
+      </div>
+    </details>
+
+    <details class="sect">
+      <summary><svg class="ico"><use href="#i-out"/></svg><span><b>Sources et limites</b><small>RappelConso, Safety Gate, RASFF</small></span></summary>
+      <div class="sect-body">
+        <ul class="links">
+          <li><a href="https://rappel.conso.gouv.fr/" target="_blank" rel="noopener">RappelConso, le site officiel des rappels <svg class="ico s"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://ec.europa.eu/safety-gate-alerts/" target="_blank" rel="noopener">Alertes européennes Safety Gate <svg class="ico s"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://webgate.ec.europa.eu/rasff-window/screen/search" target="_blank" rel="noopener">Alertes alimentaires européennes RASFF <svg class="ico s"><use href="#i-out"/></svg></a></li>
+          <li><a href="https://signal.conso.gouv.fr/" target="_blank" rel="noopener">Signaler un problème sur un produit : SignalConso <svg class="ico s"><use href="#i-out"/></svg></a></li>
+        </ul>
+        <p class="fine">« Aucun rappel connu » ne garantit pas qu'un produit est sans danger. En cas de symptômes après avoir consommé ou utilisé un produit, consultez un médecin. Urgence : 15 ou 112.</p>
+        <p class="fine">Les données publiques viennent de RappelConso (data.economie.gouv.fr). Les noms de produits scannés viennent d'Open Food Facts. Vos produits, scans, tickets et réglages restent sur ce téléphone. Lecture des tickets : Tesseract.js (licence Apache 2.0).</p>
+      </div>
+    </details>
+
     <button class="btn danger wide" id="wipe" type="button">Effacer toutes mes données</button>
   </section>
 </main>
@@ -271,7 +305,7 @@
   <a href="#scanner" data-v="scanner"><svg><use href="#i-scan"/></svg><span>Scanner</span></a>
   <a href="#magasins" data-v="magasins"><svg><use href="#i-shop"/></svg><span>Magasin</span></a>
   <a href="#produits" data-v="produits"><svg><use href="#i-basket"/></svg><span>Mes produits</span></a>
-  <a href="#reglages" data-v="reglages"><svg><use href="#i-bell"/></svg><span>Alertes</span></a>
+  <a href="#reglages" data-v="reglages"><svg><use href="#i-gear"/></svg><span>Réglages</span></a>
 </nav>
 
 <div class="sheet-wrap" id="sheetWrap" hidden>

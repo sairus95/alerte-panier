@@ -1,6 +1,6 @@
 # LotCheck
 
-Application pour téléphone qui avertit des **produits rappelés** : impropres à la consommation, dangereux ou faisant l'objet d'une alerte. Elle relaie les rappels officiels publiés sur [RappelConso](https://rappel.conso.gouv.fr/), les alertes européennes (Safety Gate, RASFF) et les rappels de médicaments de l'[ANSM](https://ansm.sante.fr/). Elle ne fabrique jamais sa propre liste.
+Application pour téléphone qui avertit des **produits rappelés** : impropres à la consommation, dangereux ou faisant l'objet d'une alerte. Elle relaie les rappels officiels publiés sur [RappelConso](https://rappel.conso.gouv.fr/) et les alertes européennes (Safety Gate, RASFF). Elle ne fabrique jamais sa propre liste.
 
 C'est une application web installable (PWA) : pas de serveur, pas de compte, et vos données restent sur le téléphone.
 
@@ -11,7 +11,6 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
 - **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate) et alertes alimentaires européennes (RASFF), 12 derniers mois, en français, avec recherche et catégories. Le scan et les produits suivis tiennent compte de Safety Gate.
-- **Santé** (onglet **Santé**) : rappels de lots de médicaments et de dispositifs médicaux publiés par l'ANSM, avec recherche et filtre Médicaments / Dispositifs médicaux.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
 - **Mes magasins habituels** : jusqu'à 5 magasins marqués « ★ Habituel ». Leurs rappels passent en tête et chaque nouveau rappel qui cite leur enseigne déclenche une alerte, même LotCheck fermé (APK).
 - **Magasin reconnu, application ouverte** (option) : en arrivant dans un magasin, LotCheck ouvert le reconnaît après une quarantaine de secondes, met ses rappels en tête et affiche un bandeau.
@@ -25,6 +24,16 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Widget « Scanner un ticket »** (1.11.0, 2 × 1) : un toucher ouvre LotCheck directement sur l'appareil photo ; la photo du ticket est lue et comparée aux rappels. Mêmes raccourcis par **appui long sur l'icône** (« Scanner un ticket », « Scanner un produit »).
 - **Mes produits et alertes** : suivi des produits scannés, alertes quand un rappel ou une alerte européenne concerne un produit, quand une fiche mise à jour ajoute votre lot, ou quand un rappel concerne un achat, une enseigne ou une catégorie suivie.
 - **Hors ligne** : base des codes-barres rappelés téléchargeable pour vérifier en magasin sans réseau.
+
+## Ergonomie (1.12.0)
+
+- **Onglet Santé retiré** : LotCheck ne relaie plus les rappels de médicaments et dispositifs médicaux de l'ANSM (onglet, relevé quotidien `donnees.yml`, copie dans l'APK, scripts et tests supprimés ; l'ancien fichier `ansm/` disparaît de la branche `donnees` au prochain passage et la liste gardée sur le téléphone est libérée). Rappels : **France** et **Europe**.
+- **Rappels** : bandeau plus compact ; la **recherche et les catégories restent collées sous l'en-tête**, se replient quand on descend et reviennent dès qu'on remonte ; bouton ✕ pour effacer la recherche ; toucher l'onglet affiché ramène en haut.
+- **Scanner** : toucher le viseur ouvre la caméra ; boutons « Caméra » et « Photo » sur une ligne.
+- **Mon magasin** : action principale d'abord, puis magasins habituels et enseignes (les 12 plus courantes et celles suivies, « + N autres enseignes » pour le reste) ; les deux options de localisation regroupées dans « Être prévenu en magasin », explications de confidentialité repliées (« Comment ma position est utilisée »).
+- **Mes produits** : état vide avec un bouton « Scanner un produit » ; « Vérifier tous mes produits » affiché seulement s'il y a des produits.
+- **Réglages** (ancien onglet « Alertes », icône engrenage) : rubriques repliables avec une ligne d'état (Alertes — ouverte —, Mon foyer, Comprendre les risques, Scanner sans réseau, Mises à jour et problèmes, Sources et limites) ; formulaire du foyer derrière « + Ajouter un membre ». Les alertes reçues restent en tête de l'écran Rappels.
+- **Barre du haut** : bouton de mise à jour réduit à son icône, avec libellé jaune seulement quand une version est prête.
 
 ## Faire évoluer LotCheck
 
@@ -54,7 +63,7 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 - **Rapport de problème** (1.10.1) : si LotCheck s'arrête (plantage Java, ou moteur d'affichage arrêté par Android faute de mémoire), la cause est notée sur le téléphone (`CrashReport`, installé par `LotCheckApp`). Au lancement suivant, un bandeau propose **« Envoyer le rapport »** (feuille de partage : version, modèle, Android, WebView, trace de l'erreur, dernières erreurs JavaScript ; aucune donnée personnelle). Bouton **« Signaler un problème »** dans Alertes → Mises à jour. Si le moteur d'affichage s'arrête, l'écran est relancé au lieu de fermer l'application (une fois par minute au plus).
 - **Mises à jour automatiques** (depuis la 1.4.0) : au démarrage et au retour dans l'application (deux fois par jour au plus), LotCheck interroge GitHub (`releases/latest`). Si une version plus récente existe : bandeau **« Mettre à jour (taille) » / « Plus tard »** (masqué 3 jours) et une notification par version. Produits, tickets et réglages sont conservés.
   - *Bouton « Mise à jour » dans la barre du haut* (depuis la 1.6.0, visible sur tous les écrans) : il devient jaune, « Mettre à jour 1.x.y », quand une version est disponible. Un toucher lance la recherche, puis le téléchargement et l'installation ; sinon « LotCheck est à jour ».
-  - *Bouton « Mettre à jour LotCheck »* (en haut de **Alertes et réglages**, depuis la 1.5.0) : un seul geste. LotCheck cherche la nouvelle version, la télécharge lui-même (progression affichée), vérifie que le fichier est bien LotCheck en version plus récente, puis ouvre l'installateur d'Android. **Android demande toujours de confirmer** (obligatoire hors Play Store). La première fois, Android demande d'autoriser LotCheck à installer des applications (« Autoriser depuis cette source ») : le réglage s'ouvre tout seul. Permission `REQUEST_INSTALL_PACKAGES`.
+  - *Bouton « Mettre à jour LotCheck »* (dans **Réglages → Mises à jour et problèmes**, depuis la 1.5.0) : un seul geste. LotCheck cherche la nouvelle version, la télécharge lui-même (progression affichée), vérifie que le fichier est bien LotCheck en version plus récente, puis ouvre l'installateur d'Android. **Android demande toujours de confirmer** (obligatoire hors Play Store). La première fois, Android demande d'autoriser LotCheck à installer des applications (« Autoriser depuis cette source ») : le réglage s'ouvre tout seul. Permission `REQUEST_INSTALL_PACKAGES`.
   - *Mise à jour automatique* (interrupteur, activé par défaut) : recherche deux fois par jour au plus et proposition par bandeau et notification.
   - *Détection* : `version.js` porte la version et le numéro de build, réécrit à la compilation. Les notes de chaque release contiennent une ligne cachée `<!-- lotcheck-build: {"version":"…","build":…} -->`. Chaque envoi sur `main` devient une mise à jour proposée.
   - *Sécurité* : seul un APK des Releases de ce dépôt est proposé ; les mises à jour exigent la même clé de signature.
@@ -78,7 +87,7 @@ Le dossier `android/` contient l'application Android (Capacitor 8), qui embarque
 
 ## Alertes application fermée (APK)
 
-Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activé avec les notifications).
+Réglage **Réglages → Alertes → « Vérifier aussi quand LotCheck est fermé »** (activé avec les notifications).
 
 - **Fonctionnement** : tâche périodique d'Android (JobScheduler, environ toutes les 30 minutes, réseau requis, conservée après un redémarrage). Le téléphone interroge l'API RappelConso (requête anonyme : fiches publiées depuis la dernière vue) et compare **lui-même** les nouvelles fiches à ce que l'application lui a confié : codes-barres suivis et scannés, enseignes (magasin choisi, magasins habituels, enseignes cochées), catégories suivies. Aucun serveur, aucune donnée personnelle envoyée.
 - **Notification** : « Un de vos produits est rappelé », « Nouveau rappel chez Carrefour », « Nouveau rappel : Alimentation » ; au-delà de 3 fiches, une notification qui les résume. La toucher ouvre la fiche (ou les alertes).
@@ -94,7 +103,7 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 
 ## Mon foyer, risques, remboursement, partage, widget
 
-- **Profils** (Alertes et réglages → Mon foyer, 8 au plus) : `{ id, name, kind, allergies[], fragile }`. Règles (`AP.foyerRules`) lues **uniquement** dans la fiche officielle :
+- **Profils** (Réglages → Mon foyer, 8 au plus) : `{ id, name, kind, allergies[], fragile }`. Règles (`AP.foyerRules`) lues **uniquement** dans la fiche officielle :
   - allergie : l'allergène cité dans le motif, les risques, la description ou les préconisations **et** la fiche parle d'allergène ou d'ingrédient non déclaré (le titre n'est pas lu : un « fromage au lait » rappelé pour Listeria ne concerne pas un allergique au lait ; la noix de coco n'est pas un fruit à coque) ;
   - femme enceinte : Listeria, toxoplasme, femmes enceintes citées (priorité haute), salmonelle (à noter) ;
   - bébé : produit ou public bébé, Cronobacter, E. coli STEC, étouffement ou ingestion (haute), Listeria (à noter) ; enfant : STEC, étouffement (haute) ;
@@ -110,7 +119,7 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 
 ## Installer la version web sur le téléphone
 
-- **Android (Chrome)** : ouvrez l'adresse, puis Alertes → « Installer sur ce téléphone », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
+- **Android (Chrome)** : ouvrez l'adresse, puis Réglages → « Installer l'application », ou menu ⋮ → « Ajouter à l'écran d'accueil ».
 - **iPhone (Safari)** : bouton Partager → « Sur l'écran d'accueil ». Les notifications fonctionnent à partir d'iOS 16.4, une fois l'application installée.
 
 ## Organisation du code
@@ -128,11 +137,10 @@ Réglage **Alertes → « Vérifier aussi quand LotCheck est fermé »** (activ�
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), ANSM (`ansm.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), foyer, risques, remboursement et partage (`foyer.test.js`, qui écrit aussi les cas lus par `VeilleRulesTest`), tickets, lot, magasins, mise à jour, alerte d'approche |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), interface 1.12.0 (`ergonomie.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), foyer, risques, remboursement et partage (`foyer.test.js`, qui écrit aussi les cas lus par `VeilleRulesTest`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
-| `scripts/build-ansm.js`, `scripts/ansm.js` | Rappels de l'ANSM : lecture des flux RSS et de la liste du site (historique de 12 mois), tri des rappels, historique `ansm/rappels.json` (workflow `donnees.yml`, branche `donnees`) |
 | `docs/specification-technique.md` | Spécification complète et feuille de route |
 
 ## Données
@@ -183,15 +191,9 @@ Le RASFF est le système d'alerte rapide de l'Union européenne pour l'**aliment
 - **Contenu** : sujet (en anglais, tel que publié), catégorie, risque, type de notification, pays qui a signalé, pays d'origine, lien vers la notification officielle. Le RASFF ne publie **ni marque ni lot** : ces alertes ne servent pas au scan, elles signalent un danger sur un type d'aliment.
 - **Publication** : dans le même fichier `eu/alertes.json` que Safety Gate (`src: 'rasff'`). Si une des deux sources ne répond pas, ses données de la veille sont gardées ; le fichier indique la fraîcheur de chacune (`sources`).
 
-## Rappels de médicaments et dispositifs médicaux (ANSM)
+## Médicaments et dispositifs médicaux
 
-Les médicaments ne sont pas sur RappelConso : leurs rappels sont publiés par l'ANSM (Agence nationale de sécurité du médicament).
-
-- **Source** : flux RSS de l'ANSM (informations de sécurité pour les médicaments, les dispositifs médicaux et les dispositifs de diagnostic in vitro, et actualités). Ces flux ne contiennent **que les publications du jour** : le workflow `donnees.yml` les relève trois fois par jour (05:23, 11:41 et 21:41 UTC) et ajoute les nouveaux rappels à l'historique déjà publié (24 mois gardés).
-- **Tri** (`scripts/ansm.js`) : seuls les titres qui parlent d'un rappel ou d'un retrait de lots, de produits ou de dispositifs sont gardés (« rappel vaccinal » est écarté).
-- **Fichier** : `ansm/rappels.json` sur la branche `donnees` (titre, résumé de 240 caractères au plus, date, type, lien vers la page officielle). L'APK en embarque une copie à sa compilation.
-- **Application** (`AP.loadSante`) : onglet **Santé**, recherche, filtre par type, fiche avec lien vers l'ANSM et l'encadré « N'arrêtez pas un traitement de vous-même : demandez conseil à votre pharmacien ou à votre médecin ».
-- **Historique (1.10.3)** : les flux RSS ne donnant que le jour même (et leurs titres ne disant pas toujours « rappel »), la liste était vide. `scripts/ansm.js` lit désormais aussi la **liste du site** (`https://ansm.sante.fr/informations-de-securite/?page=N`, 20 fiches par page, type « Rappel de produit », « Défaut qualité »…) : au premier passage, **12 mois d'historique** (80 pages au plus, une page toutes les 1,2 s), puis les 3 premières pages à chaque relevé. Gardés : tout « Rappel de produit », et les « Défaut qualité » qui annoncent un rappel ou un retrait de lots. L'en-tête indique « relevés depuis le … » (`historyFrom`) et renvoie au site de l'ANSM pour les plus anciens.
+Ils ne sont pas sur RappelConso (rappels publiés par l'ANSM, ansm.sante.fr). L'onglet Santé qui les relayait (1.8.0 à 1.11.0) a été **retiré en 1.12.0**.
 
 ## Vérification du lot
 
@@ -223,7 +225,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
 - **Europe** : 12 derniers mois seulement ; environ la moitié des alertes Safety Gate ont un code-barres ; les alertes RASFF n'ont ni marque ni lot, et leur sujet reste en anglais ; pas de rapprochement avec RappelConso (chaque alerte s'affiche avec sa source).
 - **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
-- **Médicaments** (ANSM) : historique à partir du premier relevé seulement ; tri par mots-clés sur le titre (un rappel formulé autrement peut manquer) ; pas de scan des boîtes (code CIP/Datamatrix) ; pas d'alerte sur les produits suivis.
+- **Médicaments** : non couverts (retirés en 1.12.0) ; voir ansm.sante.fr.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
 - **Mises à jour** : Android demande toujours une confirmation pour installer un APK hors Play Store. Chaque envoi sur `main` produit une mise à jour proposée.
 - **Magasins** : dépend des magasins présents dans OpenStreetMap et de la disponibilité des serveurs Overpass publics (saturés à certaines heures).
@@ -234,7 +236,6 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 
 - Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr, Licence Ouverte v2.0. Gardez la mention de la source.
 - Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0) ; RASFF, système d'alerte rapide pour les denrées alimentaires et les aliments pour animaux, Commission européenne (réutilisation autorisée avec mention de la source).
-- Médicaments et dispositifs médicaux : ANSM, ansm.sante.fr (réutilisation des informations publiques, articles L321-1 et suivants du code des relations entre le public et l'administration : source et date citées).
 - Fiches risques : rédigées d'après Santé publique France, Institut Pasteur, Assurance maladie (ameli.fr) et DGCCRF ; liens dans chaque fiche.
 - Magasins : © contributeurs OpenStreetMap (ODbL).
 - Noms des produits scannés : Open Food Facts (ODbL).

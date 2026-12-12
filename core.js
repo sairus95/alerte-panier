@@ -1343,7 +1343,7 @@ var AP = (function () {
   var EU_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/eu/alertes.json';
   var EU_FILE = 'eu/alertes.json';
   var EU_EVERY = 6 * 3600000;
-  /* Fichiers publiés chaque jour sur la branche « donnees » (liste européenne, rappels ANSM), sinon copie
+  /* Fichiers publiés chaque jour sur la branche « donnees » (liste européenne), sinon copie
      embarquée dans l'APK. Gardés sur le téléphone (hors ligne), jamais remplacés par des données plus anciennes. */
   function loadShared(key, urls, field, force, label) {
     return kv.get(key).then(function (c) {
@@ -1364,24 +1364,6 @@ var AP = (function () {
   }
   function loadEurope(force) { return loadShared('europe', [EU_DATA_URL, EU_FILE], 'alerts', force, 'Liste européenne'); }
 
-  /* ---------- Médicaments et dispositifs médicaux : rappels de l'ANSM ----------
-     Absents de RappelConso. Fichier constitué deux fois par jour par donnees.yml (scripts/build-ansm.js). */
-  var SANTE_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/ansm/rappels.json';
-  var SANTE_FILE = 'ansm/rappels.json';
-  function loadSante(force) { return loadShared('sante', [SANTE_DATA_URL, SANTE_FILE], 'items', force, 'Liste des rappels de l’ANSM'); }
-  function santeFilter(data, q, kind) {
-    var words = norm(q) ? norm(q).split(' ') : [];
-    return ((data && data.items) || []).filter(function (a) {
-      if (kind && a.k !== kind) return false;
-      var t = norm([a.t, a.s, a.k].join(' '));
-      return words.every(function (w) { return t.indexOf(w) >= 0; });
-    }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
-  }
-  function santeKinds(data) {
-    var c = {};
-    ((data && data.items) || []).forEach(function (a) { if (a.k) c[a.k] = (c[a.k] || 0) + 1; });
-    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
-  }
   function euRoute(id) { return 'eu-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
   function euByCode(data, code) {
     var k = stripZ(code);
@@ -1527,7 +1509,7 @@ var AP = (function () {
 
   return {
     EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope,
-    SANTE_DATA_URL: SANTE_DATA_URL, SANTE_FILE: SANTE_FILE, loadSante: loadSante, santeFilter: santeFilter, santeKinds: santeKinds, euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
+    euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
     euCats: euCats, euProductHits: euProductHits,
     API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,
     norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,

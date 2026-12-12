@@ -21,8 +21,7 @@
     stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
     tickets: [], tkCur: null, tkBusy: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
-    zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50,
-    sante: null, santeAt: 0, santeErr: false, santeById: new Map(), santeK: '', santeShown: 50
+    zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50
   };
 
   /* ---------- Outils ---------- */
@@ -63,9 +62,10 @@
     S.tickets = AP.activeTickets(v[6] || []);
     if (v[6] && S.tickets.length !== v[6].length) kv.set('tickets', S.tickets); // tickets de plus de 90 jours effacés
     S.products = v[1] || []; S.history = v[2] || []; S.alerts = v[3] || []; S.latest = v[4] || null; S.index = v[5] || null;
+    kv.get('sante').then((c) => { if (c) kv.set('sante', null); }); // onglet Santé (ANSM) retiré en 1.12.0
     bind();
     route();
-    renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket();
+    renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket(); initErgo();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     crashCheck();
     initActions(); // widget « Scanner un ticket », raccourcis de l'icône
@@ -240,7 +240,6 @@
   }
   function renderList() {
     if (S.zone === 'eu') { renderEU(); return; }
-    if (S.zone === 'sante') { renderSante(); return; }
     const keys = AP.storeKeys(S.prefs), box = $('#list');
     let items = S.list;
     if (!items.length) {
@@ -312,10 +311,6 @@
     renderCats();
   }
   function renderCats() {
-    if (S.zone === 'sante') {
-      $('#cats').innerHTML = ['', ...AP.santeKinds(S.sante)].map((c) => '<button class="chip" type="button" data-santek="' + esc(c) + '" aria-pressed="' + (S.santeK === c) + '">' + esc(c || 'Tout') + '</button>').join('');
-      renderFollowCats(); return;
-    }
     if (S.zone === 'eu') {
       $('#cats').innerHTML = ['', ...AP.euCats(S.eu)].map((c) => '<button class="chip" type="button" data-eucat="' + esc(c) + '" aria-pressed="' + (S.euCat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
       renderFollowCats(); return;
@@ -370,15 +365,6 @@
     else showSheet(id);
   }
   async function showSheet(id) {
-    if (String(id).indexOf('ansm-') === 0) {
-      if (!S.sante) await loadSante(false);
-      const a = S.santeById.get(id);
-      if (!a) { toast('Rappel introuvable.'); closeSheet(); return; }
-      $('#sheet').innerHTML = detailSante(a);
-      $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
-      const c = $('#sheet [data-close]'); if (c) c.focus();
-      return;
-    }
     if (String(id).indexOf('eu-') === 0) {
       let a = S.euById.get(id);
       if (!a) { const al = S.alerts.find((x) => x.id === id); if (al && al.eu) a = al.eu; }
@@ -582,17 +568,15 @@
   }
   function setZone(z) {
     if (S.zone === z) return;
-    S.zone = z; S.euShown = 50; S.santeShown = 50;
+    S.zone = z; S.euShown = 50;
     $$('#zone [data-zone]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.zone === z)));
-    $('#q').placeholder = z === 'eu' ? 'Marque, produit, code-barres, pays, aliment…' : z === 'sante' ? 'Médicament, dispositif, laboratoire…' : 'Marque, produit, numéro de lot…';
+    $('#q').placeholder = z === 'eu' ? 'Marque, produit, code-barres, pays, aliment…' : 'Marque, produit, numéro de lot…';
     $('#storeBar').hidden = z !== 'fr';
     $('#listSrc').textContent = z === 'eu'
       ? 'Données : Commission européenne. Safety Gate (produits non alimentaires dangereux, licence CC0, chaque semaine) et RASFF (alertes alimentaires). Mise à jour chaque jour.'
-      : z === 'sante' ? 'Données : ANSM, Agence nationale de sécurité du médicament et des produits de santé (informations de sécurité, rappels et retraits de lots). Relevé deux fois par jour.'
       : 'Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.';
     renderCats();
     if (z === 'eu') { renderEU(); if (!S.eu || Date.now() - (S.euAt || 0) > 6 * 3600000) loadEU(false); }
-    else if (z === 'sante') { renderSante(); if (!S.sante || Date.now() - (S.santeAt || 0) > 6 * 3600000) loadSante(false); }
     else if (S.mode === 'live') loadList(true); else localFilter();
   }
   function detailEU(a) {
@@ -640,50 +624,6 @@
   async function euFor(code) {
     if (!S.eu) { try { const c = await AP.loadEurope(false); S.eu = c.data; S.euAt = c.at; S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a])); } catch (e) { return null; } }
     return AP.euByCode(S.eu, code);
-  }
-
-  /* ---------- Santé : rappels de médicaments et dispositifs médicaux (ANSM) ---------- */
-  async function loadSante(force) {
-    try {
-      const c = await AP.loadSante(force);
-      S.sante = c.data; S.santeAt = c.at; S.santeErr = false;
-      S.santeById = new Map(S.sante.items.map((a) => ['ansm-' + a.id, a]));
-    } catch (e) { S.santeErr = true; }
-    if (S.zone === 'sante') { renderCats(); renderSante(); }
-  }
-  function santeCard(a) {
-    return '<article class="card" role="button" tabindex="0" data-id="' + esc('ansm-' + a.id) + '">' +
-      '<div><span class="tag">' + esc(a.k || 'Produit de santé') + '</span><h3>' + esc(a.t) + '</h3>' +
-      '<p class="meta">' + esc('ANSM · ' + fmtDate(a.d)) + '</p>' + (a.s ? '<p class="motif">' + esc(a.s) + '</p>' : '') + '</div></article>';
-  }
-  function renderSante() {
-    const box = $('#list'), more = '<a href="https://ansm.sante.fr/informations-de-securite" target="_blank" rel="noopener">site de l’ANSM</a>';
-    if (!S.sante) {
-      box.innerHTML = S.santeErr ? '<p class="empty">Rappels de l’ANSM indisponibles pour le moment. Vérifiez la connexion, ou consultez le ' + more + '.</p>'
-        : '<div class="skel"></div><div class="skel"></div>';
-      $('#more').hidden = true; return;
-    }
-    const items = AP.santeFilter(S.sante, S.q, S.santeK);
-    const total = S.sante.items.length, filt = S.q || S.santeK;
-    box.innerHTML = '<p class="muted eu-head">' + (filt ? items.length.toLocaleString('fr-FR') + ' résultat' + (items.length > 1 ? 's' : '') +
-      (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.santeK ? ' · ' + esc(S.santeK) : '') + ' sur ' : '') +
-      total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' de médicaments et dispositifs médicaux relevé' + (total > 1 ? 's' : '') +
-      ' depuis le ' + esc(fmtDate(S.sante.historyFrom && S.sante.historyFrom < S.sante.since ? S.sante.historyFrom : S.sante.since)) + '. Rappels plus anciens : ' + more + '.</p>' +
-      (items.length ? items.slice(0, S.santeShown).map(santeCard).join('')
-        : '<p class="empty">' + (S.sante.items.length ? 'Aucun rappel ne correspond à cette recherche.' : 'Aucun rappel relevé pour le moment. Les nouveaux rappels de l’ANSM s’afficheront ici.') + '</p>');
-    $('#more').hidden = items.length <= S.santeShown;
-  }
-  function detailSante(a) {
-    const url = safeUrl(a.u);
-    return '<div class="sh-top"><b><svg class="ico"><use href="#i-alert"/></svg>Rappel de produit de santé – ANSM</b>' +
-      '<button type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>' +
-      '<div class="sh-body"><span class="tag">' + esc(a.k || 'Produit de santé') + '</span>' +
-      '<h2 id="sheetTitle">' + esc(a.t) + '</h2><p class="meta">' + esc('Publié ou mis à jour par l’ANSM le ' + fmtDate(a.d)) + '</p>' +
-      '<div class="callout"><b>N’arrêtez pas un traitement de vous-même</b>Si vous avez ce produit, comparez le numéro de lot avec l’information officielle, ' +
-      'puis demandez conseil à votre pharmacien ou à votre médecin. Ils vous diront quoi faire et par quoi le remplacer si besoin.</div>' +
-      (a.s ? '<p>' + esc(a.s) + '</p>' : '') +
-      (url ? '<a class="btn primary wide" href="' + esc(url) + '" target="_blank" rel="noopener">Lire l’information officielle (ANSM) <svg class="ico s"><use href="#i-out"/></svg></a>' : '') +
-      '<p class="fine">Source : ANSM, informations de sécurité. Les lots concernés et la conduite à tenir figurent sur la page officielle. Urgence : 15 ou 112.</p></div>';
   }
 
   /* ---------- Vérification du lot ---------- */
@@ -820,16 +760,16 @@
       await cam.start({ facingMode: 'environment' },
         { fps: 12, qrbox: (w, h) => ({ width: Math.max(60, Math.floor(Math.min(w * 0.86, 340))), height: Math.max(60, Math.floor(Math.min(h * 0.5, 170))) }) },
         (txt) => { stopCam(); if (navigator.vibrate) navigator.vibrate(80); checkCode(txt); }, () => {});
-      camOn = true; $('#finderIdle').hidden = true; $('#laser').hidden = false; camLabel('Arrêter la caméra');
+      camOn = true; $('#finderIdle').hidden = true; $('#laser').hidden = false; camLabel('Arrêter');
     } catch (e) {
-      camOn = false; camLabel('Ouvrir la caméra');
+      camOn = false; camLabel('Caméra');
       const denied = /NotAllowed|Permission|denied/i.test(String(e && (e.name || e.message || e)));
       toast(denied ? 'Accès à la caméra refusé. Autorisez-le dans les réglages, ou utilisez une photo.' : 'Caméra indisponible ici. Utilisez une photo ou saisissez le code.');
     }
   }
   async function stopCam() {
     if (cam && camOn) { try { await cam.stop(); cam.clear(); } catch (e) { /* déjà arrêtée */ } }
-    camOn = false; $('#finderIdle').hidden = false; $('#laser').hidden = true; camLabel('Ouvrir la caméra');
+    camOn = false; $('#finderIdle').hidden = false; $('#laser').hidden = true; camLabel('Caméra');
   }
   async function scanPhoto(file) {
     if (!lib()) { toast('Module de scan indisponible : saisissez le code.'); return; }
@@ -868,7 +808,7 @@
       else how = 'none';
     }
     const eu = (await euP) || [];
-    if (how === 'none' && !eu.length) { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans l’onglet Alertes pour vérifier sans réseau.'); return; }
+    if (how === 'none' && !eu.length) { box.innerHTML = resBox('warn', 'i-alert', 'Vérification impossible hors ligne', 'Reconnectez-vous, ou téléchargez la base hors ligne dans Réglages pour vérifier sans réseau.'); return; }
     recs.forEach((r) => { if (!r.partial) reg(r); });
     if (how !== 'none') setStatus(code, recs.length ? 'rappel' : 'ok');
     const euBlock = eu.length ? '<h3 class="h2">Signalé dangereux dans l’Union européenne</h3>' +
@@ -1093,7 +1033,7 @@
     const summary = '<details class="tk-lines"><summary>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · ' +
       esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>';
     const watch = '<p class="tk-watch">Ticket surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) +
-      (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Alertes).') + '</p>';
+      (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Réglages).') + '</p>';
     const part = got.partial ? '<p class="muted">Hors ligne : comparaison limitée aux ' + got.recs.length + ' derniers rappels enregistrés. Relancez une fois connecté.</p>' : '';
     const demo = S.mode === 'demo' ? '<p class="muted">Aperçu : comparaison avec les rappels d’exemple, fictifs.</p>' : '';
     if (!hits.length) {
@@ -1243,7 +1183,9 @@
         (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') + '</div>' +
         '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
         '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
-    }).join('') : '<p class="empty">Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit ».</p>';
+    }).join('') : '<div class="empty"><p>Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit » : vous serez alerté s’il est rappelé plus tard.</p>' +
+      '<a class="btn primary" href="#scanner"><svg class="ico"><use href="#i-scan"/></svg><span>Scanner un produit</span></a></div>';
+    $('#checkAll').hidden = !S.products.length;
     $('#history').innerHTML = S.history.length ? S.history.map((h) =>
       '<div class="prod"><div><b>' + esc(h.name || 'Produit scanné') + '</b><small class="code">' + esc(h.code) + '</small><small>' + esc(fmtAgo(h.at)) + '</small></div>' +
       '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(h.code) + '" aria-label="Vérifier à nouveau"><svg class="ico"><use href="#i-search"/></svg></button>' +
@@ -1424,8 +1366,13 @@
       '<button type="button" id="unstore" aria-label="Retirer ce magasin"><svg class="ico"><use href="#i-x"/></svg></button></div>' : '');
   }
   function renderEnseignes() {
-    $('#ens').innerHTML = AP.ENSEIGNES.map((e) => '<button class="chip" type="button" data-ens="' + e[0] + '" aria-pressed="' + (S.prefs.enseignes.indexOf(e[0]) >= 0) + '">' + esc(e[1]) + '</button>').join('');
+    const on = (e) => S.prefs.enseignes.indexOf(e[0]) >= 0;
+    const list = AP.ENSEIGNES.filter((e, i) => S.ensAll || i < ENS_FIRST || on(e)), rest = AP.ENSEIGNES.length - list.length;
+    $('#ens').innerHTML = list.map((e) => '<button class="chip" type="button" data-ens="' + e[0] + '" aria-pressed="' + on(e) + '">' + esc(e[1]) + '</button>').join('') +
+      (rest > 0 ? '<button class="chip more" type="button" data-ens-all>+ ' + rest + ' autres enseignes</button>'
+        : S.ensAll ? '<button class="chip more" type="button" data-ens-all>Moins d’enseignes</button>' : '');
   }
+  const ENS_FIRST = 12; // supermarchés les plus courants, affichés d'emblée
   function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStores(); renderHabituels(); renderList(); }
 
   /* ---------- Magasin où l'on se trouve : reconnu application ouverte ----------
@@ -1583,7 +1530,9 @@
       esc([kindLabel(p.kind), p.allergies.length ? 'allergies : ' + p.allergies.map((a) => (AP.ALLERGENES.find((x) => x[0] === a) || [0, a])[1].replace(/ \(.*\)$/, '').toLowerCase()).join(', ') : '', p.fragile ? 'immunité affaiblie' : ''].filter(Boolean).join(' · ')) +
       '</small></div><button class="btn sm ghost" type="button" data-prof-del="' + esc(p.id) + '" aria-label="Retirer ' + esc(p.name) + '">Retirer</button></div>').join('')
       : '<p class="muted">Aucun membre. Ajoutez un bébé, une femme enceinte, une personne allergique… : les rappels qui les concernent passent en tête.</p>';
-    $('#profAdd').hidden = ps.length >= AP.MAX_PROFILES;
+    const full = ps.length >= AP.MAX_PROFILES;
+    $('#profAdd').hidden = true; $('#profOpen').hidden = full;
+    $('#sumFoyer').textContent = ps.length ? ps.length + ' membre' + (ps.length > 1 ? 's' : '') + ' : ' + ps.map((p) => p.name).join(', ') : 'Aucun membre';
     $('#pAllerg').innerHTML = AP.ALLERGENES.map((a) => '<button class="chip" type="button" data-allerg="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('');
     $('#pKind').innerHTML = AP.KINDS.map((k) => '<option value="' + k[0] + '">' + esc(k[1]) + '</option>').join('');
     $('#aFoyer').checked = S.prefs.alertFoyer !== false;
@@ -1594,7 +1543,7 @@
     if (!name) { toast('Indiquez un prénom ou un surnom.'); $('#pName').focus(); return; }
     const all = Array.from(document.querySelectorAll('#pAllerg [aria-pressed="true"]')).map((b) => b.dataset.allerg);
     S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#pKind').value, all, $('#pFragile').checked)]).slice(0, AP.MAX_PROFILES);
-    saveP(); $('#pName').value = ''; $('#pFragile').checked = false; renderFoyer(); renderList();
+    saveP(); $('#pName').value = ''; $('#pFragile').checked = false; renderFoyer(); renderList(); $('#profOpen').focus();
     toast(name + ' ajouté au foyer. Les rappels qui le concernent passent en tête.');
   }
 
@@ -1632,7 +1581,7 @@
     $('#aTicket').checked = S.prefs.alertTickets !== false;
     $('#aStore').checked = S.prefs.alertStores !== false;
     $('#aCat').checked = S.prefs.alertCats !== false;
-    renderFollowCats(); renderIndexInfo(); renderVeille();
+    renderFollowCats(); renderIndexInfo(); renderVeille(); renderSums();
     if (VEILLE) $('#notifInfo').textContent = 'Les nouveaux rappels sont vérifiés à l’ouverture de LotCheck, toutes les 15 minutes tant qu’il est ouvert, et en arrière-plan si l’option ci-dessous est activée.';
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -1642,11 +1591,19 @@
         : 'Ajoutez LotCheck à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
     }
   }
+  // Ligne d'état sous le titre des rubriques de Réglages : on voit l'essentiel sans tout ouvrir.
+  function renderSums() {
+    const n = ['alertProducts', 'alertTickets', 'alertStores', 'alertCats', 'alertFoyer'].filter((k) => S.prefs[k] !== false).length;
+    $('#sumAlerts').textContent = (S.prefs.notif ? 'Notifications activées' : 'Notifications désactivées') + ' · ' + n + ' type' + (n > 1 ? 's' : '') + ' d’alerte sur 5';
+    const v = self.LOTCHECK_VERSION || {};
+    $('#sumUpd').textContent = topAvail ? 'Version ' + topAvail.version + ' disponible' : 'Version installée : ' + (v.version || '?');
+  }
   function renderIndexInfo() {
     $('#idxInfo').textContent = S.index
       ? 'Base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') + ' : ' + S.index.codes.toLocaleString('fr-FR') + ' codes-barres, ' + S.index.fiches.toLocaleString('fr-FR') + ' fiches.'
       : 'Téléchargez les codes-barres de tous les rappels pour vérifier un produit même sans connexion en magasin.';
     $('#idxBtn').textContent = S.index ? 'Mettre à jour la base hors ligne' : 'Télécharger la base hors ligne';
+    $('#sumIdx').textContent = S.index ? 'Base du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'Base non téléchargée';
   }
   async function downloadIndex() {
     if (S.mode === 'demo') { toast('Indisponible dans l’aperçu.'); return; }
@@ -1762,6 +1719,7 @@
     const b = $('#topUpd');
     b.classList.toggle('new', !!u);
     $('#topUpdTxt').textContent = u ? 'Mettre à jour ' + u.version : 'Mise à jour';
+    if ($('#sumUpd')) renderSums();
     b.setAttribute('aria-label', u ? 'Installer LotCheck ' + u.version : 'Rechercher une mise à jour de LotCheck');
   }
   async function topClick() {
@@ -1897,6 +1855,35 @@
   }
 
   /* ---------- Navigation ---------- */
+  function initErgo() {
+    // Hauteur de l'en-tête : la barre de recherche se cale juste dessous.
+    const top = $('.top'), setH = () => document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
+    setH(); window.addEventListener('resize', setH);
+    // Barre de recherche collée en haut de la liste : repliée en descendant, revenue dès qu'on remonte.
+    const bar = $('#toolbar');
+    let lastY = window.scrollY, tick = false;
+    window.addEventListener('scroll', () => {
+      if (tick) return; tick = true;
+      requestAnimationFrame(() => {
+        tick = false;
+        const y = window.scrollY, d = y - lastY;
+        if (Math.abs(d) > 6) { bar.classList.toggle('tuck', d > 0 && y > $('#list').offsetTop + 80 && document.activeElement !== $('#q')); lastY = y; }
+        bar.classList.toggle('stuck', bar.getBoundingClientRect().top <= top.offsetHeight + 1 && y > 40);
+      });
+    }, { passive: true });
+    // Toucher l'onglet de l'écran affiché ramène en haut.
+    $$('.tabs a').forEach((a) => a.addEventListener('click', (e) => {
+      if (a.dataset.v === S.view && location.hash.slice(1) === a.dataset.v) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    }));
+    // Effacer la recherche d'un geste.
+    const q = $('#q'), clr = $('#qClear');
+    const sync = () => { clr.hidden = !q.value; };
+    q.addEventListener('input', sync);
+    clr.addEventListener('click', () => { q.value = ''; sync(); q.dispatchEvent(new Event('input')); q.focus(); });
+    // Foyer : formulaire ouvert à la demande.
+    $('#profOpen').addEventListener('click', () => { $('#profAdd').hidden = false; $('#profOpen').hidden = true; $('#pName').focus(); });
+    $('#profCancel').addEventListener('click', () => { $('#profAdd').hidden = true; $('#profOpen').hidden = (S.prefs.profiles || []).length >= AP.MAX_PROFILES; });
+  }
   function showView(v) {
     if (S.view === 'scanner' && v !== 'scanner') stopCam();
     S.view = v;
@@ -1927,7 +1914,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-zone],[data-eucat],[data-santek],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
+      const t = e.target.closest('[data-zone],[data-eucat],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -1935,7 +1922,6 @@
       else if (d.close !== undefined) closeSheet();
       else if (d.zone) setZone(d.zone);
       else if (d.eucat !== undefined) { S.euCat = d.eucat; S.euShown = 50; renderCats(); renderEU(); }
-      else if (d.santek !== undefined) { S.santeK = d.santek; S.santeShown = 50; renderCats(); renderSante(); }
       else if (d.alert) open(d.alert);
       else if (d.id) open(d.id);
       else if (d.cat !== undefined) { S.cat = d.cat; renderCats(); loadList(true); }
@@ -1966,15 +1952,17 @@
         if (i >= 0) S.prefs.enseignes.splice(i, 1); else S.prefs.enseignes.push(d.ens);
         t.setAttribute('aria-pressed', String(i < 0)); storesChanged();
       }
+      else if (d.ensAll !== undefined) { S.ensAll = !S.ensAll; renderEnseignes(); }
       else if (d.try) { $('#code').value = d.try; checkCode(d.try); }
     });
     $('#storeBar').addEventListener('click', () => { location.hash = 'magasins'; });
     let deb = 0;
-    const search = () => { if (S.zone === 'eu') { S.euShown = 50; renderEU(); } else if (S.zone === 'sante') { S.santeShown = 50; renderSante(); } else loadList(true); };
+    const search = () => { if (S.zone === 'eu') { S.euShown = 50; renderEU(); } else loadList(true); };
     $('#q').addEventListener('input', (e) => { clearTimeout(deb); deb = setTimeout(() => { S.q = e.target.value.trim(); search(); }, S.zone === 'fr' ? 380 : 200); });
     $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(deb); S.q = $('#q').value.trim(); $('#q').blur(); search(); });
-    $('#more').addEventListener('click', () => { if (S.zone === 'eu') { S.euShown += 50; renderEU(); } else if (S.zone === 'sante') { S.santeShown += 50; renderSante(); } else loadList(false); });
+    $('#more').addEventListener('click', () => { if (S.zone === 'eu') { S.euShown += 50; renderEU(); } else loadList(false); });
     $('#camBtn').addEventListener('click', toggleCam);
+    $('#finderIdle').addEventListener('click', toggleCam);
     $('#photo').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) scanPhoto(f); });
     $('#manual').addEventListener('submit', (e) => { e.preventDefault(); $('#code').blur(); checkCode($('#code').value); });
     $('#locBtn').addEventListener('click', locate);
@@ -1985,12 +1973,12 @@
       if (e.target && e.target.dataset && e.target.dataset.demFile) { const f = e.target.files && e.target.files[0]; const id = e.target.dataset.demFile; e.target.value = ''; if (f) saveDemPhoto(id, f); }
     });
     $('#checkAll').addEventListener('click', checkAll);
-    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked).then(() => { saveP(); renderVeille(); }));
+    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked).then(() => { saveP(); renderVeille(); renderSums(); }));
     $('#bgCheck').addEventListener('change', (e) => { S.prefs.bgCheck = e.target.checked; saveP(); renderVeille(); });
-    $('#aFoyer').addEventListener('change', (e) => { S.prefs.alertFoyer = e.target.checked; saveP(); });
+    $('#aFoyer').addEventListener('change', (e) => { S.prefs.alertFoyer = e.target.checked; saveP(); renderSums(); });
     $('#profAdd').addEventListener('submit', addProfile);
     $('#autoStore').addEventListener('change', (e) => toggleAutoStore(e.target.checked));
-    [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); }));
+    [['#aProd', 'alertProducts'], ['#aTicket', 'alertTickets'], ['#aStore', 'alertStores'], ['#aCat', 'alertCats']].forEach((x) => $(x[0]).addEventListener('change', (e) => { S.prefs[x[1]] = e.target.checked; saveP(); renderSums(); }));
     $('#idxBtn').addEventListener('click', downloadIndex);
     $('#wipe').addEventListener('click', wipe);
     window.addEventListener('beforeinstallprompt', (e) => {

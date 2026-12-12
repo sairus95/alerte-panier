@@ -23,7 +23,7 @@ Une évolution faite dans une conversation sans être envoyée (aperçu claude.a
 
 ## Repères techniques
 
-- **Données** : RappelConso via deux jeux (`rappelconso-v2-gtin-espaces` pour la liste, `rappelconso-v2-gtin-trie` pour les codes-barres) ; liste européenne (`eu/alertes.json`, Safety Gate + RASFF) et rappels ANSM (`ansm/rappels.json`, relevé cumulé 3 fois par jour) produits par `donnees.yml` sur la branche `donnees` (ne pas y écrire à la main). Après un changement des règles de champs (`RULES`), augmenter `SCHEMA_V`.
+- **Données** : RappelConso via deux jeux (`rappelconso-v2-gtin-espaces` pour la liste, `rappelconso-v2-gtin-trie` pour les codes-barres) ; liste européenne (`eu/alertes.json`, Safety Gate + RASFF) produite par `donnees.yml` sur la branche `donnees` (ne pas y écrire à la main). Après un changement des règles de champs (`RULES`), augmenter `SCHEMA_V`.
 - **Web** : `index.html`, `styles.css`, `core.js` (données et règles, partagé avec `sw.js`, testable sous Node avec `vm`), `app.js` (interface). Pas de framework, pas de bundler.
 - **Aperçu claude.ai** (artefact « LotCheck ») : tout en un fichier, avec `window.AP_PREVIEW = true` (données d'exemple fictives, réseau bloqué) et `ocr/fra.js` à côté.
 - **Android** : Capacitor 8 dans `android/`. Plugins propres : `LotCheckSysteme` (position, Overpass, mise à jour), `LotCheckApproche` (alerte à l'approche), `LotCheckVeille` (alertes application fermée, `veille/`). Les règles Java (`*Rules.java`) restent sans dépendance Android et testées en JUnit. Les branches `v*` sont compilées par le workflow APK sans publication. `npm run android:sync` copie le web dans l'APK. Dans l'APK, `NATIVE` est vrai : notifications via LocalNotifications, pas de service worker.
@@ -32,7 +32,7 @@ Une évolution faite dans une conversation sans être envoyée (aperçu claude.a
 
 ## Règles du produit (à respecter dans toute évolution)
 
-- Relayer **uniquement** des sources officielles et citer la source : rappels RappelConso (France), alertes Safety Gate et RASFF (Commission européenne, onglet Europe, présentées comme « signalé dangereux dans l'UE », jamais comme un rappel français), rappels de l'ANSM (onglet Santé, toujours avec « N'arrêtez pas un traitement de vous-même »). Pas de contenu INC ou 60 Millions sans leur accord écrit.
+- Relayer **uniquement** des sources officielles et citer la source : rappels RappelConso (France), alertes Safety Gate et RASFF (Commission européenne, onglet Europe, présentées comme « signalé dangereux dans l'UE », jamais comme un rappel français). L'onglet Santé (ANSM, médicaments) a été retiré en 1.12.0 à la demande de l'utilisateur : ne pas le remettre sans qu'il le demande. Pas de contenu INC ou 60 Millions sans leur accord écrit.
 - Le filtre par magasin ou par profil **met en avant, ne masque jamais** un rappel.
 - Ne jamais écrire « produit sûr » : « aucun rappel officiel connu », « lot absent de la fiche ».
 - Les données personnelles (produits, tickets, lots, foyer, position) restent sur le téléphone. Sauvegarde Android désactivée (`allowBackup="false"`).

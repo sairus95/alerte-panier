@@ -52,19 +52,19 @@ main{max-width:720px;margin:0 auto}
 .fine{color:var(--mute);font-size:13px;line-height:1.45;margin:18px 0 6px}
 
 /* Bandeau rappels */
-.hero{margin:0 -16px;padding:20px 16px 26px;background:var(--redband);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
-.hero h1{margin:0;font-weight:800;font-stretch:72%;font-size:clamp(36px,10vw,52px);line-height:1.02;letter-spacing:-.02em;text-wrap:balance}
+.hero{margin:0 -16px;padding:14px 16px 18px;background:var(--redband);color:#fff;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
+.hero h1{margin:0;font-weight:800;font-stretch:72%;font-size:clamp(30px,8.5vw,46px);line-height:1.02;letter-spacing:-.02em;text-wrap:balance}
 .hero-sub{margin:8px 0 0;font-size:14px;opacity:.9}
-.hero-num{background:var(--yellow);color:#16171b;padding:10px 14px 12px;border-radius:4px;transform:rotate(-2.5deg);box-shadow:0 6px 0 rgba(0,0,0,.18);text-align:center;min-width:104px}
-.hero-num strong{display:block;font-weight:900;font-stretch:75%;font-size:46px;line-height:1;font-variant-numeric:tabular-nums}
+.hero-num{background:var(--yellow);color:#16171b;padding:8px 12px 10px;border-radius:4px;transform:rotate(-2.5deg);box-shadow:0 6px 0 rgba(0,0,0,.18);text-align:center;min-width:104px}
+.hero-num strong{display:block;font-weight:900;font-stretch:75%;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
 .hero-num span{display:block;font-size:12px;line-height:1.2;font-weight:600;margin-top:4px}
 .storebar{display:flex;align-items:center;gap:10px;width:calc(100% + 32px);margin:0 -16px;padding:12px 16px;border:0;border-bottom:1px solid var(--line);background:var(--soft);text-align:left;cursor:pointer;min-height:48px;font-size:15px}
 .storebar b{font-weight:700}.storebar>span:first-of-type{flex:1 1 auto}.storebar .go{flex:none;margin-left:auto;color:var(--red);font-weight:700;white-space:nowrap}
 
 /* Recherche + pastilles */
-.search{position:relative;margin:16px 0 10px}
+.search{position:relative;margin:0 0 10px}
 .search .ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mute)}
-.search input{width:100%;height:50px;padding:0 14px 0 44px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
+.search input{width:100%;height:50px;padding:0 48px 0 44px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-size:16px}
 .search input:focus{outline:none;border-color:var(--ink)}
 .chips{display:flex;gap:8px;padding:2px 0 10px}
 .chips.scroll{overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding-left:16px;padding-right:16px}
@@ -117,7 +117,8 @@ main{max-width:720px;margin:0 auto}
 #reader{position:absolute;inset:0}
 #reader video{width:100%!important;height:100%!important;object-fit:cover}
 #reader img,#reader__dashboard,#reader__scan_region img{display:none}
-.finder-idle{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center;padding:16px;opacity:.85}
+.finder-idle{position:absolute;inset:0;width:100%;display:grid;place-content:center;justify-items:center;gap:8px;text-align:center;padding:16px;opacity:.9;border:0;background:none;color:inherit;font:inherit;font-size:15px;line-height:1.35;cursor:pointer}
+.finder-idle:focus-visible{outline:3px solid var(--yellow);outline-offset:-6px;border-radius:18px}
 .finder-idle .big{width:64px;height:64px}
 .finder-idle p{margin:0;font-size:15px}
 .corner{position:absolute;width:34px;height:34px;border:4px solid var(--yellow);z-index:2;pointer-events:none}
@@ -289,6 +290,8 @@ main{max-width:720px;margin:0 auto}
 .topupd:active{background:rgba(255,255,255,.3)}
 .topupd:disabled{opacity:.7}
 .topupd.new{background:#ffd23f;color:#16171b}
+/* 1.12.0 : icône seule tant qu'aucune version n'attend ; libellé jaune quand une mise à jour est prête. */
+.topupd:not(.new) span{display:none}.topupd:not(.new){padding:4px 8px}
 @media (max-width:360px){.topupd span{display:none}}
 /* 1.9.0 : magasin reconnu, magasins habituels */
 .banner.here .btn{margin-right:8px}
@@ -311,3 +314,37 @@ ol.steps b,ol.steps span{display:block}
 .prod.done{opacity:.65}
 .prof-add label{display:block;margin:8px 0}
 .prof-add input:not([type=checkbox]),.prof-add select{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)}
+
+/* ---------- Ergonomie (1.12.0) ---------- */
+/* Recherche et catégories collées sous l'en-tête ; repliées en descendant, revenues dès qu'on remonte. */
+.toolbar{position:sticky;top:var(--toph,56px);z-index:15;margin:6px -16px 0;padding:10px 16px 0;background:var(--bg);transition:transform .2s ease,box-shadow .2s}
+.toolbar.stuck{box-shadow:0 6px 12px -8px rgba(0,0,0,.25)}
+.toolbar.tuck{transform:translateY(calc(-100% - 2px));box-shadow:none}
+.search .clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;background:none;color:var(--mute);cursor:pointer;border-radius:10px}
+.search .clear .ico{position:static;transform:none}
+.search input::-webkit-search-cancel-button{display:none}
+.chip.more{border-style:dashed;color:var(--red)}
+.empty .btn{margin-top:14px}
+.empty p{margin:0}
+/* Réglages : une rubrique par carte, repliable, avec une ligne d'état. */
+.sect{border:1px solid var(--line);border-radius:16px;margin:10px 0;background:var(--card)}
+.sect>summary{list-style:none;display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px;cursor:pointer;border-radius:16px}
+.sect>summary::-webkit-details-marker{display:none}
+.sect>summary::after{content:"";flex:none;width:9px;height:9px;margin-left:auto;border-right:2.2px solid var(--mute);border-bottom:2.2px solid var(--mute);transform:rotate(45deg);transition:transform .15s}
+.sect[open]>summary::after{transform:rotate(-135deg)}
+.sect>summary:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.sect>summary>.ico{color:var(--red);width:22px;height:22px}
+.sect>summary b{display:block;font-weight:800;font-stretch:88%;font-size:18px;line-height:1.2}
+.sect>summary small{display:block;color:var(--mute);font-size:13px;line-height:1.35;margin-top:2px}
+.sect-body{padding:0 16px 14px;border-top:1px solid var(--line)}
+.sect-body>.switch:last-of-type{border-bottom:0}
+.sub{margin:16px 0 2px;font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.prof-add{margin-top:8px}
+/* Textes de confidentialité repliés */
+details.more{margin:8px 0 2px}
+details.more>summary{cursor:pointer;color:var(--red);font-weight:700;font-size:14px;min-height:40px;display:flex;align-items:center}
+details.more .fine{margin-top:6px}
+@media (prefers-reduced-motion:reduce){.toolbar{transition:none}}
+/* Libellés des onglets sur une ligne, même sur un petit écran */
+.tabs a span{white-space:nowrap}
+@media (max-width:380px){.tabs a{font-size:11px}.tabs a svg{width:22px;height:22px}}

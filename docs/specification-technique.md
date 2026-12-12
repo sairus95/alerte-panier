@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.13.1 — 12 décembre 2026 (cartes de fidélité déplacées dans l'écran Magasin, §12.1.1)*
 *Version 1.13 — 12 décembre 2026 (portefeuille de cartes de fidélité, §12.1.1)*
 *Version 1.12.1 — 12 décembre 2026 (cadrage du code-barres : fenêtre unique alignée sur la zone analysée, dimensions paires, lampe et zoom, §6.1)*
 *Version 1.12 — 12 décembre 2026 (onglet Santé et source ANSM retirés §6.8 ; ergonomie de l'interface §6.9)*
@@ -439,7 +440,7 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 #### 12.1.1 Portefeuille de cartes de fidélité ✅ (app 1.13.0)
 
 Réalisé d'après la conception du 12/12/2026 (fonction de confort, sans onglet principal).
-1. **Accès** : Mes produits → rubrique repliable « Mes cartes de fidélité » (ligne d'état) ; bouton « Montrer ma carte » sur l'écran Magasin (magasin reconnu ou choisi) et dans le bandeau « Vous êtes chez… ».
+1. **Accès** (1.13.1, à la demande de l'utilisateur) : écran **Magasin** → rubrique « Mes cartes de fidélité » (ouverte, ligne d'état), adresse `#cartes` ; lien « Mes cartes de fidélité » dans Mes produits ; bouton « Montrer ma carte » sur l'écran Magasin (magasin reconnu ou choisi) et dans le bandeau « Vous êtes chez… ».
 2. **Ajout** : photo du code lue par html5-qrcode (EAN-13, EAN-8, UPC-A/E, Code 128, Code 39/93, QR, PDF417, ITF) ou saisie ; format deviné (`AP.cardFormatGuess`), corrigé s'il ne convient pas au numéro (`AP.cardFormatFits`) ; enseigne de `AP.ENSEIGNES` ou « Autre » ; 20 cartes au plus ; même numéro chez la même enseigne = remplacement.
 3. **Affichage en caisse** : fond blanc, code régénéré sans réseau (JsBarcode et qrcode-generator, MIT, dans `lib/`), numéro en clair groupé par 4 ; APK : luminosité au maximum et écran maintenu allumé (`LotCheckSysteme.screen`), rétablis à la fermeture ; navigateur : Wake Lock. PDF417 : non redessiné, le numéro est affiché.
 4. **Bandeau rappels** sous la carte (`AP.cardBanner`) : comptes identiques à `AP.storeSummary`, rappels vendus partout jamais masqués, « Aucun rappel en cours ne cite … », date de la liste et source ; liste de plus de 30 jours → « à mettre à jour » ; « Voir les rappels » met l'enseigne en tête.

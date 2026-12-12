@@ -168,44 +168,8 @@
     <p class="lead">Les rappels de votre enseigne passent en tête de liste. <strong>Aucun rappel n'est masqué.</strong></p>
     <div id="current"></div>
     <div id="storeCard"></div>
-    <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Supermarchés autour de moi</span></button>
-    <p class="muted err" id="storeErr" role="alert" hidden></p>
-    <div id="stores" class="stores"></div>
-
-    <h2 class="h2">Mes magasins habituels</h2>
-    <div id="habs" class="stores"></div>
-    <p class="muted" id="habInfo"></p>
-
-    <h2 class="h2">Mes enseignes suivies</h2>
-    <p class="muted">Sans localisation : les rappels de ces enseignes passent en tête et déclenchent une alerte.</p>
-    <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
-
-    <div class="card-set">
-      <h2 class="h2">Être prévenu en magasin</h2>
-      <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand LotCheck est ouvert</span></label>
-      <p class="muted" id="autoStoreInfo"></p>
-      <div id="apCard" hidden>
-        <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir à l'approche d'un magasin concerné par un rappel, même application fermée</span></label>
-        <p class="muted" id="apTxt"></p>
-        <div id="apActs"></div>
-      </div>
-      <details class="more">
-        <summary>Comment ma position est utilisée</summary>
-        <p class="fine">Reconnaissance du magasin : la position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
-        <p class="fine">Alerte à l'approche : la position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
-      </details>
-    </div>
-    <p class="fine">Magasins : © contributeurs OpenStreetMap. Votre position n'est envoyée qu'au service de recherche de magasins et n'est pas conservée.</p>
-  </section>
-
-  <!-- MES PRODUITS -->
-  <section id="view-produits" class="view" aria-labelledby="t-prod" hidden>
-    <h1 id="t-prod" class="vt">Mes produits</h1>
-    <p class="lead">Les produits suivis sont comparés à chaque nouveau rappel publié. S'il y a correspondance, vous êtes alerté.</p>
-    <button class="btn primary wide" id="checkAll" type="button" hidden><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
-    <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
     <!-- Portefeuille de cartes de fidélité : rangées sur ce téléphone, présentées en caisse -->
-    <details class="sect" id="sectCards">
+    <details class="sect" id="sectCards" open>
       <summary><svg class="ico"><use href="#i-card"/></svg><span><b>Mes cartes de fidélité</b><small id="sumCards"></small></span></summary>
       <div class="sect-body">
         <div id="cardList" class="cardlist"></div>
@@ -242,6 +206,43 @@
         <button class="btn danger wide" id="cardWipe" type="button" hidden>Supprimer toutes les cartes</button>
       </div>
     </details>
+    <button class="btn primary wide" id="locBtn" type="button"><svg class="ico"><use href="#i-pin"/></svg><span>Supermarchés autour de moi</span></button>
+    <p class="muted err" id="storeErr" role="alert" hidden></p>
+    <div id="stores" class="stores"></div>
+
+    <h2 class="h2">Mes magasins habituels</h2>
+    <div id="habs" class="stores"></div>
+    <p class="muted" id="habInfo"></p>
+
+    <h2 class="h2">Mes enseignes suivies</h2>
+    <p class="muted">Sans localisation : les rappels de ces enseignes passent en tête et déclenchent une alerte.</p>
+    <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
+
+    <div class="card-set">
+      <h2 class="h2">Être prévenu en magasin</h2>
+      <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand LotCheck est ouvert</span></label>
+      <p class="muted" id="autoStoreInfo"></p>
+      <div id="apCard" hidden>
+        <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir à l'approche d'un magasin concerné par un rappel, même application fermée</span></label>
+        <p class="muted" id="apTxt"></p>
+        <div id="apActs"></div>
+      </div>
+      <details class="more">
+        <summary>Comment ma position est utilisée</summary>
+        <p class="fine">Reconnaissance du magasin : la position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
+        <p class="fine">Alerte à l'approche : la position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
+      </details>
+    </div>
+    <p class="fine">Magasins : © contributeurs OpenStreetMap. Votre position n'est envoyée qu'au service de recherche de magasins et n'est pas conservée.</p>
+  </section>
+
+  <!-- MES PRODUITS -->
+  <section id="view-produits" class="view" aria-labelledby="t-prod" hidden>
+    <h1 id="t-prod" class="vt">Mes produits</h1>
+    <p class="lead">Les produits suivis sont comparés à chaque nouveau rappel publié. S'il y a correspondance, vous êtes alerté.</p>
+    <button class="btn primary wide" id="checkAll" type="button" hidden><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
+    <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
+    <a class="btn ghost wide tk-link" href="#cartes"><svg class="ico"><use href="#i-card"/></svg><span>Mes cartes de fidélité</span></a>
     <div id="products" class="plist"></div>
     <h2 class="h2">Mes démarches de remboursement</h2>
     <div id="dems" class="plist"></div>

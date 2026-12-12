@@ -1274,7 +1274,7 @@
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b) openCard(b.dataset.card); });
     $('#cvClose').addEventListener('click', () => closeCard());
     window.addEventListener('popstate', () => closeCard(true));
-    $('#cvEdit').addEventListener('click', () => { const c = cardOpen; closeCard(); location.hash = 'produits'; setTimeout(() => openCardForm(c), 150); });
+    $('#cvEdit').addEventListener('click', () => { const c = cardOpen; closeCard(); location.hash = 'cartes'; setTimeout(() => openCardForm(c), 200); });
     $('#cvDel').addEventListener('click', async () => {
       const b = $('#cvDel');
       if (Date.now() - delArmed > 4000) { delArmed = Date.now(); b.textContent = 'Confirmer la suppression'; setTimeout(() => { b.textContent = 'Supprimer'; }, 4000); return; }
@@ -2126,6 +2126,11 @@
       return;
     }
     hideSheet(); S.sheetPushed = false;
+    if (h === 'cartes') { // cartes de fidélité : dans l'écran Magasin
+      showView('magasins');
+      const s = $('#sectCards'); s.open = true; setTimeout(() => s.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+      return;
+    }
     showView(VIEWS.indexOf(h) >= 0 ? h : 'rappels');
   }
 

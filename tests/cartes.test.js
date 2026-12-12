@@ -109,3 +109,12 @@ test('bibliothèques de codes embarquées (sans réseau) et déclarées', () => 
   assert.ok(sw.includes("'lib/jsbarcode.min.js'") && sw.includes("'lib/qrcode.js'"));
   assert.ok(html.includes('lib/jsbarcode.min.js') && html.includes('lib/qrcode.js'));
 });
+
+test('cartes de fidélité dans l’écran Magasin (et lien depuis Mes produits)', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const view = (id) => { const i = html.indexOf('<section id="view-' + id + '"'); return html.slice(i, html.indexOf('</section>', i)); };
+  assert.ok(view('magasins').includes('id="sectCards"'), 'portefeuille dans Magasin');
+  assert.ok(!view('produits').includes('id="sectCards"'));
+  assert.ok(view('produits').includes('href="#cartes"'), 'lien depuis Mes produits');
+  assert.match(fs.readFileSync(path.join(root, 'app.js'), 'utf8'), /h === 'cartes'/);
+});

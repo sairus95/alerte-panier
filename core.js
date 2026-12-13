@@ -526,7 +526,8 @@ var AP = (function () {
   var TICKET_BEFORE = 60;    // rappels publiés jusqu'à 60 jours avant l'achat
   // Abréviations courantes que la règle du « début de mot » ne retrouve pas.
   var ABBR = { jb: 'jambon', lt: 'lait', stk: 'steak', pdt: 'pomme', vde: 'viande', bf: 'boeuf', yt: 'yaourt',
-    fge: 'fromage', frge: 'fromage', ptt: 'petit', pt: 'petit', ecr: 'ecreme', chocol: 'chocolat', saucis: 'saucisse' };
+    fge: 'fromage', frge: 'fromage', ptt: 'petit', pt: 'petit', ecr: 'ecreme', chocol: 'chocolat',
+    crf: 'carrefour' }; // « SAUCIS » : début de saucisse comme de saucisson, laissé tel quel (1.15.0)
   var STOP = {};
   ('de du des la le les et au aux a en pour avec sans sur par un une x g gr kg mg ml cl l cm pc pcs pce u lot lots bte boite ' +
    'sachet sach pack pqt paquet barq barquette fl flacon btl bouteille tranche tranches tr env promo remise prix net poids ' +
@@ -573,15 +574,36 @@ var AP = (function () {
     if (a.length < 3 || b.length < 3) return false;
     return a.length < b.length ? b.indexOf(a) === 0 : a.indexOf(b) === 0;
   }
+  /* Mot de ticket face à un mot de fiche (1.15.0) : début de mot, ou
+     - abréviation sans voyelles (« FRMG » → fromage, « BLC » → blanc, « PRC » → porc) : mêmes premières lettres,
+       lettres dans l'ordre, au moins la moitié du mot, une voyelle au plus ;
+     - une lettre mal lue (« STRASBOURQ », « CHEVRF ») pour un mot de 6 lettres ou plus. */
+  function abbrevOf(a, b) {
+    if (a.length < 3 || a.length >= b.length || a.charAt(0) !== b.charAt(0) || a.length * 2 < b.length) return false;
+    if ((a.match(/[aeiouy]/g) || []).length > 1) return false;
+    for (var i = 0, j = 0; i < a.length; i++) { j = b.indexOf(a.charAt(i), j); if (j < 0) return false; j++; }
+    return true;
+  }
+  function oneTypo(a, b) {
+    if (a.length < 6 || b.length < 6 || Math.abs(a.length - b.length) > 1 || a.charAt(0) !== b.charAt(0)) return false;
+    var i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) {
+      if (a.charAt(i) === b.charAt(j)) { i++; j++; continue; }
+      if (++d > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  }
+  function tokTicket(t, x) { return tokMatch(t, x) || abbrevOf(t, x) || oneTypo(t, x); }
   function lineScore(toks, rt) {
     if (!toks.length) return null;
     var tot = 0, got = 0, brandHit = false;
     toks.forEach(function (t) {
       var w = WEAK[t] ? 0.5 : 1;
       tot += w;
-      if (rt.all.some(function (x) { return tokMatch(t, x); })) {
+      if (rt.all.some(function (x) { return tokTicket(t, x); })) {
         got += w;
-        if (rt.brand.some(function (x) { return tokMatch(t, x); })) brandHit = true;
+        if (rt.brand.some(function (x) { return tokTicket(t, x); })) brandHit = true;
       }
     });
     var ratio = got / tot;
@@ -622,9 +644,32 @@ var AP = (function () {
     dedupe(recs || []).forEach(function (r) { var m = ticketMatch(t, r); if (m) out.push(m); });
     return out.sort(function (a, b) { return (a.level === b.level ? 0 : a.level === 'forte' ? -1 : 1) || b.v - a.v; });
   }
+  /* Lettres prises pour des chiffres au milieu d'un mot (« CH0COLAT », « B1O », « 0EUFS ») : remises en lettres.
+     Les quantités (« 250G », « 6X1,5L », « 5%MG ») ne sont pas touchées : le chiffre doit être entouré de lettres. */
+  var OCR_DIGIT = { '0': 'O', '1': 'I', '5': 'S', '8': 'B' };
+  function ocrFix(s) {
+    return String(s || '')
+      .replace(/([A-Za-zÀ-ÿ])([0158])(?=[A-Za-zÀ-ÿ])/g, function (m, a, d) { return a + OCR_DIGIT[d]; })
+      .replace(/(^|\s)0(?=[A-Za-zÀ-ÿ]{3})/g, '$1O');
+  }
+  /* Ligne lue par l'OCR : signes isolés de part et d'autre des colonnes (« A    Salade iceberg   4,98 A   j »)
+     retirés, puis tout ce qui suit le prix. */
+  function ocrLine(s) {
+    var t = String(s || '').replace(/^\s*(\S{1,2}\s{2,})+(?=\S{2})/, '').replace(/(\s{2,}\S{1,2})+\s*$/, '');
+    t = ocrFix(t.replace(/\s+/g, ' ').trim());
+    // Premier prix après au moins 4 lettres : la suite (taux de TVA, code, débris) est retirée.
+    var m = t.match(/^(.*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?)\s+-?\d{1,4}\s?[.,]\s?\d{2}(?!\d)(\s*(€|eur|e)\b)?.*$/i);
+    if (m && !/\d\s?[.,]\s?\d{2}\s*$/.test(m[1])) t = m[1];
+    return t.trim();
+  }
   // Texte brut (OCR ou collé) -> { store, date, lines }.
   function ticketParse(text) {
-    var raw = String(text || '').split(/\r?\n/).map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    var src = String(text || '').split(/\r?\n/), priced = {};
+    var raw = src.map(function (l) {
+      var t = ocrLine(l);
+      if (t && /\d\s?[.,]\s?\d{2}/.test(l)) priced[t] = 1; // la ligne d'origine portait un prix
+      return t;
+    }).filter(Boolean);
     var store = '', date = '', lines = [];
     var edge = raw.slice(0, 8).concat(raw.slice(-6));
     for (var i = 0; i < ENSEIGNES.length && !store; i++) {
@@ -644,7 +689,7 @@ var AP = (function () {
       if (JUNK.test(n)) return;
       if (/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\b\d{1,2}[:h]\d{2}\b|\b\d{5}\b/.test(s)) return; // date, heure, code postal
       // Ligne d'en-tête qui ne contient que le nom de l'enseigne (« CARREFOUR MARKET »).
-      if (store && soldAt({ distrib: s }, store) && ticketTokens(s).length <= 3 && !/\d[.,]\d{2}/.test(s)) return;
+      if (store && soldAt({ distrib: s }, store) && ticketTokens(s).length <= 3 && !priced[s] && !/\d[.,]\d{2}/.test(s)) return;
       var clean = s.replace(/\s*-?\d+\s?[.,]\s?\d{2}\s*(€|eur|e)?\s*[a-z*]?\s*$/i, '')   // prix en fin de ligne
         .replace(/^\s*\d+\s*[x*]\s*/i, '')                                           // « 2 x » en début de ligne
         .replace(/[|_~=*#]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -653,6 +698,130 @@ var AP = (function () {
       if (lines.indexOf(clean) < 0) lines.push(clean);
     });
     return { store: store, date: date, lines: lines.slice(0, 80) };
+  }
+
+  /* ---------- Préparation de la photo du ticket (1.15.0) ----------
+     Fonctions pures sur des niveaux de gris (un octet par pixel), testées sous Node ; app.js fait le dessin.
+     1. ocrCrop : repère le papier (zone claire la plus grande) sur une petite image, pour ne lire que le ticket ;
+     2. ocrScale : agrandit ou réduit le ticket à 1600 px de large (texte assez grand), 5 Mpx au plus ;
+     3. ocrClean : retire ombres et jaunissement (fond estimé localement), puis noir franc et blanc pur. */
+  var OCR_WIDTH = 1600, OCR_PIXELS = 5e6;
+  function otsu(g) {
+    var h = new Array(256).fill(0), n = g.length, i, sum = 0, sumB = 0, wB = 0, best = 0, t = 128;
+    for (i = 0; i < n; i++) h[g[i]]++;
+    for (i = 0; i < 256; i++) sum += i * h[i];
+    for (i = 0; i < 256; i++) {
+      wB += h[i];
+      if (!wB || wB === n) continue;
+      sumB += i * h[i];
+      var mB = sumB / wB, mF = (sum - sumB) / (n - wB), v = wB * (n - wB) * (mB - mF) * (mB - mF);
+      if (v > best) { best = v; t = i; }
+    }
+    return t;
+  }
+  // Rectangle du ticket {x, y, w, h} en fractions de l'image, ou null (papier introuvable : on garde tout).
+  function ocrCrop(g, w, h) {
+    var t = otsu(g), lab = new Int32Array(w * h), stack = [], best = 0, box = null, id = 0, i;
+    for (i = 0; i < w * h; i++) {
+      if (lab[i] || g[i] <= t) continue;
+      id++; var n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      lab[i] = id; stack.push(i);
+      while (stack.length) {
+        var p = stack.pop(), x = p % w, y = (p - x) / w;
+        n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && !lab[p - 1] && g[p - 1] > t) { lab[p - 1] = id; stack.push(p - 1); }
+        if (x < w - 1 && !lab[p + 1] && g[p + 1] > t) { lab[p + 1] = id; stack.push(p + 1); }
+        if (y > 0 && !lab[p - w] && g[p - w] > t) { lab[p - w] = id; stack.push(p - w); }
+        if (y < h - 1 && !lab[p + w] && g[p + w] > t) { lab[p + w] = id; stack.push(p + w); }
+      }
+      if (n > best) { best = n; box = [x0, y0, x1, y1]; }
+    }
+    if (!box) return null;
+    var bw = box[2] - box[0] + 1, bh = box[3] - box[1] + 1;
+    // Papier trop petit (reflet) ou image presque entière (fond clair) : pas de recadrage.
+    if (best < 0.06 * w * h || bw * bh > 0.9 * w * h) return null;
+    var mx = bw * 0.03 + 2, my = bh * 0.03 + 2;
+    var x = Math.max(0, box[0] - mx), y = Math.max(0, box[1] - my);
+    return { x: x / w, y: y / h, w: (Math.min(w, box[2] + 1 + mx) - x) / w, h: (Math.min(h, box[3] + 1 + my) - y) / h };
+  }
+  // Facteur d'échelle pour une zone de cw × ch pixels.
+  function ocrScale(cw, ch) {
+    var k = Math.min(OCR_WIDTH / cw, Math.sqrt(OCR_PIXELS / (cw * ch)), 2.5);
+    return k > 0 && isFinite(k) ? k : 1;
+  }
+  // Fond local (maximum par cellule, élargi et lissé), division, puis étirement du contraste. Modifie g.
+  function ocrClean(g, w, h) {
+    var c = Math.max(8, Math.round(Math.min(w, h) / 40)), cw = Math.ceil(w / c), ch = Math.ceil(h / c);
+    var mx = new Float32Array(cw * ch), bg = new Float32Array(cw * ch), i, x, y, cx, cy;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      i = ((y / c) | 0) * cw + ((x / c) | 0);
+      if (g[y * w + x] > mx[i]) mx[i] = g[y * w + x];
+    }
+    // Élargi sur 3 × 3 cellules (une cellule couverte de texte prend le papier voisin), puis lissé.
+    var tmp = new Float32Array(cw * ch);
+    for (cy = 0; cy < ch; cy++) for (cx = 0; cx < cw; cx++) {
+      var m = 0;
+      for (y = Math.max(0, cy - 1); y <= Math.min(ch - 1, cy + 1); y++) for (x = Math.max(0, cx - 1); x <= Math.min(cw - 1, cx + 1); x++) if (mx[y * cw + x] > m) m = mx[y * cw + x];
+      tmp[cy * cw + cx] = m;
+    }
+    for (cy = 0; cy < ch; cy++) for (cx = 0; cx < cw; cx++) {
+      var s = 0, n = 0;
+      for (y = Math.max(0, cy - 1); y <= Math.min(ch - 1, cy + 1); y++) for (x = Math.max(0, cx - 1); x <= Math.min(cw - 1, cx + 1); x++) { s += tmp[y * cw + x]; n++; }
+      bg[cy * cw + cx] = Math.max(24, s / n);
+    }
+    var hist = new Array(256).fill(0);
+    for (y = 0; y < h; y++) {
+      var fy = Math.min(ch - 1.001, Math.max(0, (y + 0.5) / c - 0.5)), y0 = fy | 0, ay = fy - y0, y1 = Math.min(ch - 1, y0 + 1);
+      for (x = 0; x < w; x++) {
+        var fx = Math.min(cw - 1.001, Math.max(0, (x + 0.5) / c - 0.5)), x0 = fx | 0, ax = fx - x0, x1 = Math.min(cw - 1, x0 + 1);
+        var b = (bg[y0 * cw + x0] * (1 - ax) + bg[y0 * cw + x1] * ax) * (1 - ay) + (bg[y1 * cw + x0] * (1 - ax) + bg[y1 * cw + x1] * ax) * ay;
+        var v = Math.min(255, Math.round(255 * g[y * w + x] / b));
+        g[y * w + x] = v; hist[v]++;
+      }
+    }
+    // Encre : 0,5 % des pixels les plus sombres → noir ; papier (92 % du fond) → blanc.
+    var lo = 0, acc = 0, n0 = w * h * 0.005;
+    while (lo < 200 && acc + hist[lo] < n0) acc += hist[lo++];
+    var hi = 235;
+    if (hi - lo < 40) lo = hi - 40;
+    var lut = new Uint8Array(256);
+    for (i = 0; i < 256; i++) lut[i] = Math.max(0, Math.min(255, Math.round((i - lo) * 255 / (hi - lo))));
+    for (i = 0; i < w * h; i++) g[i] = lut[g[i]];
+    return g;
+  }
+
+  /* Inclinaison du texte en degrés (−10 à +10) : l'angle qui aligne le mieux l'encre en lignes horizontales.
+     Calcul sur 1 pixel sur `step` pour rester rapide sur le téléphone. */
+  function ocrSkew(g, w, h) {
+    var step = Math.max(1, Math.round(w / 500)), pts = [], x, y;
+    for (y = 0; y < h; y += step) for (x = 0; x < w; x += step) if (g[y * w + x] < 110) pts.push(x, y);
+    if (pts.length < 200) return 0;
+    var best = 0, bestV = -1, a, rows = Math.ceil((w + h) / step) + 2;
+    function variance(deg) {
+      var r = deg * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), bins = new Float64Array(rows), i, sum = 0, sq = 0;
+      for (i = 0; i < pts.length; i += 2) {
+        var b = Math.round((pts[i + 1] * c - pts[i] * s) / step + w / step);
+        if (b >= 0 && b < rows) bins[b]++;
+      }
+      for (i = 0; i < rows; i++) { sum += bins[i]; sq += bins[i] * bins[i]; }
+      return sq / rows - (sum / rows) * (sum / rows);
+    }
+    for (a = -10; a <= 10; a += 0.5) { var v = variance(a); if (v > bestV) { bestV = v; best = a; } }
+    for (a = best - 0.4; a <= best + 0.4; a += 0.1) { var v2 = variance(a); if (v2 > bestV) { bestV = v2; best = a; } }
+    return Math.round(best * 10) / 10;
+  }
+  // Tourne l'image de `deg` degrés autour de son centre (bilinéaire, coins remplis de blanc). Nouveau tableau.
+  function ocrRotate(g, w, h, deg) {
+    var r = -deg * Math.PI / 180, s = Math.sin(r), c = Math.cos(r), out = new Uint8ClampedArray(w * h), cx = w / 2, cy = h / 2, x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var sx = c * (x - cx) - s * (y - cy) + cx, sy = s * (x - cx) + c * (y - cy) + cy;
+      var x0 = Math.floor(sx), y0 = Math.floor(sy);
+      if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) { out[y * w + x] = 255; continue; }
+      var ax = sx - x0, ay = sy - y0, p = y0 * w + x0;
+      out[y * w + x] = (g[p] * (1 - ax) + g[p + 1] * ax) * (1 - ay) + (g[p + w] * (1 - ax) + g[p + w + 1] * ax) * ay;
+    }
+    return out;
   }
 
   /* ---------- Détection renforcée (1.14.0) ----------
@@ -1912,7 +2081,9 @@ var AP = (function () {
     scanDays: scanDays, recentScans: recentScans, keepHistory: keepHistory, addScan: addScan, afterScan: afterScan,
     splitName: splitName, nameEntry: nameEntry, nameScore: nameScore, nameCandidates: nameCandidates, cleanNames: cleanNames,
     lookupByName: lookupByName, watchSets: watchSets, productHit: productHit, compareScans: compareScans,
-    whyText: whyText, hitBody: hitBody, recallTokens: recallTokens
+    whyText: whyText, hitBody: hitBody, recallTokens: recallTokens,
+    OCR_WIDTH: OCR_WIDTH, otsu: otsu, ocrCrop: ocrCrop, ocrScale: ocrScale, ocrClean: ocrClean, ocrSkew: ocrSkew, ocrRotate: ocrRotate,
+    ocrFix: ocrFix, ocrLine: ocrLine, tokTicket: tokTicket
   };
 })();
 if (typeof self !== 'undefined') self.AP = AP;

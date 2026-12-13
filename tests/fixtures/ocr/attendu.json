@@ -1,0 +1,47 @@
+{
+ "t03-incline.txt": {
+  "magasin": "E.LECLERC",
+  "produits": [
+   "MP FROMAGE RAPE EMMENT",
+   "POULET FERMIER LABEL R",
+   "CAMEMBERT AU LAIT CRU",
+   "PATES SPAGHETTI 1KG",
+   "CREME FRAICHE EPAISSE",
+   "JAMBON CRU SERRANO",
+   "COMPOTE POMME S/SUC",
+   "BISCUITS PETIT BEURRE",
+   "CAFE MOULU ARABICA",
+   "EAU MINERALE 6X1,5L"
+  ]
+ },
+ "t07-incline.txt": {
+  "magasin": "LIDL",
+  "produits": [
+   "Steak haché 15% MG",
+   "Pâte à tartiner noisettes",
+   "Fromage de chèvre bûche",
+   "Lait entier bio 1L",
+   "Saucisses de Strasbourg",
+   "Pizza jambon fromage",
+   "Salade iceberg",
+   "Thon au naturel 3x",
+   "Riz basmati 1kg",
+   "Crème dessert vanille"
+  ]
+ },
+ "t11-froisse.txt": {
+  "magasin": "INTERMARCHE",
+  "produits": [
+   "PDT DE TERRE 2.5KG",
+   "FILET POULET X2",
+   "FRMG BLC 0% 500G",
+   "REBLOCHON SAVOIE AOP",
+   "CHIPS NATURE 150G",
+   "SAUMON FUME 4TR",
+   "OEUFS PLEIN AIR X12",
+   "TOMATES GRAPPE",
+   "BEURRE DOUX 250G",
+   "CEREALES CHOCO 375G"
+  ]
+ }
+}

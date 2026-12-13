@@ -984,17 +984,24 @@
     $('#tkProg').hidden = false; $('#tkProgTxt').textContent = txt;
     $('#tkBar').style.width = Math.max(3, Math.min(100, Math.round(frac * 100))) + '%';
   }
-  // Réduction, niveaux de gris et contraste : la lecture est plus rapide et plus fiable.
-  async function prepImage(file, show = true) {
+  /* Préparation de la photo. Emballage (lot) : réduction, niveaux de gris et contraste.
+     Ticket (1.15.0) : papier repéré et recadré, mis à 1600 px de large, ombres retirées, texte redressé
+     (AP.ocrCrop, AP.ocrScale, AP.ocrClean, AP.ocrSkew, AP.ocrRotate dans core.js). */
+  const grayOf = (data, n) => { const g = new Uint8ClampedArray(n); for (let i = 0; i < n; i++) g[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2]; return g; };
+  async function prepImage(file, show = true, ticket = false) {
     const url = URL.createObjectURL(file);
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; });
     if (show) {
       const img = $('#tkImg'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
       img.src = url; img.dataset.url = url; img.hidden = false;
     } else setTimeout(() => URL.revokeObjectURL(url), 0);
-    const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
+    const W = im.naturalWidth, H = im.naturalHeight;
+    if (ticket) {
+      try { return ticketCanvas(im, W, H); } catch (e) { console.warn('préparation du ticket', e); /* méthode simple ci-dessous */ }
+    }
+    const k = Math.min(1, 2200 / Math.max(W, H));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+    c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
     const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
     const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
     for (let i = 0; i < p.length; i += 4) {
@@ -1004,7 +1011,31 @@
     x.putImageData(d, 0, 0);
     return c;
   }
-  async function recognize(canvas) {
+  function ticketCanvas(im, W, H) {
+    // 1. Où est le papier ? (petite image de 300 px)
+    const ks = Math.min(1, 300 / Math.max(W, H)), sw = Math.max(1, Math.round(W * ks)), sh = Math.max(1, Math.round(H * ks));
+    const sc = document.createElement('canvas'); sc.width = sw; sc.height = sh;
+    const sx = sc.getContext('2d', { willReadFrequently: true }); sx.drawImage(im, 0, 0, sw, sh);
+    const crop = AP.ocrCrop(grayOf(sx.getImageData(0, 0, sw, sh).data, sw * sh), sw, sh) || { x: 0, y: 0, w: 1, h: 1 };
+    // 2. Le ticket seul, à la bonne taille, depuis la photo en pleine résolution.
+    const rx = crop.x * W, ry = crop.y * H, rw = crop.w * W, rh = crop.h * H, k = AP.ocrScale(rw, rh);
+    const w = Math.max(1, Math.round(rw * k)), h = Math.max(1, Math.round(rh * k));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(im, rx, ry, rw, rh, 0, 0, w, h);
+    // 3. Ombres retirées, contraste, texte redressé.
+    const d = x.getImageData(0, 0, w, h);
+    let g = AP.ocrClean(grayOf(d.data, w * h), w, h);
+    const skew = AP.ocrSkew(g, w, h);
+    if (Math.abs(skew) >= 0.5) g = AP.ocrRotate(g, w, h, -skew);
+    const p = d.data;
+    for (let i = 0; i < w * h; i++) { p[4 * i] = p[4 * i + 1] = p[4 * i + 2] = g[i]; p[4 * i + 3] = 255; }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  // Ticket : texte en un seul bloc (mode 6), colonnes produit et prix gardées sur la même ligne.
+  async function recognize(canvas, ticket = false) {
     await loadTess();
     const local = window.AP_PREVIEW === true;
     let w;
@@ -1013,7 +1044,10 @@
       if (local) throw e;
       w = await Tesseract.createWorker('fra', 1, await workerOptions(true)); // CDN bloqué : modèle embarqué
     }
-    try { const r = await w.recognize(canvas); return (r && r.data && r.data.text) || ''; }
+    try {
+      if (ticket) await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1', user_defined_dpi: '300' });
+      const r = await w.recognize(canvas); return (r && r.data && r.data.text) || '';
+    }
     finally { try { await w.terminate(); } catch (e) { /* déjà arrêté */ } }
   }
   async function readTicketImage(file) {
@@ -1024,8 +1058,9 @@
     if (!append) newTicket(true);
     $('#tkPaper').hidden = true; $('#tkScan').hidden = false; progress('Préparation de la photo…', 0.03);
     try {
-      const canvas = await prepImage(file);
-      const text = await recognize(canvas);
+      const canvas = await prepImage(file, true, true);
+      progress('Lecture du ticket…', 0.1);
+      const text = await recognize(canvas, true);
       const p = AP.ticketParse(text);
       S.tkShot = Date.now();
       if (!p.lines.length) {

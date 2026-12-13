@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.15 — 13 décembre 2026 (lecture des tickets de grandes surfaces : recadrage, ombres, redressement, mode bloc, mots abrégés ou mal lus, §12.1 point 6)*
 *Version 1.14 — 12 décembre 2026 (détection renforcée : produits sans code-barres par le nom, étiquettes de balance par le code article, scans récents surveillés, §6.1 bis)*
 *Version 1.13.1 — 12 décembre 2026 (cartes de fidélité déplacées dans l'écran Magasin, §12.1.1)*
 *Version 1.13 — 12 décembre 2026 (portefeuille de cartes de fidélité, §12.1.1)*
@@ -451,7 +452,16 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
   - **Niveaux** : « Correspondance forte » si presque tous les mots sont retrouvés et que la marque ou l'enseigne confirme, sinon « possible ». Les rappels d'autres enseignes restent affichés (règle « mettre en avant, ne jamais masquer »).
   - **Suivi** : ticket surveillé 90 jours, alerte « Un rappel pourrait concerner un de vos achats », bouton « Ce n'est pas mon produit ».
   - Le résultat reste prudent : « rappel possiblement lié à cet achat, vérifiez le lot ».
-  - À améliorer : dictionnaire d'abréviations par enseigne, marques de distributeur (« CRF », « MDD »), apprentissage à partir des corrections de l'utilisateur.
+  - **Lecture des tickets de grandes surfaces (1.15.0)**, après un retour de l'utilisateur (« tickets mal lus ») :
+    1. Papier repéré (plus grande zone claire sur une image de 300 px, seuil d'Otsu, `AP.ocrCrop`) et recadré ; pas de recadrage si le fond est clair ou si la zone est trop petite.
+    2. Ticket redessiné depuis la photo en pleine résolution à 1600 px de large, 5 Mpx et × 2,5 au plus (`AP.ocrScale`). Avant : photo entière réduite à 2200 px, texte trop petit pour un ticket photographié en entier.
+    3. Ombres et jaunissement retirés : fond = maximum local par cellules (1/40 du petit côté), élargi et lissé, image divisée par le fond, puis 0,5 % le plus sombre en noir et papier en blanc (`AP.ocrClean`).
+    4. Inclinaison mesurée de −10° à +10° (variance des projections de l'encre, `AP.ocrSkew`) et corrigée au-delà de 0,5° (`AP.ocrRotate`).
+    5. Tesseract en mode 6 (« bloc de texte uniforme »), espaces conservés.
+    6. Lignes nettoyées (`AP.ocrLine`) : signes isolés des marges de colonnes, prix et tout ce qui le suit (TVA, débris) ; chiffres pris pour des lettres au milieu d'un mot (`AP.ocrFix` : 0→O, 1→I, 5→S, 8→B) ; une ligne qui portait un prix n'est jamais prise pour l'en-tête de l'enseigne.
+    7. Mots (`AP.tokTicket`, tickets seulement, la comparaison par le nom reste identique à Android) : début de mot, abréviation sans voyelles (même première lettre, lettres dans l'ordre, la moitié du mot au moins, une voyelle au plus), une lettre mal lue pour 6 lettres et plus ; « CRF » = Carrefour.
+    8. Banc d'essai : 12 photos de tickets de synthèse (Carrefour, Leclerc, Intermarché, Lidl, Auchan ; pâles, ombrés, inclinés, froissés, entiers sur une table, 25 articles) : 36/135 produits retrouvés avant, 133/135 après ; essai dans Chromium avec l'application : 10/10 sur les deux photos les plus difficiles. La lecture du lot sur l'emballage garde la préparation simple.
+  - À améliorer : vrais tickets de chaque enseigne à essayer ; dictionnaire d'abréviations par enseigne et autres marques de distributeur (« MDD », « MP ») ; apprentissage à partir des corrections de l'utilisateur ; correction de perspective.
 - **Lien avec les cartes de fidélité ou l'historique du drive** : vérification automatique des achats des dernières semaines. Cela dépend de ce que les enseignes rendent accessible (voir §11).
 - **Inventaire frigo et placard** : les produits scannés restent en mémoire et sont surveillés contre les rappels publiés plus tard. C'est une extension de « Mes produits » (§6.1).
 

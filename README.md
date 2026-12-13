@@ -8,7 +8,7 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 
 - **Scanner un produit** : code-barres par caméra, photo ou saisie. Le résultat est « rappel trouvé » ou « aucun rappel officiel connu », jamais « produit sûr ».
 - **Vérifier son lot** : le numéro de lot et la date limite de l'emballage, recopiés ou photographiés, disent si **votre** produit est concerné par le rappel.
-- **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours.
+- **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours. Depuis la 1.15.0, LotCheck recadre le ticket, retire les ombres, redresse le texte et comprend les libellés abrégés des grandes surfaces (« FRMG BLC », « CRF »).
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
 - **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate) et alertes alimentaires européennes (RASFF), 12 derniers mois, en français, avec recherche et catégories. Le scan et les produits suivis tiennent compte de Safety Gate.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
@@ -233,10 +233,13 @@ Le format réel du champ reste à vérifier sur de vraies fiches RappelConso (vo
 
 ## Lecture des tickets de caisse
 
-1. La photo est réduite, passée en niveaux de gris, puis lue par [Tesseract.js](https://github.com/naptha/tesseract.js) sur le téléphone. Le moteur est téléchargé la première fois depuis cdn.jsdelivr.net (quelques Mo), puis mis en cache.
-2. `AP.ticketParse` garde les lignes de produits (retire prix, totaux, TVA, paiement, adresse, horaires) et détecte l'enseigne et la date.
-3. `AP.ticketMatches` compare chaque ligne aux rappels publiés depuis 60 jours avant l'achat. Un mot abrégé correspond au début d'un mot du rappel (« FROM » → fromage). Il faut au moins deux mots en commun couvrant 60 % de la ligne.
-4. **« Correspondance forte »** si la marque ou l'enseigne confirme, sinon **« possible »**. Le ticket est surveillé 90 jours au plus.
+1. **Préparation de la photo (1.15.0)**, sur le téléphone : papier repéré sur une petite image et recadré (`AP.ocrCrop`), ticket mis à 1600 px de large depuis la photo en pleine résolution, 5 Mpx au plus (`AP.ocrScale`), ombres et jaunissement retirés par un fond estimé localement (`AP.ocrClean`), texte redressé jusqu'à ±10° (`AP.ocrSkew`, `AP.ocrRotate`). Avant, la photo entière était réduite à 2200 px : sur un ticket photographié en entier, le texte devenait trop petit.
+2. Lecture par [Tesseract.js](https://github.com/naptha/tesseract.js) en mode « bloc de texte » (`tessedit_pageseg_mode` 6) : produit et prix restent sur la même ligne. Le moteur est téléchargé la première fois depuis cdn.jsdelivr.net (quelques Mo), puis mis en cache.
+3. `AP.ticketParse` nettoie chaque ligne (`AP.ocrLine` : débris des colonnes, prix et tout ce qui suit, chiffres pris pour des lettres comme « CH0COLAT », `AP.ocrFix`), garde les lignes de produits (retire totaux, TVA, paiement, adresse, horaires) et détecte l'enseigne et la date.
+4. `AP.ticketMatches` compare chaque ligne aux rappels publiés depuis 60 jours avant l'achat. Un mot de ticket correspond au début d'un mot du rappel (« FROM » → fromage), à une abréviation sans voyelles (« FRMG » → fromage, « BLC » → blanc, « PRC » → porc) ou à un mot de 6 lettres ou plus avec une lettre mal lue (« STRASBOURQ ») : `AP.tokTicket`. « CRF » = Carrefour. Il faut au moins deux mots en commun couvrant 60 % de la ligne.
+5. **« Correspondance forte »** si la marque ou l'enseigne confirme, sinon **« possible »**. Le ticket est surveillé 90 jours au plus.
+
+Banc d'essai (12 photos de tickets de synthèse : pâles, ombrés, inclinés, froissés, ticket entier sur une table, ticket de 25 articles) : 36 produits retrouvés sur 135 avant, 133 sur 135 après. Textes OCR gardés dans `tests/fixtures/ocr/`, tests dans `tests/ticket-ocr.test.js`. La lecture du lot sur l'emballage garde la préparation simple.
 
 Une correspondance reste une piste à vérifier (lot, date limite), jamais une certitude.
 
@@ -252,7 +255,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - **Étiquettes de balance** : la règle « 7 premiers chiffres = article » est la plus courante en France mais pas universelle ; ces codes sont propres à chaque enseigne.
 - **Rattrapage** : au-delà de 500 fiches publiées pendant une absence (environ 3 mois), les plus anciennes ne déclenchent pas d'alerte d'enseigne ou de catégorie. Les produits suivis (120 au plus) restent couverts par la surveillance ciblée.
 - **Europe** : 12 derniers mois seulement ; environ la moitié des alertes Safety Gate ont un code-barres ; les alertes RASFF n'ont ni marque ni lot, et leur sujet reste en anglais ; pas de rapprochement avec RappelConso (chaque alerte s'affiche avec sa source).
-- **Tickets** : la lecture dépend de la photo (papier pâli, froissé, reflets). Les marques de distributeur abrégées peuvent échapper à la comparaison.
+- **Tickets** : la lecture dépend de la photo (reflets, papier très effacé, perspective forte) ; vérifiée sur des tickets de synthèse, pas encore sur de vrais tickets de chaque enseigne. Les marques de distributeur abrégées autres que « CRF » peuvent échapper à la comparaison. Lecture plus longue qu'avant (image plus grande) : une dizaine de secondes de plus sur un téléphone d'entrée de gamme.
 - **Médicaments** : non couverts (retirés en 1.12.0) ; voir ansm.sante.fr.
 - **Retard de publication** : l'API peut avoir environ 1 h de retard sur le site RappelConso.
 - **Mises à jour** : Android demande toujours une confirmation pour installer un APK hors Play Store. Chaque envoi sur `main` produit une mise à jour proposée.

@@ -985,26 +985,47 @@
     $('#tkBar').style.width = Math.max(3, Math.min(100, Math.round(frac * 100))) + '%';
   }
   // Réduction, niveaux de gris et contraste : la lecture est plus rapide et plus fiable.
-  async function prepImage(file, show = true) {
+  async function prepImage(file, show = true, ticket = false) {
     const url = URL.createObjectURL(file);
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = url; });
     if (show) {
       const img = $('#tkImg'); if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
       img.src = url; img.dataset.url = url; img.hidden = false;
     } else setTimeout(() => URL.revokeObjectURL(url), 0);
-    const k = Math.min(1, 2200 / Math.max(im.naturalWidth, im.naturalHeight));
+    const k = Math.min(1, (ticket ? 3000 : 2200) / Math.max(im.naturalWidth, im.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
     const x = c.getContext('2d'); x.drawImage(im, 0, 0, c.width, c.height);
     const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
     for (let i = 0; i < p.length; i += 4) {
-      const y = Math.max(0, Math.min(255, (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2] - 128) * 1.35 + 138));
+      const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+      const y = ticket ? Math.round(g) : Math.max(0, Math.min(255, (g - 128) * 1.35 + 138)); // ticket : seuil local ensuite
       p[i] = p[i + 1] = p[i + 2] = y;
     }
     x.putImageData(d, 0, 0);
     return c;
   }
-  async function recognize(canvas) {
+  // Ticket : on garde le papier seul, on l'agrandit si le texte est petit, puis seuil local contre les ombres.
+  async function prepTicket(file) {
+    const src = await prepImage(file, true, true);
+    const sw = src.width, sh = src.height;
+    const d0 = src.getContext('2d').getImageData(0, 0, sw, sh).data, g0 = new Uint8Array(sw * sh);
+    for (let i = 0; i < g0.length; i++) g0[i] = d0[i * 4];
+    const box = AP.paperBox(g0, sw, sh) || { x: 0, y: 0, w: sw, h: sh };
+    const k = AP.ticketScale(box.w, box.h);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(box.w * k)); c.height = Math.max(1, Math.round(box.h * k));
+    const x = c.getContext('2d');
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(src, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height);
+    const d = x.getImageData(0, 0, c.width, c.height), p = d.data, g = new Uint8Array(c.width * c.height);
+    for (let i = 0; i < g.length; i++) g[i] = p[i * 4];
+    const b = AP.binarize(g, c.width, c.height, Math.max(15, Math.round(c.width / 16) | 1), 0.15);
+    for (let i = 0; i < b.length; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = b[i]; p[i * 4 + 3] = 255; }
+    x.putImageData(d, 0, 0);
+    return c;
+  }
+  async function recognize(canvas, ticket) {
     await loadTess();
     const local = window.AP_PREVIEW === true;
     let w;
@@ -1013,7 +1034,11 @@
       if (local) throw e;
       w = await Tesseract.createWorker('fra', 1, await workerOptions(true)); // CDN bloqué : modèle embarqué
     }
-    try { const r = await w.recognize(canvas); return (r && r.data && r.data.text) || ''; }
+    try {
+      // Ticket : une colonne de lignes de tailles variées (mode 4), espaces gardés, résolution indiquée.
+      if (ticket) await w.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1', user_defined_dpi: '300' });
+      const r = await w.recognize(canvas); return (r && r.data && r.data.text) || '';
+    }
     finally { try { await w.terminate(); } catch (e) { /* déjà arrêté */ } }
   }
   async function readTicketImage(file) {
@@ -1024,8 +1049,8 @@
     if (!append) newTicket(true);
     $('#tkPaper').hidden = true; $('#tkScan').hidden = false; progress('Préparation de la photo…', 0.03);
     try {
-      const canvas = await prepImage(file);
-      const text = await recognize(canvas);
+      const canvas = await prepTicket(file);
+      const text = await recognize(canvas, true);
       const p = AP.ticketParse(text);
       S.tkShot = Date.now();
       if (!p.lines.length) {

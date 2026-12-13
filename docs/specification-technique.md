@@ -446,6 +446,7 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 ### 12.1 Détecter les achats sans effort
 
 - ✅ **Scan du ticket de caisse** (V1.1) : l'utilisateur prend une photo du ticket. L'app lit les produits par OCR et les compare aux rappels. Il n'a plus à scanner chaque article.
+  - ✅ **Lecture plus fiable** (app 1.15.0) : recadrage sur le papier, agrandissement, seuil local contre les ombres, Tesseract en mode colonne (PSM 4) ; nettoyage des lignes (suite de mots en majuscules, prix, « EUR », code TVA et bruit retirés ; enseigne mal lue reconnue).
   - **Réalisation** : OCR sur le téléphone avec Tesseract.js (modèle français, la photo n'est envoyée nulle part). Extraction des lignes de produits, de l'enseigne et de la date. Liste corrigeable par l'utilisateur.
   - **Rapprochement** : comparaison mot à mot, un mot abrégé correspond au début d'un mot du rappel (« FROM » → fromage), plus un petit dictionnaire d'abréviations. Au moins deux mots en commun couvrant 60 % de la ligne. Rappels publiés jusqu'à 60 jours avant l'achat.
   - **Niveaux** : « Correspondance forte » si presque tous les mots sont retrouvés et que la marque ou l'enseigne confirme, sinon « possible ». Les rappels d'autres enseignes restent affichés (règle « mettre en avant, ne jamais masquer »).

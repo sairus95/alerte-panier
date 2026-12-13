@@ -233,10 +233,11 @@ Le format réel du champ reste à vérifier sur de vraies fiches RappelConso (vo
 
 ## Lecture des tickets de caisse
 
-1. La photo est réduite, passée en niveaux de gris, puis lue par [Tesseract.js](https://github.com/naptha/tesseract.js) sur le téléphone. Le moteur est téléchargé la première fois depuis cdn.jsdelivr.net (quelques Mo), puis mis en cache.
-2. `AP.ticketParse` garde les lignes de produits (retire prix, totaux, TVA, paiement, adresse, horaires) et détecte l'enseigne et la date.
-3. `AP.ticketMatches` compare chaque ligne aux rappels publiés depuis 60 jours avant l'achat. Un mot abrégé correspond au début d'un mot du rappel (« FROM » → fromage). Il faut au moins deux mots en commun couvrant 60 % de la ligne.
-4. **« Correspondance forte »** si la marque ou l'enseigne confirme, sinon **« possible »**. Le ticket est surveillé 90 jours au plus.
+1. La photo (3 000 px au plus) est passée en niveaux de gris, **recadrée sur le papier** (`AP.paperBox`, le fond est retiré), **agrandie** pour que le ticket fasse environ 1 400 px de large (`AP.ticketScale`), puis **seuillée localement** (`AP.binarize`, méthode de Bradley) pour que les ombres et les plis n'effacent pas le texte (1.15.0).
+2. [Tesseract.js](https://github.com/naptha/tesseract.js) la lit sur le téléphone, en mode « une colonne de lignes » (PSM 4). Le moteur est téléchargé la première fois depuis cdn.jsdelivr.net (quelques Mo), puis mis en cache.
+3. `AP.ticketParse` garde les lignes de produits (retire prix, « EUR », code TVA, totaux, paiement, adresse, horaires) et détecte l'enseigne (la plus haute sur le ticket, même mal lue : « terRmarché ») et la date. Sur un ticket imprimé en majuscules, il garde dans chaque ligne la plus longue suite de mots en majuscules : le bruit de l'OCR (bouts de mots en minuscules) disparaît. Une liste tapée à la main n'est pas touchée.
+4. `AP.ticketMatches` compare chaque ligne aux rappels publiés depuis 60 jours avant l'achat. Un mot abrégé correspond au début d'un mot du rappel (« FROM » → fromage). Il faut au moins deux mots en commun couvrant 60 % de la ligne.
+5. **« Correspondance forte »** si la marque ou l'enseigne confirme, sinon **« possible »**. Le ticket est surveillé 90 jours au plus.
 
 Une correspondance reste une piste à vérifier (lot, date limite), jamais une certitude.
 

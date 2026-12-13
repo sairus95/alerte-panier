@@ -9,11 +9,11 @@ import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 
-/** Photo du ticket prise par l'appareil photo d'Android : redressée (EXIF), réduite à 2 000 px, en JPEG. */
+/** Photo du ticket prise par l'appareil photo d'Android : redressée (EXIF), réduite à 3 000 px (texte assez net pour l'OCR), en JPEG. */
 public final class TicketPhoto {
     private TicketPhoto() {}
 
-    static final int MAX = 2000;
+    static final int MAX = 3000;
 
     public static String toDataUrl(File f) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();

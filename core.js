@@ -622,13 +622,167 @@ var AP = (function () {
     dedupe(recs || []).forEach(function (r) { var m = ticketMatch(t, r); if (m) out.push(m); });
     return out.sort(function (a, b) { return (a.level === b.level ? 0 : a.level === 'forte' ? -1 : 1) || b.v - a.v; });
   }
+  /* ---------- Nettoyage de la lecture OCR (1.15.0) ----------
+     Les libellés d'un ticket sont imprimés en MAJUSCULES ; l'OCR ajoute autour des bouts de mots en minuscules
+     (reflets, plis, bord du papier). Quand le texte ressemble à un ticket en majuscules, on garde dans chaque ligne
+     la plus longue suite de mots en majuscules, puis on retire prix, « EUR », code TVA et lettres isolées. */
+  // Mot en majuscules (ou chiffres, ou ponctuation seule) : peut faire partie d'un libellé.
+  // Les lettres mal lues passent parfois en minuscule (« VaQuAt ») : il suffit d'autant de majuscules que de minuscules.
+  // Un mot de une ou deux lettres doit être tout en majuscules (« Le », « Ps » sont du bruit).
+  function capsWord(w) {
+    var lo = (w.match(/[a-zß-öø-ÿ]/g) || []).length, up = capsLetters(w);
+    return up + lo <= 2 ? !lo : lo <= up;
+  }
+  function capsLetters(w) { return (w.match(/[A-ZÀ-ÖØ-Þ]/g) || []).length; }
+  // Ticket imprimé en majuscules : au moins 3 lignes, et 40 % des lignes, avec un mot de 4 majuscules ou plus.
+  function capsTicket(raw) {
+    var n = raw.filter(function (s) { return /(^|[^A-Za-zÀ-ÿ])[A-ZÀ-ÖØ-Þ]{4,}/.test(s); }).length;
+    return n >= 3 && n >= raw.length * 0.4;
+  }
+  function capsRun(s) {
+    var best = [], bestN = 0, cur = [], curN = 0;
+    function close() { if (curN > bestN) { best = cur; bestN = curN; } cur = []; curN = 0; }
+    s.split(' ').forEach(function (w) {
+      if (capsWord(w)) { cur.push(w); curN += capsLetters(w); } else close();
+    });
+    close();
+    return best.join(' ');
+  }
+  // Prix et quantités : « 1,89 EUR A », « 2X 2,30 EUR », « 1285 EUR » (virgule perdue), « 4,60 € ».
+  function stripPrices(s) {
+    return s.replace(/(^|\s)-?\d+\s?[.,]\s?\d{2}(?=\s|€|$).*$/i, '')
+      .replace(/(^|\s)\d{2,5}\s*(€|eur\b).*$/i, '')
+      .replace(/(^|\s)(€|eur)(\s.*)?$/i, '');
+  }
+  // Retire la ponctuation et les lettres isolées en début et en fin de libellé.
+  function trimEdges(s) {
+    var w = s.split(' ').filter(Boolean);
+    var junk = function (x) { return !/[A-Za-zÀ-ÿ0-9]/.test(x) || /^[A-Za-zÀ-ÿ]$/.test(x.replace(/[^A-Za-zÀ-ÿ0-9]/g, '')); };
+    while (w.length && junk(w[0])) w.shift();
+    while (w.length && junk(w[w.length - 1])) w.pop();
+    return w.join(' ');
+  }
+  // Libellé plausible : un mot d'au moins 4 lettres, ou 8 lettres en tout.
+  function plausible(s) {
+    var ws = norm(s).split(' '), all = ws.join('').replace(/\d/g, '').length;
+    return all >= 8 || ws.some(function (w) { return w.replace(/\d/g, '').length >= 4; });
+  }
+  // Enseigne mal lue (« terRmarché ») : distance d'édition faible avec un nom d'enseigne d'un seul mot.
+  function editDist(a, b) {
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function fuzzyStore(line) {
+    var ns = norm(line).split(' '), ws = [];
+    // Mots seuls et paires de mots collées : l'OCR coupe parfois le nom en deux.
+    ns.forEach(function (w, i) { ws.push(w); if (i + 1 < ns.length) ws.push(w + ns[i + 1]); });
+    ws = ws.filter(function (w) { return w.length >= 5 && !/\d/.test(w); });
+    for (var i = 0; i < ENSEIGNES.length; i++) {
+      var k = ENSEIGNES[i][0];
+      if (k.length < 7 || /-/.test(k)) continue;
+      var tol = Math.floor(k.length / 4) + 1;
+      for (var j = 0; j < ws.length; j++) if (Math.abs(ws[j].length - k.length) <= tol && editDist(ws[j], k) <= tol) return k;
+    }
+    return '';
+  }
+
+  /* ---------- Préparation de la photo du ticket (1.15.0) ----------
+     Fonctions pures sur des niveaux de gris (Uint8Array, largeur w, hauteur h), testables sous Node.
+     1. paperBox : cadre du papier (clair) sur le fond (table, main), pour ne lire que le ticket ;
+     2. binarize : seuil local (moyenne d'une fenêtre, méthode de Bradley) : ombres et plis n'effacent plus le texte. */
+  function otsu(g) {
+    var hist = new Array(256).fill(0), i, n = g.length, sum = 0, sumB = 0, wB = 0, best = 0, t = 128;
+    for (i = 0; i < n; i++) hist[g[i]]++;
+    for (i = 0; i < 256; i++) sum += i * hist[i];
+    for (i = 0; i < 256; i++) {
+      wB += hist[i]; if (!wB) continue;
+      var wF = n - wB; if (!wF) break;
+      sumB += i * hist[i];
+      var mB = sumB / wB, mF = (sum - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+      if (v > best) { best = v; t = i; }
+    }
+    return t;
+  }
+  // Plus longue suite d'indices où frac[i] >= lim, qui contient le centre si possible.
+  function span(frac, lim) {
+    var best = null, start = -1, mid = frac.length / 2;
+    for (var i = 0; i <= frac.length; i++) {
+      if (i < frac.length && frac[i] >= lim) { if (start < 0) start = i; continue; }
+      if (start >= 0) {
+        var c = { a: start, b: i - 1, mid: start <= mid && mid <= i - 1 };
+        if (!best || (c.mid && !best.mid) || (c.mid === best.mid && c.b - c.a > best.b - best.a)) best = c;
+        start = -1;
+      }
+    }
+    return best;
+  }
+  // Cadre {x, y, w, h} du papier, ou null si le ticket remplit déjà la photo ou si rien de net ne ressort.
+  function paperBox(g, w, h) {
+    var step = Math.max(1, Math.floor(Math.max(w, h) / 300)), sw = Math.floor(w / step), sh = Math.floor(h / step);
+    if (sw < 20 || sh < 20) return null;
+    var s = new Uint8Array(sw * sh), x, y;
+    for (y = 0; y < sh; y++) for (x = 0; x < sw; x++) s[y * sw + x] = g[y * step * w + x * step];
+    var t = otsu(s), col = [], row = [];
+    for (x = 0; x < sw; x++) { var c = 0; for (y = 0; y < sh; y++) if (s[y * sw + x] > t) c++; col.push(c / sh); }
+    // Seuils relatifs : le papier peut n'occuper qu'une partie de la hauteur ou de la largeur de la photo.
+    var cmax = Math.max.apply(null, col);
+    if (cmax < 0.15) return null;
+    var cs = span(col, cmax * 0.5);
+    if (!cs) return null;
+    for (y = 0; y < sh; y++) { var r = 0; for (x = cs.a; x <= cs.b; x++) if (s[y * sw + x] > t) r++; row.push(r / (cs.b - cs.a + 1)); }
+    var rmax = Math.max.apply(null, row);
+    var rs = rmax >= 0.3 ? span(row, rmax * 0.25) : null;
+    if (!rs) return null;
+    // Marge large : mieux vaut un peu de fond qu'une ligne du ticket coupée (bord dans l'ombre).
+    var mx = Math.ceil(sw * 0.04), my = Math.ceil(sh * 0.06);
+    var x0 = Math.max(0, cs.a - mx), x1 = Math.min(sw - 1, cs.b + mx), y0 = Math.max(0, rs.a - my), y1 = Math.min(sh - 1, rs.b + my);
+    var bw = (x1 - x0 + 1) / sw, bh = (y1 - y0 + 1) / sh;
+    if (bw * bh > 0.9 || bw < 0.15 || bh < 0.2) return null; // déjà cadré, ou zone trop petite pour être le ticket
+    return { x: x0 * step, y: y0 * step, w: Math.min(w, (x1 + 1) * step) - x0 * step, h: Math.min(h, (y1 + 1) * step) - y0 * step };
+  }
+  // Seuil local : un pixel plus sombre que (1 - k) fois la moyenne de sa fenêtre devient noir, sinon blanc.
+  function binarize(g, w, h, win, k) {
+    win = win || Math.max(15, Math.round(Math.min(w, h) / 12) | 1); k = k == null ? 0.15 : k;
+    var I = new Float64Array((w + 1) * (h + 1)), x, y, out = new Uint8Array(w * h), r = win >> 1;
+    for (y = 1; y <= h; y++) {
+      var acc = 0;
+      for (x = 1; x <= w; x++) { acc += g[(y - 1) * w + x - 1]; I[y * (w + 1) + x] = I[(y - 1) * (w + 1) + x] + acc; }
+    }
+    for (y = 0; y < h; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+      for (x = 0; x < w; x++) {
+        var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1);
+        var sum = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+        out[y * w + x] = g[y * w + x] * (x1 - x0) * (y1 - y0) < sum * (1 - k) ? 0 : 255;
+      }
+    }
+    return out;
+  }
+  // Échelle pour que le ticket fasse environ 1 400 px de large (texte assez gros pour l'OCR), sans dépasser 12 Mpx.
+  function ticketScale(w, h) {
+    var k = Math.min(2, 1400 / w);
+    if (w * h * k * k > 12e6) k = Math.sqrt(12e6 / (w * h));
+    return k;
+  }
+
   // Texte brut (OCR ou collé) -> { store, date, lines }.
   function ticketParse(text) {
     var raw = String(text || '').split(/\r?\n/).map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
-    var store = '', date = '', lines = [];
+    var store = '', date = '', lines = [], storeLine = -1;
     var edge = raw.slice(0, 8).concat(raw.slice(-6));
-    for (var i = 0; i < ENSEIGNES.length && !store; i++) {
-      if (ENSEIGNES[i][2].test(' ' + norm(edge.join(' ')) + ' ')) store = ENSEIGNES[i][0];
+    // Enseigne : celle qui apparaît le plus haut (« INTERMARCHE » avant « AV DU GENERAL LECLERC »).
+    // Les 8 premières lignes acceptent aussi un nom mal lu (« VIT ERMANCHE »).
+    for (var l = 0; l < edge.length && !store; l++) {
+      for (var i = 0; i < ENSEIGNES.length && !store; i++) {
+        if (ENSEIGNES[i][2].test(' ' + norm(edge[l]) + ' ')) store = ENSEIGNES[i][0];
+      }
+      if (!store && l < 8 && l < raw.length && (store = fuzzyStore(edge[l]))) storeLine = l;
     }
     var now = new Date();
     raw.some(function (s) {
@@ -639,17 +793,24 @@ var AP = (function () {
       date = y + '-' + String(+m[2]).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0');
       return true;
     });
-    raw.forEach(function (s) {
+    var caps = capsTicket(raw);
+    raw.forEach(function (s, idx) {
       var n = ' ' + norm(s) + ' ';
+      if (idx === storeLine && ticketTokens(s).length <= 3 && !/\d[.,]\d{2}/.test(s)) return; // en-tête mal lu
       if (JUNK.test(n)) return;
       if (/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\b\d{1,2}[:h]\d{2}\b|\b\d{5}\b/.test(s)) return; // date, heure, code postal
       // Ligne d'en-tête qui ne contient que le nom de l'enseigne (« CARREFOUR MARKET »).
       if (store && soldAt({ distrib: s }, store) && ticketTokens(s).length <= 3 && !/\d[.,]\d{2}/.test(s)) return;
-      var clean = s.replace(/\s*-?\d+\s?[.,]\s?\d{2}\s*(€|eur|e)?\s*[a-z*]?\s*$/i, '')   // prix en fin de ligne
-        .replace(/^\s*\d+\s*[x*]\s*/i, '')                                           // « 2 x » en début de ligne
-        .replace(/[|_~=*#]+/g, ' ').replace(/\s+/g, ' ').trim();
+      var clean = caps ? capsRun(s) : s;
+      if (caps) clean = clean.replace(/(^|\s)[.,](?=\s|$)/g, ' ');
+      clean = stripPrices(clean.replace(/[|_~=*#©®°“”"«»;]+/g, ' ').replace(/\s+/g, ' ').trim())
+        .replace(/^\s*\d+\s*[x*]\s+/i, '')                                            // « 2 x » en début de ligne
+        .replace(/([A-ZÀ-Þa-zß-ÿ])\.(?=[A-ZÀ-Þa-zß-ÿ])/g, '$1 ')                     // LAIT.FEUIL.MOUS -> LAIT FEUIL MOUS
+        .replace(/\s+/g, ' ').trim();
+      if (caps) clean = trimEdges(clean.replace(/(^|\s)[.,'’`:\-–—]+(?=\S)/g, '$1').replace(/[.,'’`:\-–—]+$/g, ''))
+        .replace(/^\d\s+(?=[A-ZÀ-Þ])/, '').toUpperCase();                         // quantité isolée devant le libellé
       var letters = (clean.match(/[A-Za-zÀ-ÿ]/g) || []).length;
-      if (letters < 4 || !ticketTokens(clean).length) return;
+      if (letters < 4 || !ticketTokens(clean).length || (caps && !plausible(clean))) return;
       if (lines.indexOf(clean) < 0) lines.push(clean);
     });
     return { store: store, date: date, lines: lines.slice(0, 80) };
@@ -1892,6 +2053,7 @@ var AP = (function () {
     lookupOnline: lookupOnline, downloadIndex: downloadIndex, lookupIndex: lookupIndex,
     checkNew: checkNew, reasons: reasons, getJSON: getJSON,
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
+    paperBox: paperBox, binarize: binarize, ticketScale: ticketScale,
     ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,

@@ -644,6 +644,87 @@ var AP = (function () {
     dedupe(recs || []).forEach(function (r) { var m = ticketMatch(t, r); if (m) out.push(m); });
     return out.sort(function (a, b) { return (a.level === b.level ? 0 : a.level === 'forte' ? -1 : 1) || b.v - a.v; });
   }
+  /* ---------- Nettoyage de la lecture OCR (1.15.0) ----------
+     Les libellés d'un ticket sont imprimés en MAJUSCULES ; l'OCR ajoute autour des bouts de mots en minuscules
+     (reflets, plis, bord du papier). Quand le texte ressemble à un ticket en majuscules, on garde dans chaque ligne
+     la plus longue suite de mots en majuscules, puis on retire prix, « EUR », code TVA et lettres isolées. */
+  // Mot en majuscules (ou chiffres, ou ponctuation seule) : peut faire partie d'un libellé.
+  // Les lettres mal lues passent parfois en minuscule (« VaQuAt ») : il suffit d'autant de majuscules que de minuscules.
+  // Un mot de une ou deux lettres doit être tout en majuscules (« Le », « Ps » sont du bruit).
+  function capsWord(w) {
+    var lo = (w.match(/[a-zß-öø-ÿ]/g) || []).length, up = capsLetters(w);
+    return up + lo <= 2 ? !lo : lo <= up;
+  }
+  function capsLetters(w) { return (w.match(/[A-ZÀ-ÖØ-Þ]/g) || []).length; }
+  // Ticket imprimé en majuscules : au moins 3 lignes, et 40 % des lignes, avec un mot de 4 majuscules ou plus.
+  // 1.15.1 : décidé sur les lignes de produits (celles qui portaient un prix) quand il y en a au moins 3 : un ticket
+  // en minuscules (Lidl : « Steak haché 15% MG ») avec un en-tête et un pied en majuscules n'est pas en majuscules.
+  // Une ligne compte si elle a un mot de 4 majuscules ou plus et au moins autant de majuscules que de minuscules.
+  function capsTicket(raw, priced) {
+    var cand = priced ? raw.filter(function (s) { return priced[s]; }) : [];
+    if (cand.length < 3) cand = raw;
+    var n = cand.filter(function (s) {
+      return /(^|[^A-Za-zÀ-ÿ])[A-ZÀ-ÖØ-Þ]{4,}/.test(s) && capsLetters(s) >= (s.match(/[a-zß-öø-ÿ]/g) || []).length;
+    }).length;
+    return n >= 3 && n >= cand.length * 0.6;
+  }
+  function capsRun(s) {
+    var best = [], bestN = 0, cur = [], curN = 0;
+    function close() { if (curN > bestN) { best = cur; bestN = curN; } cur = []; curN = 0; }
+    s.split(' ').forEach(function (w) {
+      if (capsWord(w)) { cur.push(w); curN += capsLetters(w); } else close();
+    });
+    close();
+    return best.join(' ');
+  }
+  // Prix et quantités : « 1,89 EUR A », « 2X 2,30 EUR », « 1285 EUR » (virgule perdue), « 4,60 € ».
+  function stripPrices(s) {
+    return s.replace(/(^|\s)-?\d+\s?[.,]\s?\d{2}(?=\s|€|$).*$/i, '')
+      .replace(/(^|\s)\d{2,5}\s*(€|eur\b).*$/i, '')
+      .replace(/(^|\s)(€|eur)(\s.*)?$/i, '');
+  }
+  // Retire la ponctuation et les lettres isolées en début et en fin de libellé.
+  function trimEdges(s) {
+    var w = s.split(' ').filter(Boolean);
+    var junk = function (x) { return !/[A-Za-zÀ-ÿ0-9]/.test(x) || /^[A-Za-zÀ-ÿ]$/.test(x.replace(/[^A-Za-zÀ-ÿ0-9]/g, '')); };
+    while (w.length && junk(w[0])) w.shift();
+    while (w.length && junk(w[w.length - 1])) w.pop();
+    return w.join(' ');
+  }
+  // Libellé plausible : un mot d'au moins 4 lettres, ou 8 lettres en tout.
+  function plausible(s) {
+    var ws = norm(s).split(' '), all = ws.join('').replace(/\d/g, '').length;
+    return all >= 8 || ws.some(function (w) { return w.replace(/\d/g, '').length >= 4; });
+  }
+  // Enseigne mal lue (« terRmarché ») : distance d'édition faible avec un nom d'enseigne d'un seul mot.
+  function editDist(a, b) {
+    var prev = [], cur, i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i];
+      for (j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function fuzzyStore(line) {
+    var ns = norm(line).split(' '), ws = [];
+    // Mots seuls et paires de mots collées : l'OCR coupe parfois le nom en deux.
+    ns.forEach(function (w, i) { ws.push(w); if (i + 1 < ns.length) ws.push(w + ns[i + 1]); });
+    ws = ws.filter(function (w) { return w.length >= 5 && !/\d/.test(w); });
+    // 1.15.1 : noms courts lus avec des lettres de même forme (« IIDI » pour LIDL, « C0RA » pour CORA).
+    var shape = function (w) { return w.replace(/[l1!|]/g, 'i').replace(/0/g, 'o').replace(/rn/g, 'm'); };
+    for (var i = 0; i < ENSEIGNES.length; i++) {
+      var k = ENSEIGNES[i][0];
+      if (/-/.test(k)) continue;
+      if (k.length >= 4 && ns.some(function (w) { return w.length === k.length && shape(w) === shape(k); })) return k;
+      if (k.length < 7) continue;
+      var tol = Math.floor(k.length / 4) + 1;
+      for (var j = 0; j < ws.length; j++) if (Math.abs(ws[j].length - k.length) <= tol && editDist(ws[j], k) <= tol) return k;
+    }
+    return '';
+  }
+
   /* Lettres prises pour des chiffres au milieu d'un mot (« CH0COLAT », « B1O », « 0EUFS ») : remises en lettres.
      Les quantités (« 250G », « 6X1,5L », « 5%MG ») ne sont pas touchées : le chiffre doit être entouré de lettres. */
   var OCR_DIGIT = { '0': 'O', '1': 'I', '5': 'S', '8': 'B' };
@@ -658,7 +739,7 @@ var AP = (function () {
     var t = String(s || '').replace(/^\s*(\S{1,2}\s{2,})+(?=\S{2})/, '').replace(/(\s{2,}\S{1,2})+\s*$/, '');
     t = ocrFix(t.replace(/\s+/g, ' ').trim());
     // Premier prix après au moins 4 lettres : la suite (taux de TVA, code, débris) est retirée.
-    var m = t.match(/^(.*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?)\s+-?\d{1,4}\s?[.,]\s?\d{2}(?!\d)(\s*(€|eur|e)\b)?.*$/i);
+    var m = t.match(/^(.*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?)\s+-?\d{1,4}\s?[.,]\s?\d{2}(?![\dA-Za-zÀ-ÿ%])(\s*(€|eur|e)\b)?.*$/i);
     if (m && !/\d\s?[.,]\s?\d{2}\s*$/.test(m[1])) t = m[1];
     return t.trim();
   }
@@ -670,10 +751,15 @@ var AP = (function () {
       if (t && /\d\s?[.,]\s?\d{2}/.test(l)) priced[t] = 1; // la ligne d'origine portait un prix
       return t;
     }).filter(Boolean);
-    var store = '', date = '', lines = [];
+    var store = '', date = '', lines = [], storeLine = -1;
     var edge = raw.slice(0, 8).concat(raw.slice(-6));
-    for (var i = 0; i < ENSEIGNES.length && !store; i++) {
-      if (ENSEIGNES[i][2].test(' ' + norm(edge.join(' ')) + ' ')) store = ENSEIGNES[i][0];
+    // Enseigne : celle qui apparaît le plus haut (« INTERMARCHE » avant « AV DU GENERAL LECLERC »).
+    // Les 8 premières lignes acceptent aussi un nom mal lu (« VIT ERMANCHE »).
+    for (var l = 0; l < edge.length && !store; l++) {
+      for (var i = 0; i < ENSEIGNES.length && !store; i++) {
+        if (ENSEIGNES[i][2].test(' ' + norm(edge[l]) + ' ')) store = ENSEIGNES[i][0];
+      }
+      if (!store && l < 8 && l < raw.length && (store = fuzzyStore(edge[l]))) storeLine = l;
     }
     var now = new Date();
     raw.some(function (s) {
@@ -684,17 +770,24 @@ var AP = (function () {
       date = y + '-' + String(+m[2]).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0');
       return true;
     });
-    raw.forEach(function (s) {
+    var caps = capsTicket(raw, priced);
+    raw.forEach(function (s, idx) {
       var n = ' ' + norm(s) + ' ';
+      if (idx === storeLine && ticketTokens(s).length <= 3 && !priced[s] && !/\d[.,]\d{2}/.test(s)) return; // en-tête mal lu
       if (JUNK.test(n)) return;
       if (/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\b\d{1,2}[:h]\d{2}\b|\b\d{5}\b/.test(s)) return; // date, heure, code postal
       // Ligne d'en-tête qui ne contient que le nom de l'enseigne (« CARREFOUR MARKET »).
       if (store && soldAt({ distrib: s }, store) && ticketTokens(s).length <= 3 && !priced[s] && !/\d[.,]\d{2}/.test(s)) return;
-      var clean = s.replace(/\s*-?\d+\s?[.,]\s?\d{2}\s*(€|eur|e)?\s*[a-z*]?\s*$/i, '')   // prix en fin de ligne
-        .replace(/^\s*\d+\s*[x*]\s*/i, '')                                           // « 2 x » en début de ligne
-        .replace(/[|_~=*#]+/g, ' ').replace(/\s+/g, ' ').trim();
+      var clean = caps ? capsRun(s) : s;
+      if (caps) clean = clean.replace(/(^|\s)[.,](?=\s|$)/g, ' ');
+      clean = stripPrices(clean.replace(/[|_~=*#©®°“”"«»;]+/g, ' ').replace(/\s+/g, ' ').trim())
+        .replace(/^\s*\d+\s*[x*]\s+/i, '')                                            // « 2 x » en début de ligne
+        .replace(/([A-ZÀ-Þa-zß-ÿ])\.(?=[A-ZÀ-Þa-zß-ÿ])/g, '$1 ')                     // LAIT.FEUIL.MOUS -> LAIT FEUIL MOUS
+        .replace(/\s+/g, ' ').trim();
+      if (caps) clean = trimEdges(clean.replace(/(^|\s)[.,'’`:\-–—]+(?=\S)/g, '$1').replace(/[.,'’`:\-–—]+$/g, ''))
+        .replace(/^\d\s+(?=[A-ZÀ-Þ])/, '').toUpperCase();                         // quantité isolée devant le libellé
       var letters = (clean.match(/[A-Za-zÀ-ÿ]/g) || []).length;
-      if (letters < 4 || !ticketTokens(clean).length) return;
+      if (letters < 4 || !ticketTokens(clean).length || (caps && !plausible(clean))) return;
       if (lines.indexOf(clean) < 0) lines.push(clean);
     });
     return { store: store, date: date, lines: lines.slice(0, 80) };
@@ -703,9 +796,9 @@ var AP = (function () {
   /* ---------- Préparation de la photo du ticket (1.15.0) ----------
      Fonctions pures sur des niveaux de gris (un octet par pixel), testées sous Node ; app.js fait le dessin.
      1. ocrCrop : repère le papier (zone claire la plus grande) sur une petite image, pour ne lire que le ticket ;
-     2. ocrScale : agrandit ou réduit le ticket à 1600 px de large (texte assez grand), 5 Mpx au plus ;
+     2. ocrScale : agrandit ou réduit le ticket à 1400 px de large (texte assez grand), 5 Mpx au plus ;
      3. ocrClean : retire ombres et jaunissement (fond estimé localement), puis noir franc et blanc pur. */
-  var OCR_WIDTH = 1600, OCR_PIXELS = 5e6;
+  var OCR_WIDTH = 1400, OCR_PIXELS = 5e6;
   function otsu(g) {
     var h = new Array(256).fill(0), n = g.length, i, sum = 0, sumB = 0, wB = 0, best = 0, t = 128;
     for (i = 0; i < n; i++) h[g[i]]++;
@@ -741,7 +834,8 @@ var AP = (function () {
     var bw = box[2] - box[0] + 1, bh = box[3] - box[1] + 1;
     // Papier trop petit (reflet) ou image presque entière (fond clair) : pas de recadrage.
     if (best < 0.06 * w * h || bw * bh > 0.9 * w * h) return null;
-    var mx = bw * 0.03 + 2, my = bh * 0.03 + 2;
+    // Marge assez large pour que le redressement (jusqu’à 10°) ne coupe pas les coins du ticket.
+    var mx = bw * 0.06 + 2, my = bh * 0.05 + 2;
     var x = Math.max(0, box[0] - mx), y = Math.max(0, box[1] - my);
     return { x: x / w, y: y / h, w: (Math.min(w, box[2] + 1 + mx) - x) / w, h: (Math.min(h, box[3] + 1 + my) - y) / h };
   }

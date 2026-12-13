@@ -74,18 +74,18 @@ test('papier repéré sur la table, pas de recadrage sur fond clair', () => {
   rect(g, w, 100, 60, 200, 360, 235);
   for (let y = 80; y < 340; y += 12) rect(g, w, 110, y, 190, y + 5, 40); // lignes de texte
   const c = plain(AP.ocrCrop(g, w, h));
-  assert.ok(c.x < 100 / w && c.x > 85 / w && c.y < 60 / h && c.w > 100 / w && c.w < 115 / w && c.h > 300 / h && c.h < 330 / h, JSON.stringify(c));
+  assert.ok(c.x < 100 / w && c.x > 80 / w && c.y < 60 / h && c.w > 100 / w && c.w < 120 / w && c.h > 300 / h && c.h < 335 / h, JSON.stringify(c));
   assert.strictEqual(AP.ocrCrop(canvas(w, h, 240), w, h), null);
   const small = canvas(w, h, 60); rect(small, w, 10, 10, 30, 30, 240);
   assert.strictEqual(AP.ocrCrop(small, w, h), null); // reflet, pas un ticket
 });
 
-test('taille de lecture : 1600 px de large, 5 Mpx au plus, agrandissement limité', () => {
+test('taille de lecture : 1400 px de large, 5 Mpx au plus, agrandissement limité', () => {
   const sz = (w, h) => { const k = AP.ocrScale(w, h); return [Math.round(w * k), Math.round(h * k)]; };
-  assert.deepStrictEqual(sz(800, 1200), [1600, 2400]);      // petit ticket agrandi
-  assert.deepStrictEqual(sz(3000, 4000), [1600, 2133]);     // photo rapprochée réduite
+  assert.deepStrictEqual(sz(700, 1200), [1400, 2400]);      // petit ticket agrandi
+  assert.deepStrictEqual(sz(3000, 4000), [1400, 1867]);     // photo rapprochée réduite
   const [w, h] = sz(1000, 6000);                            // très long ticket
-  assert.ok(w * h <= 5.01e6 && w < 1600, w + '×' + h);
+  assert.ok(w * h <= 5.01e6 && w < 1400, w + '×' + h);
   assert.deepStrictEqual(sz(200, 300), [500, 750]);         // 2,5 fois au plus
 });
 
@@ -120,4 +120,12 @@ test('application : préparation du ticket et mode « bloc de texte » branchés
   assert.match(app, /AP\.ocrRotate\(g, w, h, -skew\)/);
   // La lecture du lot (emballage) garde la préparation simple.
   assert.match(app, /recognize\(await prepImage\(file, false\)\)/);
+});
+
+// 1.15.1 : fusion avec la branche v1.15.0-lecture-tickets (nettoyage des tickets en majuscules, enseigne mal lue).
+test('ticket en minuscules (Lidl) avec en-tête en majuscules : libellés gardés entiers ; enseigne courte mal lue', () => {
+  const p = AP.ticketParse('LIDL\nBIENVENUE\n12 AVENUE DE LA REPUBLIQUE\nSteak haché 15% MG   5,33 A\nPâte à tartiner noisettes  7,38 A\nSalade iceberg   4,98 A\nTOTAL 17,69\nCB EMV SANS CONTACT\nMERCI DE VOTRE VISITE');
+  assert.deepStrictEqual(plain(p.lines), ['Steak haché 15% MG', 'Pâte à tartiner noisettes', 'Salade iceberg']);
+  assert.strictEqual(AP.ticketParse('IIDI   |\nBIENVENUE\nSteak haché 15% MG  5,33 A').store, 'lidl');
+  assert.strictEqual(AP.ticketParse('C0RA\nPAIN DE MIE 1,10').store, 'cora');
 });

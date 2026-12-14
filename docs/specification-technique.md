@@ -8,6 +8,7 @@
 *Version 1.13 — 12 décembre 2026 (portefeuille de cartes de fidélité, §12.1.1)*
 *Version 1.12.1 — 12 décembre 2026 (cadrage du code-barres : fenêtre unique alignée sur la zone analysée, dimensions paires, lampe et zoom, §6.1)*
 *Version 1.12 — 12 décembre 2026 (onglet Santé et source ANSM retirés §6.8 ; ergonomie de l'interface §6.9)*
+*Version 1.11.1 — 12 décembre 2026 (cartes de fidélité dématérialisées, option secondaire non planifiée, §12.1.1 ; réalisée en 1.13)*
 *Version 1.11 — 11 décembre 2026 (widget « Scanner un ticket », boutons du widget, raccourcis de l'icône, appareil photo natif pour le ticket, §6.8.1)*
 *Version 1.10.3 — 11 décembre 2026 (onglet Santé vide : historique de 12 mois lu dans la liste du site de l'ANSM, §6.8 point 3 bis)*
 *Version 1.10.2 — 11 décembre 2026 (arrêts en arrière-plan corrigés : permission ACCESS_NETWORK_STATE exigée par JobScheduler depuis Android 14, planifications et récepteurs protégés, §6.5 bis)*
@@ -149,6 +150,11 @@ Choix recommandés :
 **Ticket** (stocké uniquement sur le téléphone, 90 jours au plus)
 - `id`, `date` (date d'achat), `store` (enseigne normalisée ou vide)
 - `lines[]` (libellés des produits lus), `dismissed[]` (rappels écartés par l'utilisateur), `hits[]`, `checked`
+
+**CarteFidelite** (§12.1.1 ; stockée uniquement sur le téléphone)
+- `id`, `enseigne` (clé de `AP.ENSEIGNES` ou `autre`), `nom` (libellé libre)
+- `numero`, `format` (`ean13` | `ean8` | `code128` | `code39` | `qr` | `pdf417`)
+- `ajoutee_le`, `derniere_utilisation`
 
 **SignalementUtilisateur** (séparé des rappels officiels, voir §8)
 
@@ -452,7 +458,8 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - [ ] **INC et 60 Millions** : réponse aux demandes d'autorisation (liens « Pour aller plus loin », extraits).
 - [ ] **Veille application fermée** : mesurer sur de vrais téléphones (Samsung, Xiaomi, Pixel) l'intervalle réel entre deux passages en économie d'énergie.
 - [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
-- [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1).
+- [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1). Recherche du 12/12/2026 : historique visible dans les applications des enseignes (Mon E.Leclerc, Carrefour), aucune API publique trouvée ; seules pistes réalistes : partenariat ou export RGPD (art. 20) importé à la main.
+- [ ] **Cartes dématérialisées** (§12.1.1) : essayer l'affichage à l'écran sur les caisses de 4 ou 5 enseignes (dont une caisse automatique) et noter les formats de code-barres des cartes réelles ; même essai pour les codes-barres de produits dessinés (§6.11).
 
 ---
 

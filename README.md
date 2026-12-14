@@ -229,11 +229,14 @@ Ils ne sont pas sur RappelConso (rappels publiés par l'ANSM, ansm.sante.fr). L'
 - **Sources** (données ouvertes, réutilisation autorisée avec mention de la source) :
   - Canada : jeu « Rappels et avis de sécurité » en français (Santé Canada, ACIA, Transports Canada), Licence du gouvernement ouvert – Canada ; repli sur le jeu anglais ;
   - États-Unis : openFDA, rapports de rappel des aliments et des médicaments (domaine public) ; CPSC, API Recalls des produits de consommation (domaine public, codes UPC) ;
-  - Royaume-Uni : Food Standards Agency, alertes alimentaires et allergènes (Open Government Licence v3.0).
+  - Royaume-Uni : Food Standards Agency, alertes alimentaires et allergènes (Open Government Licence v3.0) ;
+  - Australie (1.18.0) : Food Standards Australia New Zealand, rappels alimentaires (CC BY 4.0) : liste paginée et page de chaque rappel (rubriques Product, Business, Distributed in, Recall reason, Date marking, Problem, Food safety hazard, What to do) ;
+  - Nouvelle-Zélande (1.18.0) : New Zealand Food Safety (Ministry for Primary Industries), rappels alimentaires (CC BY 4.0, « Source : Ministry for Primary Industries ») : liste et page de chaque rappel.
+  Pour l'Australie et la Nouvelle-Zélande (pas d'API), les rappels déjà lus sont gardés d'un jour à l'autre et seules les nouvelles pages sont téléchargées (pause de 0,3 s entre deux pages, 80 au plus par passage) ; arrêt au premier rappel de plus de 12 mois.
 - **Collecte** : `scripts/monde.js` et `scripts/build-monde.js`, chaque matin par `donnees.yml` → `monde/alertes.json` sur la branche `donnees` (copie embarquée dans l'APK). Une source injoignable garde ses données de la veille. Premier passage réel (14/12/2026) : 1 800 rappels canadiens, 2 184 FDA, 573 CPSC, 137 FSA ; 717 avec code-barres ; ~3,2 Mo.
 - **Codes-barres** : colonne UPC de la CPSC ; pour la FDA, seulement les numéros précédés de « UPC », « GTIN » ou « EAN » avec une clé de contrôle juste (jamais un numéro de lot).
 - **Application** : onglet Monde, pastilles par pays, fiche avec la source, l'encadré « pas forcément vendu en France » et le lien officiel ; textes américains et britanniques en anglais, tels que publiés. Le scan affiche « Produit rappelé à l'étranger » ; un produit suivi rappelé à l'étranger déclenche une alerte.
-- **Sans données ouvertes** : Suisse (Recallswiss : pas d'API publique), Belgique (AFSCA : site protégé par un CAPTCHA, non contourné), OCDE (GlobalRecalls : pas d'accès public aux données, usage commercial soumis à accord). Liens vers leurs sites ; demandes d'accès aux données à envoyer.
+- **Sans données ouvertes** : Suisse (Recallswiss : pas d'API publique), Belgique (AFSCA : site protégé par un CAPTCHA, non contourné), OCDE (GlobalRecalls : pas d'accès public aux données, usage commercial soumis à accord), Australie hors aliments (ACCC, Product Safety Australia : CC BY 4.0, mais le site refuse les serveurs de GitHub, HTTP 403, non contourné ; lecteur du flux RSS prêt et testé, désactivé). Liens vers leurs sites ; demandes d'accès aux données à envoyer.
 
 ## Codes-barres dessinés
 

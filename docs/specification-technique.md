@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
 *Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12 ; sous-menu pays Europe et Monde, §6.13)*
 *Version 1.16 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.10 ; codes-barres dessinés §6.11)*
 *Version 1.15.1 — 14 décembre 2026 (fusion des deux 1.15.0 sur les tickets : préparation de main gardée, nettoyage des lignes et enseigne mal lue de la branche v1.15.0-lecture-tickets ajoutés, §12.1)*
@@ -404,6 +405,21 @@ Demande de l'utilisateur du 14/12/2026 (« dans le menu France Europe Monde, met
 - **Monde** : les pastilles de pays (Canada, États-Unis, Royaume-Uni) passent dans la même rangée ; pas de rangée de catégories (catégories hétérogènes entre sources).
 - **France** : pas de rangée pays (RappelConso ne couvre que la France).
 - Tests : `tests/pays.test.js`. Essai dans Chrome avec les données publiées : France 901 alertes signalées, France + Jouets 194, fabriqué en Chine 2 400, Royaume-Uni 137.
+
+### 6.14 Australie et Nouvelle-Zélande dans l'onglet Monde ✅ (app 1.18.0)
+
+Demande de l'utilisateur du 14/12/2026 (« C'est normal qu'il y ait l'Angleterre, les États-Unis et le Canada ? » → oui, seuls pays en données ouvertes ; « Oui » pour vérifier et ajouter l'Australie et la Nouvelle-Zélande).
+
+| Source | Licence | Accès | Premier essai réel (14/12/2026) |
+|---|---|---|---|
+| FSANZ, rappels alimentaires (Australie) | CC BY 4.0 (« Food Standards Australia New Zealand ») | liste `food-recalls/recall-alert?page=N` (12 par page) + page de chaque rappel ; flux RSS limité aux 10 derniers, non utilisé | 63 rappels ; d, t, r, act 100 %, lot 95 %, p / sold / cl 38 % (anciennes pages sans ces rubriques) |
+| MPI / New Zealand Food Safety | CC BY 4.0 (« Source : Ministry for Primary Industries ») | une page de liste par année + page de chaque rappel ; pas de flux | 52 rappels ; d, t, p, r, act 100 %, sold 98 %, lot 94 % |
+| ACCC / Product Safety Australia (produits non alimentaires) | CC BY 4.0 (« Source : ACCC © Commonwealth of Australia ») | flux RSS `rss/recalls.xml` (rubriques dans la description) | **HTTP 403** depuis GitHub Actions : non contourné ; lien seulement (`LIENS`), `fetchAccc` gardé et testé hors de `FETCHERS` |
+
+- Lecture des pages (`scripts/monde.js`) : `htmlLines` (HTML → lignes), `sections` (intitulés connus : ligne entière, « Intitulé : valeur » ou ligne courte sans point final), `meta` (og:title, article:published_time, published_at, description), `dayText` (« 25 November 2026 », « 02.12.26 », RFC 822, ISO). Codes-barres seulement par `codesIn` (aucun trouvé à ce jour).
+- Pages déjà lues : reprises du fichier de la veille (par lien) ; parcours de la liste du plus récent au plus ancien, arrêt au premier rappel de plus de 12 mois ; 80 nouvelles pages au plus par passage, 0,3 s entre deux.
+- Application : `AP.PAYS` AU / NZ, « Rappelé en Australie / en Nouvelle-Zélande », pastilles pays, licence de la source dans la fiche (« texte extrait de l'avis officiel »), lien ACCC dans « Autres pays » et dans les réglages.
+- Tests : `tests/oceanie.test.js` (pages de synthèse aux structures relevées, anciennes pages FSANZ, arrêt à 12 mois, pages connues non retéléchargées, ACCC, panne).
 
 ---
 

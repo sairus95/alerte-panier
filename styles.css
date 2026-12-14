@@ -387,3 +387,12 @@ details.more .fine{margin-top:6px}
 .nameform input:focus{outline:none;border-color:var(--ink)}
 .selrow{display:grid;gap:6px;margin:8px 0 12px;font-size:15px}
 .selrow select{min-height:44px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit}
+
+/* 1.11.0 : codes-barres dessinés */
+.eans{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+button.ean{display:inline-flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;background:#fff;border:1px solid var(--line);border-radius:10px;cursor:pointer;color:#000}
+button.ean svg{width:150px;height:auto;display:block}
+button.ean .code{font-size:12px;letter-spacing:.06em;color:#000}
+.ean-big{background:#fff;padding:18px 12px;border-radius:14px;text-align:center;margin:10px 0}
+.ean-big svg{width:100%;max-width:420px;height:auto}
+.ean-big .code{font-size:22px;letter-spacing:.12em;color:#000;margin:6px 0 0}

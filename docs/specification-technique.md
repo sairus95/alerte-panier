@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.16 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.10 ; codes-barres dessinés §6.11)*
 *Version 1.15.1 — 14 décembre 2026 (fusion des deux 1.15.0 sur les tickets : préparation de main gardée, nettoyage des lignes et enseigne mal lue de la branche v1.15.0-lecture-tickets ajoutés, §12.1)*
 *Version 1.15 — 13 décembre 2026 (lecture des tickets de grandes surfaces : recadrage, ombres, redressement, mode bloc, mots abrégés ou mal lus, §12.1 point 6)*
 *Version 1.14 — 12 décembre 2026 (détection renforcée : produits sans code-barres par le nom, étiquettes de balance par le code article, scans récents surveillés, §6.1 bis)*
@@ -43,6 +44,8 @@ Principe directeur : l'application **ne fabrique pas sa propre liste**. Elle rel
 | **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso) | Intégrée en 1.8.0, **retirée en 1.12.0** (§6.8) | — |
 | **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux (≈ 75 par semaine, CC0) | Source complémentaire ✅ (app 1.7.0, §6.7) | V3 |
 | **RASFF** | Alertes européennes sur l'alimentation, l'alimentation animale et les matériaux au contact (sans marque ni lot) | Source complémentaire ✅ (app 1.8.0, §6.7.1) | V3 |
+| **Canada, États-Unis (FDA, CPSC), Royaume-Uni (FSA)** | Rappels officiels hors UE, données ouvertes | Source complémentaire ✅ (app 1.16.0, §6.10) | V3 |
+| **Suisse (Recallswiss), Belgique (AFSCA), OCDE (GlobalRecalls)** | Rappels nationaux / mondiaux | Liens seulement : pas de données ouvertes (CAPTCHA pour l'AFSCA, non contourné) ; demandes d'accès à envoyer | — |
 | **INC, 60 Millions de consommateurs** | Articles et essais | Non intégrés : reproduction soumise à accord (demande d'autorisation pour des liens et extraits) | — |
 
 ### Jeux de données RappelConso V2
@@ -360,6 +363,20 @@ Intégré de la 1.8.0 à la 1.11.0 (onglet **Santé**, relevé cumulé des flux 
 5. **Réglages** (onglet renommé, icône engrenage ; les alertes reçues restent en tête de Rappels) : rubriques `<details class="sect">` avec ligne d'état (`renderSums` : notifications et types d'alerte actifs, membres du foyer, date de la base hors ligne, version installée ou disponible). Alertes ouverte par défaut. Formulaire du foyer derrière « + Ajouter un membre » (`#profOpen`).
 6. **Barre du haut** : bouton de mise à jour en icône seule, libellé jaune quand une version est prête (§6.6 point 2).
 7. Tests : `tests/ergonomie.test.js` (zones, éléments utilisés par le code, rubriques, barre collante, enseignes), essai dans Chrome au format téléphone (390 × 844).
+
+---
+
+### 6.10 Rappels hors Union européenne ✅ (app 1.16.0)
+
+1. **Sources** : Canada `SCRSAMDonneesOuvertes.json` (français ; champs NID, Titre, URL, Organisation, Produit, Problème, Ce que vous devez faire, Catégorie, Classe de rappel, Dernière mise à jour, Archivé ; noms lus en anglais ou en français) ; openFDA `food|drug/enforcement.json` (report_date sur 12 mois, pages de 1 000, 3 000 au plus par type) ; CPSC `saferproducts.gov/RestWebServices/Recall` (RecallDateStart) ; FSA `data.food.gov.uk/food-alerts/id?since=…`.
+2. **Format** (`scripts/monde.js`) : `{ id, src, pays, d, t, p, b, r, cat, cl, g, lot, act, u, lang }` + champs propres (FDA : n, st ; CPSC : co, sold ; FSA : al ; Canada : org). Codes-barres seulement à clé juste et précédés de UPC/GTIN/EAN.
+3. **Publication** : `donnees.yml`, chaque matin, `monde/alertes.json` ; données de la veille par source si une autorité ne répond pas ; taux de remplissage des champs en annotation (repère un changement de format). Sur une branche `v*` : mêmes étapes sans publication.
+4. **Application** (`AP.loadMonde`, `mondeFilter`, `mondeByCode`, `mondePays`, `mondeProductHits`) : onglet Monde, scan, produits suivis (alerte `monde`), jamais présenté comme un rappel français.
+5. **Mesures du 14/12/2026** : Canada 1 800 (titre, produit, problème, catégorie 100 % ; classe 44 % ; consigne 29 %), FDA 2 184 (codes-barres 32 %), CPSC 573 (consigne 100 %, codes 3 %), FSA 137 ; 3,2 Mo.
+
+### 6.11 Codes-barres dessinés ✅ (app 1.16.0)
+
+`AP.barcodeSvg` / `barcodeModules` / `barcodeText` : EAN-13 (parités L/G selon le premier chiffre), EAN-8, UPC-A (EAN-13 avec 0), GTIN-14 à 0 ramené à 13 chiffres ; clé de contrôle obligatoire ; marges de 9 modules, barres de garde allongées. Affiché dans les fiches, le résultat du scan et Mes produits ; plein écran pour la caisse. Tests : décodeur indépendant ; lecture ZXing (EAN-13 reconnu).
 
 ---
 

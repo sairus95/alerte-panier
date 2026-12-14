@@ -11,6 +11,8 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours. Depuis la 1.15.0, LotCheck recadre le ticket, retire les ombres, redresse le texte et comprend les libellés abrégés des grandes surfaces (« FRMG BLC », « CRF »).
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
 - **Liste européenne** (onglet **Europe**) : produits non alimentaires signalés dangereux dans l'Union européenne (Safety Gate) et alertes alimentaires européennes (RASFF), 12 derniers mois, en français, avec recherche et catégories. Le scan et les produits suivis tiennent compte de Safety Gate.
+- **Monde** (onglet **Monde**) : rappels officiels des 12 derniers mois au Canada (en français), aux États-Unis (FDA, CPSC) et au Royaume-Uni (FSA), avec recherche par pays ; le scan et les produits suivis en tiennent compte. Liens vers les sites de la Suisse, de la Belgique et de l'OCDE.
+- **Codes-barres dessinés** : le numéro d'un produit (fiche de rappel, produit suivi, code tapé ou scanné) est redessiné en code-barres EAN-13, EAN-8 ou UPC-A, à montrer en grand à la caisse ou au service client, sans ticket.
 - **Mon magasin** : localisation des magasins proches (OpenStreetMap) ou choix des enseignes. Les rappels de l'enseigne passent en tête de liste, **aucun n'est masqué**.
 - **Mes magasins habituels** : jusqu'à 5 magasins marqués « ★ Habituel ». Leurs rappels passent en tête et chaque nouveau rappel qui cite leur enseigne déclenche une alerte, même LotCheck fermé (APK).
 - **Magasin reconnu, application ouverte** (option) : en arrivant dans un magasin, LotCheck ouvert le reconnaît après une quarantaine de secondes, met ses rappels en tête et affiche un bandeau.
@@ -162,7 +164,7 @@ Réglage **Réglages → Alertes → « Vérifier aussi quand LotCheck est ferm�
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |
 | `lib/html5-qrcode.min.js` | Lecture des codes-barres (licence Apache 2.0) |
 | `ocr/fra.js` | Modèle français de Tesseract, utilisé si le CDN est inaccessible |
-| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), interface 1.12.0 (`ergonomie.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), foyer, risques, remboursement et partage (`foyer.test.js`, qui écrit aussi les cas lus par `VeilleRulesTest`), tickets, lot, magasins, mise à jour, alerte d'approche |
+| `tests/` | Tests (`npm test`) : données RappelConso sur une fiche réelle (`data.test.js`), liste européenne sur un rapport réel (`europe.test.js`, `fixtures/`), RASFF (`rasff.test.js`, `build-eu.test.js`), rappels hors UE (`monde.test.js`), codes-barres dessinés (`codebarres.test.js`), interface 1.12.0 (`ergonomie.test.js`), magasin reconnu, magasins habituels et veille (`magasin.test.js`), foyer, risques, remboursement et partage (`foyer.test.js`, qui écrit aussi les cas lus par `VeilleRulesTest`), tickets, lot, magasins, mise à jour, alerte d'approche |
 | `android/`, `capacitor.config.json`, `package.json` | Application Android (APK) et sa compilation |
 | `scripts/build-web.js` | Copie l'application web dans `www/` pour l'APK |
 | `scripts/build-eu.js`, `scripts/safetygate.js`, `scripts/rasff.js` | Liste européenne : rapports Safety Gate et alertes RASFF, traduction, fichier `eu/alertes.json` (workflow `donnees.yml`, branche `donnees`) |
@@ -220,6 +222,21 @@ Le RASFF est le système d'alerte rapide de l'Union européenne pour l'**aliment
 
 Ils ne sont pas sur RappelConso (rappels publiés par l'ANSM, ansm.sante.fr). L'onglet Santé qui les relayait (1.8.0 à 1.11.0) a été **retiré en 1.12.0**.
 
+## Rappels hors Union européenne (onglet Monde)
+
+- **Sources** (données ouvertes, réutilisation autorisée avec mention de la source) :
+  - Canada : jeu « Rappels et avis de sécurité » en français (Santé Canada, ACIA, Transports Canada), Licence du gouvernement ouvert – Canada ; repli sur le jeu anglais ;
+  - États-Unis : openFDA, rapports de rappel des aliments et des médicaments (domaine public) ; CPSC, API Recalls des produits de consommation (domaine public, codes UPC) ;
+  - Royaume-Uni : Food Standards Agency, alertes alimentaires et allergènes (Open Government Licence v3.0).
+- **Collecte** : `scripts/monde.js` et `scripts/build-monde.js`, chaque matin par `donnees.yml` → `monde/alertes.json` sur la branche `donnees` (copie embarquée dans l'APK). Une source injoignable garde ses données de la veille. Premier passage réel (14/12/2026) : 1 800 rappels canadiens, 2 184 FDA, 573 CPSC, 137 FSA ; 717 avec code-barres ; ~3,2 Mo.
+- **Codes-barres** : colonne UPC de la CPSC ; pour la FDA, seulement les numéros précédés de « UPC », « GTIN » ou « EAN » avec une clé de contrôle juste (jamais un numéro de lot).
+- **Application** : onglet Monde, pastilles par pays, fiche avec la source, l'encadré « pas forcément vendu en France » et le lien officiel ; textes américains et britanniques en anglais, tels que publiés. Le scan affiche « Produit rappelé à l'étranger » ; un produit suivi rappelé à l'étranger déclenche une alerte.
+- **Sans données ouvertes** : Suisse (Recallswiss : pas d'API publique), Belgique (AFSCA : site protégé par un CAPTCHA, non contourné), OCDE (GlobalRecalls : pas d'accès public aux données, usage commercial soumis à accord). Liens vers leurs sites ; demandes d'accès aux données à envoyer.
+
+## Codes-barres dessinés
+
+`AP.barcodeSvg` dessine en SVG un EAN-13, un EAN-8 ou un UPC-A (12 chiffres, mêmes barres qu'en EAN-13 avec un 0 devant) à partir du numéro, après contrôle de la clé ; un GTIN-14 commençant par 0 est ramené à 13 chiffres, et les codes de RappelConso privés de leurs zéros de tête sont complétés. Affichage dans les fiches (RappelConso, Europe, Monde), le résultat du scan ou du code tapé, et Mes produits ; toucher le code l'ouvre en grand. Vérifié par un décodeur indépendant (`tests/codebarres.test.js`) et par la lecture ZXing d'une capture d'écran.
+
 ## Vérification du lot
 
 Un rappel ne concerne souvent que certains lots ou certaines dates.
@@ -249,6 +266,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 
 - **Alertes application fermée** : APK Android, environ toutes les 30 minutes (espacé par Android en économie d'énergie). Version web : sur Android installé, quelques fois par jour (Periodic Background Sync) ; sur iPhone, à l'ouverture. Des alertes instantanées demanderaient un serveur de notifications push (voir la spécification, §7).
 - **Foyer** : lecture par mots-clés de la fiche : un motif rédigé de façon inhabituelle peut échapper ; le profil ne remplace jamais la lecture de la fiche. Les changements de téléphone ne transfèrent pas les données (sauvegarde Android désactivée).
+- **Monde** : textes en anglais pour les États-Unis et le Royaume-Uni ; codes-barres pour environ 15 % des rappels (UPC) ; lots du Royaume-Uni absents de la liste (page officielle) ; ~3 Mo à télécharger.
 - **Widget** : APK Android seulement ; chiffres à jour à chaque ouverture de LotCheck et à chaque alerte de la veille.
 - **Magasin reconnu** : application ouverte et affichée seulement ; dépend de la précision de la position en intérieur et des magasins présents dans OpenStreetMap.
 - **Produits sans code-barres** (vrac, coupe) : comparés par le nom et la marque (1.14.0), ce qui reste une piste : un nom trop général (« lait ») donne des rappels possibles sans rapport, un nom rédigé autrement sur la fiche peut échapper.
@@ -268,6 +286,7 @@ Une correspondance reste une piste à vérifier (lot, date limite), jamais une c
 - Rappels : RappelConso (DGCCRF, DGAL, DGEC, DGPR), data.economie.gouv.fr, Licence Ouverte v2.0. Gardez la mention de la source.
 - Alertes européennes : Safety Gate, système d'alerte rapide de l'UE pour les produits non alimentaires dangereux, Commission européenne (CC0 1.0) ; RASFF, système d'alerte rapide pour les denrées alimentaires et les aliments pour animaux, Commission européenne (réutilisation autorisée avec mention de la source).
 - Fiches risques : rédigées d'après Santé publique France, Institut Pasteur, Assurance maladie (ameli.fr) et DGCCRF ; liens dans chaque fiche.
+- Rappels hors UE : gouvernement du Canada (Licence du gouvernement ouvert – Canada) ; FDA et CPSC, États-Unis (domaine public) ; Food Standards Agency, Royaume-Uni (Open Government Licence v3.0).
 - Magasins : © contributeurs OpenStreetMap (ODbL).
 - Noms des produits scannés : Open Food Facts (ODbL).
 - Lecture des codes-barres : html5-qrcode (Apache 2.0). Lecture des tickets : Tesseract.js et modèle `fra` de tesseract-ocr (Apache 2.0).

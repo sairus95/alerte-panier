@@ -1,23 +1,25 @@
 # Données partagées de LotCheck, publiées sur la branche « donnees » (un seul commit, remplacé à chaque passage).
 # L'application les lit sur raw.githubusercontent.com : cela fonctionne même sans GitHub Pages.
-# - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin.
-# Le fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
+# - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin ;
+# - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC) et du Royaume-Uni (FSA), chaque matin.
+# Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
+# Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
 # (Les rappels de l'ANSM, onglet Santé, ont été retirés de LotCheck en version 1.12.0.)
 name: Données partagées
 
 on:
   schedule:
-    - cron: '23 5 * * *'   # Europe
+    - cron: '23 5 * * *'   # Europe + hors UE
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/build-eu.js', '.github/workflows/donnees.yml']
+    branches: [main, 'v*']
+    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', '.github/workflows/donnees.yml']
 
 permissions:
   contents: write
 
 concurrency:
-  group: donnees
+  group: donnees-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -34,11 +36,14 @@ jobs:
           rm -rf out/.git
       - name: Liste européenne (Safety Gate + RASFF)
         run: node scripts/build-eu.js out 52 || echo "::warning::Liste européenne non mise à jour (version précédente conservée)."
+      - name: Rappels hors UE (Canada, États-Unis, Royaume-Uni)
+        run: node scripts/build-monde.js out || echo "::warning::Rappels hors UE non mis à jour (version précédente conservée)."
       - name: Publier sur la branche « donnees »
+        if: github.ref == 'refs/heads/main'
         run: |
           cd out
           rm -rf ansm
-          ls eu/alertes.json 2>/dev/null || { echo "::error::Aucune donnée à publier."; exit 1; }
+          [ -e eu/alertes.json ] || [ -e monde/alertes.json ] || { echo "::error::Aucune donnée à publier."; exit 1; }
           cat > README.md <<'TXT'
           # Données de LotCheck
 
@@ -46,6 +51,9 @@ jobs:
 
           - `eu/alertes.json` : alertes européennes des 12 derniers mois. Safety Gate (produits non alimentaires
             dangereux, Commission européenne, CC0 1.0) et RASFF (alertes alimentaires, Commission européenne).
+          - `monde/alertes.json` : rappels officiels des 12 derniers mois au Canada (gouvernement du Canada, Licence du
+            gouvernement ouvert – Canada), aux États-Unis (FDA et CPSC, domaine public) et au Royaume-Uni (Food
+            Standards Agency, Open Government Licence v3.0).
           TXT
           git init -q -b donnees
           git config user.name "github-actions[bot]"
@@ -53,4 +61,4 @@ jobs:
           git add -A
           git commit -q -m "Données du $(date -u +'%Y-%m-%d %H:%M') UTC"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" donnees
-          node -e "for (const f of ['eu/alertes.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"
+          node -e "for (const f of ['eu/alertes.json','monde/alertes.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"

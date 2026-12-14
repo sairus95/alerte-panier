@@ -47,6 +47,9 @@ jobs:
           curl -fsSL --create-dirs -o www/eu/alertes.json "$RAW/eu/alertes.json" \
             || node scripts/build-eu.js www 52 \
             || echo "::warning::Liste européenne non embarquée."
+          curl -fsSL --create-dirs -o www/monde/alertes.json "$RAW/monde/alertes.json" \
+            || node scripts/build-monde.js www \
+            || echo "::warning::Rappels hors UE non embarqués."
           npx cap sync android
       - name: Clé de signature privée (si elle est enregistrée dans les secrets)
         env:

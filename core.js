@@ -1901,6 +1901,54 @@ var AP = (function () {
     return hits;
   }
 
+  /* ---------- Rappels officiels hors UE : Canada, États-Unis, Royaume-Uni ----------
+     Données ouvertes des autorités (scripts/monde.js), converties chaque jour par donnees.yml. Présentées comme
+     « rappelé au Canada / aux États-Unis / au Royaume-Uni », jamais comme un rappel français : un produit rappelé
+     ailleurs n'est pas forcément vendu en France. Suisse, Belgique et OCDE : liens vers leurs sites (data.liens). */
+  var MONDE_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/monde/alertes.json';
+  var MONDE_FILE = 'monde/alertes.json';
+  var PAYS = { CA: 'Canada', US: 'États-Unis', GB: 'Royaume-Uni', CH: 'Suisse', BE: 'Belgique' };
+  function loadMonde(force) { return loadShared('monde', [MONDE_DATA_URL, MONDE_FILE], 'alerts', force, 'Liste des rappels hors UE'); }
+  function mondeRoute(id) { return 'monde-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
+  function mondeText(a) { return norm([a.t, a.p, a.b, a.r, a.cat, a.cl, a.lot, a.act, a.n, (a.g || []).join(' '), (a.al || []).join(' '), (a.co || []).join(' '), a.sold, PAYS[a.pays]].join(' ')); }
+  // Recherche (produit, marque, motif, lot, code-barres…) et pays ; plus récentes d'abord. Un code-barres
+  // cherché est comparé sans les zéros de tête.
+  function mondeFilter(data, q, pays) {
+    var n = norm(q), words = n ? n.split(' ') : [], code = /^\d{8,14}$/.test(String(q || '').trim()) ? stripZ(q) : '';
+    return ((data && data.alerts) || []).filter(function (a) {
+      if (pays && a.pays !== pays) return false;
+      if (code) return (a.g || []).some(function (g) { return stripZ(g) === code; });
+      if (!words.length) return true;
+      var t = mondeText(a);
+      return words.every(function (w) { return t.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+  }
+  function mondeByCode(data, code) {
+    var k = stripZ(code);
+    if (!k || !data) return [];
+    return (data.alerts || []).filter(function (a) { return (a.g || []).some(function (g) { return stripZ(g) === k; }); });
+  }
+  // [code pays, nom, nombre], du plus fourni au moins fourni.
+  function mondePays(data) {
+    var c = {};
+    ((data && data.alerts) || []).forEach(function (a) { if (a.pays) c[a.pays] = (c[a.pays] || 0) + 1; });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a] || String(PAYS[a] || a).localeCompare(String(PAYS[b] || b), 'fr'); }).map(function (k) { return [k, PAYS[k] || k, c[k]]; });
+  }
+  // Rappels hors UE portant le code-barres d'un produit suivi, pas encore signalés.
+  function mondeProductHits(data, products, alerted) {
+    alerted = alerted || new Set();
+    var set = new Set((products || []).map(function (p) { return stripZ(p.code); })), hits = [];
+    ((data && data.alerts) || []).forEach(function (a) {
+      var id = mondeRoute(a.id);
+      if (alerted.has(id)) return;
+      if ((a.g || []).some(function (g) { return set.has(stripZ(g)); })) {
+        alerted.add(id);
+        hits.push({ id: id, title: [a.p || a.t, a.b].filter(Boolean).join(' — '), why: ['monde'], at: Date.now(), read: false, monde: a });
+      }
+    });
+    return hits;
+  }
+
   /* ---------- Magasins proches (OpenStreetMap / Overpass) ---------- */
   // Grandes surfaces alimentaires seulement (1.6.1) : supermarchés et hypermarchés, quelle que soit l'enseigne ;
   // supérettes (Carrefour City, Franprix, U Express…) et magasins bio seulement d'une enseigne connue
@@ -2142,6 +2190,8 @@ var AP = (function () {
 
   return {
     EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope,
+    MONDE_DATA_URL: MONDE_DATA_URL, MONDE_FILE: MONDE_FILE, PAYS: PAYS, loadMonde: loadMonde, mondeRoute: mondeRoute, mondeFilter: mondeFilter,
+    mondeByCode: mondeByCode, mondePays: mondePays, mondeProductHits: mondeProductHits,
     euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
     euCats: euCats, euProductHits: euProductHits,
     API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,

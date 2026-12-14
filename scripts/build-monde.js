@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+/* Génère <dossier>/monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC) et du
+   Royaume-Uni (FSA) des 12 derniers mois (scripts/monde.js).
+   Usage : node scripts/build-monde.js <dossier>          (par défaut : _site)
+   Part du fichier déjà publié : une source qui ne répond pas garde ses données de la veille. */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const monde = require('./monde.js');
+
+const out = path.resolve(process.argv[2] || '_site');
+const file = path.join(out, 'monde', 'alertes.json');
+const UA = 'LotCheck (+https://github.com/sairus95/alerte-panier)';
+const WAIT = process.env.MONDE_RETRY_MS != null ? Number(process.env.MONDE_RETRY_MS) : 3000; // pause avant un nouvel essai
+
+async function getJSON(url) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { headers: { accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(120000) });
+      if (r.ok) return await r.json();
+      if ((r.status === 429 || r.status >= 500) && i < 2) { await new Promise((s) => setTimeout(s, WAIT * (i + 1))); continue; }
+      throw new Error('HTTP ' + r.status);
+    } catch (e) {
+      if (i < 2 && !/^HTTP/.test(e.message)) { await new Promise((s) => setTimeout(s, WAIT * (i + 1))); continue; }
+      throw e;
+    }
+  }
+}
+
+async function main() {
+  let prev = null;
+  try { prev = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { /* première publication */ }
+  const res = await monde.build(getJSON, prev, { log: (m) => console.warn(m) });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(res));
+  const parts = Object.keys(res.sources).map((k) => res.sources[k].autorite + ' : ' + res.sources[k].count + (res.sources[k].fresh ? '' : ' (veille)'));
+  const codes = res.alerts.filter((a) => a.g && a.g.length).length;
+  console.log('::notice::Rappels hors UE — ' + parts.join(' ; ') + ' ; ' + codes + ' avec code-barres ; ' + Math.round(fs.statSync(file).size / 1024) + ' Ko');
+}
+main().catch((e) => { console.error('Rappels hors UE indisponibles : ' + e.message); process.exit(1); });

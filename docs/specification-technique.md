@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.17.1 — 14 décembre 2026 (lecture d'un vrai ticket Carrefour Market : liste des produits bornée par l'en-tête des colonnes et le total, colonne des prix, lettres de même forme, §12.1)*
 *Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12 ; sous-menu pays Europe et Monde, §6.13)*
 *Version 1.16 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.10 ; codes-barres dessinés §6.11)*
 *Version 1.15.1 — 14 décembre 2026 (fusion des deux 1.15.0 sur les tickets : préparation de main gardée, nettoyage des lignes et enseigne mal lue de la branche v1.15.0-lecture-tickets ajoutés, §12.1)*
@@ -478,7 +479,7 @@ Les pistes d'évolution au-delà de la V3 sont détaillées au §12. Le scan du 
 - [ ] **RASFF** : vérifier le premier passage réel de `donnees.yml` (la recherche publique n'a pas pu être appelée depuis l'environnement de développement ; format vérifié sur une notification réelle).
 - [ ] **INC et 60 Millions** : réponse aux demandes d'autorisation (liens « Pour aller plus loin », extraits).
 - [ ] **Veille application fermée** : mesurer sur de vrais téléphones (Samsung, Xiaomi, Pixel) l'intervalle réel entre deux passages en économie d'énergie.
-- [ ] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Reste à tester sur de **vrais tickets** des grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
+- [~] **Ticket de caisse** : le prototype V1.1 lit correctement un ticket net (test sur une image de ticket générée). Vrais tickets essayés : Intermarché (1.15.0), Carrefour Market (1.17.1, 2/2 produits). Reste à tester sur de **vrais tickets** des autres grandes enseignes (papier thermique pâli, froissé, photos en magasin) et à mesurer le taux de fausses alertes sur un mois de rappels réels (§12.1).
 - [ ] **Cartes de fidélité / drive** : vérifier si les enseignes proposent un export ou une API de l'historique d'achat, et à quelles conditions (§12.1). Recherche du 12/12/2026 : historique visible dans les applications des enseignes (Mon E.Leclerc, Carrefour), aucune API publique trouvée ; seules pistes réalistes : partenariat ou export RGPD (art. 20) importé à la main.
 - [ ] **Cartes dématérialisées** (§12.1.1) : essayer l'affichage à l'écran sur les caisses de 4 ou 5 enseignes (dont une caisse automatique) et noter les formats de code-barres des cartes réelles ; même essai pour les codes-barres de produits dessinés (§6.11).
 

@@ -8,19 +8,19 @@ on:
 jobs:
   mesure:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install duckdb==1.1.3 && sudo apt-get install -y brotli >/dev/null
+      - run: pip install pyarrow==18.1.0 && sudo apt-get install -y brotli >/dev/null
       - name: Télécharger l'export Parquet d'Open Food Facts
         run: |
           df -h . | tail -1
           curl -fsSL --retry 3 -A 'LotCheck (+https://github.com/sairus95/alerte-panier)' -o food.parquet 'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true'
           ls -l food.parquet
-      - run: python scripts/off-mesure.py food.parquet
+      - run: python -u scripts/off-mesure.py food.parquet
       - uses: actions/upload-artifact@v4
         with:
           name: catalogue-fr

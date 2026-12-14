@@ -1418,6 +1418,64 @@ var AP = (function () {
     return hits;
   }
 
+  /* ---------- Codes-barres dessinés à partir des numéros ----------
+     EAN-13, EAN-8 et UPC-A (12 chiffres, dessiné en EAN-13 avec un 0 devant : mêmes barres) en SVG, pour montrer
+     le code d'un produit rappelé ou suivi à la caisse ou au service client sans ticket. GTIN-14 commençant par 0
+     ramené à 13 chiffres. Renvoie null si le numéro ne peut pas être dessiné (clé de contrôle fausse, longueur). */
+  var EAN_L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+  var EAN_G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
+  var EAN_R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
+  var EAN_PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+  function barcodeDigits(code) {
+    var c = String(code == null ? '' : code).replace(/\D/g, '');
+    if (c.length === 14 && c[0] === '0') c = c.slice(1);
+    if (c.length === 12) c = '0' + c;
+    if (c.length < 8) return null;
+    if (c.length > 8 && c.length < 13) c = c.padStart(13, '0');
+    if ((c.length !== 13 && c.length !== 8) || !validGTIN(c)) return null;
+    return c;
+  }
+  // Modules (1 = barre, 0 = espace), sans les marges.
+  function barcodeModules(code) {
+    var c = barcodeDigits(code);
+    if (!c) return null;
+    var d = c.split('').map(Number), m = '101';
+    if (c.length === 8) {
+      for (var i = 0; i < 4; i++) m += EAN_L[d[i]];
+      m += '01010';
+      for (i = 4; i < 8; i++) m += EAN_R[d[i]];
+    } else {
+      var par = EAN_PARITY[d[0]];
+      for (i = 1; i < 7; i++) m += (par[i - 1] === 'L' ? EAN_L : EAN_G)[d[i]];
+      m += '01010';
+      for (i = 7; i < 13; i++) m += EAN_R[d[i]];
+    }
+    return { digits: c, modules: m + '101' };
+  }
+  function barcodeSvg(code, title) {
+    var b = barcodeModules(code);
+    if (!b) return null;
+    var m = b.modules, q = 9, w = m.length + 2 * q, h = 60, bars = '', x = 0;
+    // Barres de garde (début, milieu, fin) plus longues, comme sur les emballages.
+    var guard = b.digits.length === 8 ? [[0, 3], [31, 36], [64, 67]] : [[0, 3], [45, 50], [92, 95]];
+    while (x < m.length) {
+      if (m[x] === '1') {
+        var s = x; while (x < m.length && m[x] === '1') x++;
+        var long = guard.some(function (g) { return s >= g[0] && s < g[1]; });
+        bars += '<rect x="' + (s + q) + '" y="2" width="' + (x - s) + '" height="' + (long ? h + 6 : h) + '"/>';
+      } else x++;
+    }
+    var t = (title || 'Code-barres') + ' ' + b.digits;
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + (h + 10) + '" role="img" aria-label="' + t.replace(/[<>&"]/g, '') + '" shape-rendering="crispEdges">' +
+      '<rect width="' + w + '" height="' + (h + 10) + '" fill="#fff"/><g fill="#000">' + bars + '</g></svg>';
+  }
+  // Chiffres groupés comme sous les barres : 3 017620 422003 (EAN-13), 1234 5670 (EAN-8).
+  function barcodeText(code) {
+    var c = barcodeDigits(code);
+    if (!c) return '';
+    return c.length === 8 ? c.slice(0, 4) + ' ' + c.slice(4) : c[0] + ' ' + c.slice(1, 7) + ' ' + c.slice(7);
+  }
+
   /* ---------- Rappels officiels hors UE : Canada, États-Unis, Royaume-Uni ----------
      Données ouvertes des autorités (scripts/monde.js), converties chaque jour par donnees.yml. Présentées comme
      « rappelé au Canada / aux États-Unis / au Royaume-Uni », jamais comme un rappel français : un produit rappelé
@@ -1575,6 +1633,7 @@ var AP = (function () {
 
   return {
     EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope,
+    barcodeDigits: barcodeDigits, barcodeModules: barcodeModules, barcodeSvg: barcodeSvg, barcodeText: barcodeText,
     MONDE_DATA_URL: MONDE_DATA_URL, MONDE_FILE: MONDE_FILE, PAYS: PAYS, loadMonde: loadMonde, mondeRoute: mondeRoute, mondeFilter: mondeFilter,
     mondeByCode: mondeByCode, mondePays: mondePays, mondeProductHits: mondeProductHits,
     SANTE_DATA_URL: SANTE_DATA_URL, SANTE_FILE: SANTE_FILE, loadSante: loadSante, santeFilter: santeFilter, santeKinds: santeKinds, euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,

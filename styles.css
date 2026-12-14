@@ -311,3 +311,11 @@ ol.steps b,ol.steps span{display:block}
 .prod.done{opacity:.65}
 .prof-add label{display:block;margin:8px 0}
 .prof-add input:not([type=checkbox]),.prof-add select{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)}
+/* 1.11.0 : codes-barres dessinés */
+.eans{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+button.ean{display:inline-flex;flex-direction:column;align-items:center;gap:2px;padding:6px 8px;background:#fff;border:1px solid var(--line);border-radius:10px;cursor:pointer;color:#000}
+button.ean svg{width:150px;height:auto;display:block}
+button.ean .code{font-size:12px;letter-spacing:.06em;color:#000}
+.ean-big{background:#fff;padding:18px 12px;border-radius:14px;text-align:center;margin:10px 0}
+.ean-big svg{width:100%;max-width:420px;height:auto}
+.ean-big .code{font-size:22px;letter-spacing:.12em;color:#000;margin:6px 0 0}

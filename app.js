@@ -535,7 +535,7 @@
       (r.partial ? '<p class="callout">Résultat de la base hors ligne : reconnectez-vous ou ouvrez la fiche officielle pour le détail (lots, motif, conduite à tenir).</p>' :
         '<div class="callout"><b>Vérifiez votre produit</b>Un rappel ne concerne parfois que certains lots ou certaines dates. Comparez avec votre emballage :' +
         (lines ? '<pre>' + esc(lines) + '</pre>' : '') +
-        (r.gtins.length ? '<div>Codes-barres : <span class="code">' + esc(r.gtins.join(', ')) + '</span></div>' : '') + '</div>' + lotBox(r)) +
+        (r.gtins.length ? '<div>Codes-barres :</div>' + eanList(r.gtins.map((g) => AP.gtinShow ? AP.gtinShow(g) : g), r.title) : '') + '</div>' + lotBox(r)) +
       foyerBox(r) + risqueBox(r) + (r.partial ? '' : guideBox(r)) +
       (rows.length ? '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(String(x[1]).replace(/\s*\|\s*/g, '\n')) + '</dd></div>').join('') + '</dl>' : '') +
       (dl ? '<p><a href="' + esc(dl) + '" target="_blank" rel="noopener">Liste complète des distributeurs</a></p>' : '') +
@@ -631,7 +631,7 @@
       (imgs.length ? '<div class="gal">' + imgs.map((u) => '<img src="' + esc(u) + '" alt="Photo du produit signalé" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>' : '') +
       '<div class="callout"><b>Comparez avec votre produit</b>Une autorité d’un pays de l’Union européenne a jugé ce produit dangereux. ' +
       'Il n’est pas forcément vendu en France : vérifiez la marque, le modèle, le lot et le code-barres.' +
-      (a.g ? '<div>Codes-barres : <span class="code">' + esc(a.g.join(', ')) + '</span></div>' : '') +
+      (a.g ? '<div>Codes-barres :</div>' + eanList(a.g, euTitle(a)) : '') +
       (a.front ? '<div>Ce lot a été refusé à la frontière : il n’a pas atteint le marché européen.</div>' : '') + '</div>' +
       (!a.fr && a.dg ? '<p class="fine">Description du danger disponible en anglais seulement.</p>' : '') +
       '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
@@ -773,7 +773,7 @@
       '<p class="meta">' + esc([mondeSrc(a), a.d ? fmtDate(a.d) : ''].filter(Boolean).join(' · ')) + '</p>' +
       '<div class="callout"><b>Comparez avec votre produit</b>Ce rappel a été publié ' + esc(PAYS_DE[a.pays] || 'hors de l’Union européenne') +
       '. Le produit n’est pas forcément vendu en France : vérifiez la marque, le nom, le lot et le code-barres. Si un produit vendu en France est rappelé, la fiche paraît sur RappelConso (onglet France).' +
-      ((a.g || []).length ? '<div>Codes-barres : <span class="code">' + esc(a.g.join(', ')) + '</span></div>' : '') + '</div>' +
+      ((a.g || []).length ? '<div>Codes-barres :</div>' + eanList(a.g, mondeTitle(a)) : '') + '</div>' +
       (en ? '<p class="fine">Informations publiées en anglais par l’autorité, reproduites telles quelles.</p>' : '') +
       '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd' + (x[2] ? ' lang="en"' : '') + '>' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
       ((a.g || []).length === 1 ? '<div class="acts-row">' + followBtn(a.g[0]) + '</div>' : '') +
@@ -939,6 +939,31 @@
     return '<div class="res ' + cls + '"><div class="res-head"><svg class="ico"><use href="#' + icon + '"/></svg><div><h2>' + title + '</h2>' +
       (sub ? '<p>' + sub + '</p>' : '') + '</div></div>' + (body ? '<div class="res-body">' + body + '</div>' : '') + '</div>';
   }
+  /* ---------- Codes-barres dessinés à partir des numéros ----------
+     Le numéro d'un produit (fiche de rappel, produit suivi, code tapé) redessiné en code-barres : à montrer à la
+     caisse ou au service client, sans ticket. Toucher le code l'affiche en grand. */
+  function eanFig(code, title) {
+    const svg = AP.barcodeSvg(code, title);
+    if (!svg) return '<span class="code">' + esc(code) + '</span>';
+    return '<button class="ean" type="button" data-ean="' + esc(AP.barcodeDigits(code)) + '" data-ean-t="' + esc(title || '') + '" aria-label="Afficher en grand le code-barres ' + esc(AP.barcodeText(code)) + '">' +
+      svg + '<span class="code">' + esc(AP.barcodeText(code)) + '</span></button>';
+  }
+  function eanList(codes, title) {
+    const list = (codes || []).slice(0, 4);
+    return list.length ? '<div class="eans">' + list.map((c) => eanFig(c, title)).join('') + '</div>' +
+      (codes.length > 4 ? '<div>Autres codes : <span class="code">' + esc(codes.slice(4).join(', ')) + '</span></div>' : '') : '';
+  }
+  function showEan(code, title) {
+    const svg = AP.barcodeSvg(code, title);
+    if (!svg) return;
+    $('#sheet').innerHTML = '<div class="sh-top"><b>Code-barres</b><button type="button" data-close aria-label="Fermer"><svg class="ico"><use href="#i-x"/></svg></button></div>' +
+      '<div class="sh-body"><h2 id="sheetTitle">' + esc(title || 'Code-barres du produit') + '</h2>' +
+      '<div class="ean-big">' + svg + '<p class="code">' + esc(AP.barcodeText(code)) + '</p></div>' +
+      '<p class="muted">Montrez ce code à la caisse ou au service client : il reproduit le numéro du produit. Montez la luminosité de l’écran s’il est mal lu.</p>' +
+      '<p class="fine">Dessiné par LotCheck à partir du numéro. Pour un remboursement, le magasin peut demander le produit ou son emballage.</p></div>';
+    $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
+    const c = $('#sheet [data-close]'); if (c) c.focus();
+  }
   function followBtn(code) {
     const on = S.products.some((p) => AP.stripZ(p.code) === AP.stripZ(code));
     return '<button class="btn ' + (on ? 'ghost' : 'primary') + ' wide" type="button" data-follow-code="' + esc(code) + '"' + (on ? ' disabled' : '') + '>' +
@@ -973,7 +998,7 @@
     const worldBlock = world.length ? '<h3 class="h2">Rappelé hors de l’Union européenne</h3>' +
       '<p class="muted">Ce code-barres figure dans ' + (world.length > 1 ? world.length + ' rappels officiels' : 'un rappel officiel') + ' à l’étranger. Le produit n’est pas forcément vendu en France : comparez la marque, le nom et le lot.</p>' +
       world.map(mondeCard).join('') : '';
-    const name = '<p class="muted" id="resName">' + esc(nameOf(code) || '') + '</p>';
+    const name = '<p class="muted" id="resName">' + esc(nameOf(code) || '') + '</p>' + eanList([code], nameOf(code) || 'Produit scanné');
     // Codes de diffusion restreinte (préfixes 02x, 04x, 2xx) : internes aux magasins, réattribués d'une enseigne à l'autre.
     const kind = AP.gtinKind(code);
     const warn = kind === 'interne'
@@ -1313,7 +1338,8 @@
       return '<div class="prod' + ((st === 'rappel' && !(lc && lc.verdict === 'absent')) || eu.length || world.length ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small>' +
         (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') +
         (world.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.mondeRoute(world[0].id)) + '">Rappelé ' + esc(PAYS_DE[world[0].pays] || 'à l’étranger') + ' : voir le rappel</button></small>' : '') + '</div>' +
-        '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
+        '<div class="acts">' + (AP.barcodeDigits(p.code) ? '<button class="iconbtn ean-btn" type="button" data-ean="' + esc(AP.barcodeDigits(p.code)) + '" data-ean-t="' + esc(p.name || '') + '" aria-label="Afficher le code-barres"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 5v14M6 5v14M8 5v14M11 5v14M14 5v14M16 5v14M19 5v14M21 5v14" stroke="currentColor" stroke-width="1.6"/></svg></button>' : '') +
+        '<button class="iconbtn" type="button" data-check="' + esc(p.code) + '" aria-label="Vérifier ce produit"><svg class="ico"><use href="#i-search"/></svg></button>' +
         '<button class="iconbtn" type="button" data-del="' + esc(p.code) + '" aria-label="Ne plus suivre"><svg class="ico"><use href="#i-x"/></svg></button></div></div>';
     }).join('') : '<p class="empty">Aucun produit suivi. Scannez un produit puis touchez « Suivre ce produit ».</p>';
     $('#history').innerHTML = S.history.length ? S.history.map((h) =>
@@ -1958,7 +1984,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-zone],[data-eucat],[data-santek],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-santek],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -1967,6 +1993,7 @@
       else if (d.zone) setZone(d.zone);
       else if (d.eucat !== undefined) { S.euCat = d.eucat; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.santek !== undefined) { S.santeK = d.santek; S.santeShown = 50; renderCats(); renderSante(); }
+      else if (d.ean) showEan(d.ean, d.eanT);
       else if (d.pays !== undefined) { S.mondePays = d.pays; S.mondeShown = 50; renderCats(); renderMonde(); }
       else if (d.alert) open(d.alert);
       else if (d.id) open(d.id);

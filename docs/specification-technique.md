@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.11 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.9 ; codes-barres dessinés §6.10)*
 *Version 1.10 — 11 décembre 2026 (profils du foyer §12.2.1 ; fiches risques et guide du remboursement §12.3.1 ; partage et widget §6.8.1)*
 *Version 1.9 — 11 décembre 2026 (alertes application fermée sur Android §6.4.1 ; magasins habituels §6.3.2 ; magasin reconnu application ouverte §6.3.3)*
 *Version 1.8 — 10 décembre 2026 (alertes alimentaires européennes RASFF §6.7.1 ; rappels de médicaments et dispositifs médicaux de l'ANSM §6.8)*
@@ -32,6 +33,8 @@ Principe directeur : l'application **ne fabrique pas sa propre liste**. Elle rel
 | **ANSM** | Rappels de médicaments et dispositifs médicaux (absents de RappelConso), flux RSS du jour | Source secondaire ✅ (app 1.8.0, §6.8) | V2 |
 | **Safety Gate (ex-RAPEX)** | Alertes européennes sur les produits non alimentaires dangereux (≈ 75 par semaine, CC0) | Source complémentaire ✅ (app 1.7.0, §6.7) | V3 |
 | **RASFF** | Alertes européennes sur l'alimentation, l'alimentation animale et les matériaux au contact (sans marque ni lot) | Source complémentaire ✅ (app 1.8.0, §6.7.1) | V3 |
+| **Canada, États-Unis (FDA, CPSC), Royaume-Uni (FSA)** | Rappels officiels hors UE, données ouvertes | Source complémentaire ✅ (app 1.11.0, §6.9) | V3 |
+| **Suisse (Recallswiss), Belgique (AFSCA), OCDE (GlobalRecalls)** | Rappels nationaux / mondiaux | Liens seulement : pas de données ouvertes (CAPTCHA pour l'AFSCA, non contourné) ; demandes d'accès à envoyer | — |
 | **INC, 60 Millions de consommateurs** | Articles et essais | Non intégrés : reproduction soumise à accord (demande d'autorisation pour des liens et extraits) | — |
 
 ### Jeux de données RappelConso V2
@@ -310,6 +313,20 @@ Objectif : signaler aussi les produits **non alimentaires** jugés dangereux ail
 
 - **Partager à un proche** : `AP.shareText` (produit, lots, motif, consigne, lien vers la fiche officielle) ; feuille de partage Android (`LotCheckSysteme.share`), Web Share, ou copie.
 - **Widget Android** (`WidgetProvider`) : alertes non lues, dernier titre, rappels en cours de mes magasins et de mon foyer, heure ; mis à jour par l'application (`LotCheckSysteme.widget`) et par la veille (`addUnread`) ; pas de mise à jour périodique propre ; toucher = alertes.
+
+---
+
+### 6.9 Rappels hors Union européenne ✅ (app 1.11.0)
+
+1. **Sources** : Canada `SCRSAMDonneesOuvertes.json` (français ; champs NID, Titre, URL, Organisation, Produit, Problème, Ce que vous devez faire, Catégorie, Classe de rappel, Dernière mise à jour, Archivé ; noms lus en anglais ou en français) ; openFDA `food|drug/enforcement.json` (report_date sur 12 mois, pages de 1 000, 3 000 au plus par type) ; CPSC `saferproducts.gov/RestWebServices/Recall` (RecallDateStart) ; FSA `data.food.gov.uk/food-alerts/id?since=…`.
+2. **Format** (`scripts/monde.js`) : `{ id, src, pays, d, t, p, b, r, cat, cl, g, lot, act, u, lang }` + champs propres (FDA : n, st ; CPSC : co, sold ; FSA : al ; Canada : org). Codes-barres seulement à clé juste et précédés de UPC/GTIN/EAN.
+3. **Publication** : `donnees.yml`, chaque matin, `monde/alertes.json` ; données de la veille par source si une autorité ne répond pas ; taux de remplissage des champs en annotation (repère un changement de format). Sur une branche `v*` : mêmes étapes sans publication.
+4. **Application** (`AP.loadMonde`, `mondeFilter`, `mondeByCode`, `mondePays`, `mondeProductHits`) : onglet Monde, scan, produits suivis (alerte `monde`), jamais présenté comme un rappel français.
+5. **Mesures du 14/12/2026** : Canada 1 800 (titre, produit, problème, catégorie 100 % ; classe 44 % ; consigne 29 %), FDA 2 184 (codes-barres 32 %), CPSC 573 (consigne 100 %, codes 3 %), FSA 137 ; 3,2 Mo.
+
+### 6.10 Codes-barres dessinés ✅ (app 1.11.0)
+
+`AP.barcodeSvg` / `barcodeModules` / `barcodeText` : EAN-13 (parités L/G selon le premier chiffre), EAN-8, UPC-A (EAN-13 avec 0), GTIN-14 à 0 ramené à 13 chiffres ; clé de contrôle obligatoire ; marges de 9 modules, barres de garde allongées. Affiché dans les fiches, le résultat du scan et Mes produits ; plein écran pour la caisse. Tests : décodeur indépendant ; lecture ZXing (EAN-13 reconnu).
 
 ---
 

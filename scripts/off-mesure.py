@@ -2,9 +2,9 @@
 Lit l'export Parquet officiel (Hugging Face) avec DuckDB, seulement les colonnes utiles, sans tout télécharger.
 Écrit off/catalogue-fr.tsv (code, nom, marque) et affiche les tailles en annotations GitHub."""
 import duckdb, gzip, os, subprocess, sys, time
-URL = 'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet'
+URL = sys.argv[1] if len(sys.argv) > 1 else 'food.parquet'  # téléchargé avant par le workflow (curl -L)
+print(f"::notice::Fichier Parquet : {os.path.getsize(URL)/1e9:.2f} Go")
 con = duckdb.connect()
-con.execute("INSTALL httpfs; LOAD httpfs;")
 t0 = time.time()
 schema = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{URL}')").fetchall()
 cols = {r[0]: r[1] for r in schema}

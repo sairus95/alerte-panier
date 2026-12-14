@@ -1684,6 +1684,30 @@ var AP = (function () {
       return next();
     });
   }
+  /* « Publiés ces 7 derniers jours » : TOUTES les fiches de la semaine, pas seulement les 100 dernières lignes.
+     Pages de 100 lignes, de la plus récente à la plus ancienne, jusqu'à la première ligne plus vieille que 7 jours
+     (WEEK_PAGES pages au plus). Même fenêtre glissante que la pastille : maintenant moins 7 × 24 h. */
+  var WEEK_MS = 7 * 86400000, WEEK_PAGES = 10;
+  function weekStart(now) { return (now || Date.now()) - WEEK_MS; }
+  function inWeek(r, now) { var d = parseDate(r && r.date); return !!d && d.getTime() >= weekStart(now); }
+  function weekOf(items, now) {
+    return (items || []).filter(function (r) { return inWeek(r, now); });
+  }
+  function fetchWeek(s, now) {
+    now = now || Date.now();
+    var rows = [], page = 0;
+    function next() {
+      return query(s, { limit: 100, offset: 100 * page++ }).then(function (j) {
+        var rs = (j.results || []).map(function (r) { return toRecall(r, s); });
+        rows = rows.concat(rs);
+        var done = rs.length < 100 || rs.some(function (r) { return !inWeek(r, now); });
+        if (done) return { at: now, items: dedupe(weekOf(rows, now)), complete: true };
+        if (page >= WEEK_PAGES) return { at: now, items: dedupe(weekOf(rows, now)), complete: false };
+        return next();
+      });
+    }
+    return next();
+  }
   /* Surveillance ciblée : on demande directement au jeu « codes » les fiches qui portent un code-barres suivi,
      quelle que soit leur date. Rattrape un rappel publié hors de la fenêtre des dernières lignes, et
      détecte les fiches MODIFIÉES (nouveaux lots) grâce à leur empreinte. */
@@ -2258,7 +2282,7 @@ var AP = (function () {
     norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,
     query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate, frDate: frDate,
     gtinKind: gtinKind, gtinShow: gtinShow, identGtins: identGtins, identLines: identLines, lifecycle: lifecycle,
-    fetchRecent: fetchRecent, watchProducts: watchProducts, compareWatched: compareWatched, fingerprint: fingerprint,
+    fetchRecent: fetchRecent, fetchWeek: fetchWeek, weekOf: weekOf, inWeek: inWeek, weekStart: weekStart, watchProducts: watchProducts, compareWatched: compareWatched, fingerprint: fingerprint,
     applyUpdates: applyUpdates,
     ENSEIGNES: ENSEIGNES, enseigneKey: enseigneKey, enseigneLabel: enseigneLabel, soldAt: soldAt,
     isBroad: isBroad, storeRank: storeRank, storeKeys: storeKeys, matchesProducts: matchesProducts,

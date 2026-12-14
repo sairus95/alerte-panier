@@ -17,7 +17,7 @@
 
   const S = {
     schema: null, mode: 'live', list: [], total: 0, offset: 0, q: '', cat: '', loading: false, reqId: 0,
-    cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, byId: new Map(),
+    cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, week: null, weekOn: false, byId: new Map(),
     stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
     tickets: [], tkCur: null, tkBusy: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
@@ -113,7 +113,7 @@
       renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync();
-      loadCats();
+      loadCats(); loadWeek();
     } catch (e) {
       console.warn('RappelConso indisponible', e);
       if (S.latest && S.latest.items && S.latest.items.length) {
@@ -156,7 +156,7 @@
       }
       renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
-      veilleSync(); widgetSync();
+      veilleSync(); widgetSync(); loadWeek();
     } catch (e) { /* nouvel essai au prochain passage */ }
   }
 
@@ -204,6 +204,7 @@
 
   /* ---------- Liste ---------- */
   async function loadList(reset) {
+    if (S.weekOn) { weekFilter(); return; }
     if (S.mode !== 'live') { localFilter(); return; }
     if (S.loading && !reset) return;
     const token = ++S.reqId; S.loading = true;
@@ -227,7 +228,10 @@
     } finally { if (token === S.reqId) S.loading = false; }
   }
   function localFilter() {
-    const src = S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []);
+    if (S.weekOn) { weekFilter(); return; }
+    filterFrom(S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []));
+  }
+  function filterFrom(src) {
     const n = AP.norm(S.q);
     S.list = src.filter((r) => (!S.cat || r.cat === S.cat) &&
       (!n || AP.norm([r.title, r.brand, r.models, r.ident, r.motif, r.distrib, r.gtins.join(' ')].join(' ')).indexOf(n) >= 0));
@@ -253,13 +257,56 @@
       '</div></div>' + (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
       '</article>';
   }
+  /* ---------- Publiés ces 7 derniers jours ----------
+     La pastille compte et, au toucher, liste TOUTES les fiches de la semaine (AP.fetchWeek), pas seulement
+     les 100 dernières lignes chargées. Recherche et catégories s'appliquent à cette liste ; l'enseigne
+     est mise en avant comme ailleurs, rien n'est masqué. */
+  function weekItems() {
+    if (S.week) return S.week.items;
+    return AP.weekOf(S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []));
+  }
+  async function loadWeek() {
+    if (S.mode !== 'live' || !S.schema || S.weekLoading) return;
+    S.weekLoading = true;
+    try {
+      const w = await AP.fetchWeek(S.schema);
+      w.items.forEach(reg);
+      S.week = w; renderHero();
+      if (S.weekOn && S.zone === 'fr') weekFilter();
+    } catch (e) {
+      if (S.weekOn && S.zone === 'fr' && !S.week) weekFilter(); // repli : les fiches déjà chargées
+    } finally { S.weekLoading = false; }
+  }
+  function weekFilter() { filterFrom(weekItems()); }
+  function showWeek(on) {
+    S.weekOn = on;
+    $('#heroWeek').setAttribute('aria-pressed', String(on));
+    if (on && S.zone !== 'fr') { setZone('fr'); }
+    else loadList(true);
+    if (on) {
+      if (!S.week && S.mode === 'live') {
+        $('#list').innerHTML = '<div class="skel"></div><div class="skel"></div>';
+        loadWeek();
+      }
+      const z = $('#zone'); if (z && z.scrollIntoView) z.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }
+  function weekBar() {
+    if (!S.weekOn) return '';
+    const all = weekItems().length, n = S.list.length, filt = S.q || S.cat;
+    return '<div class="weekbar"><p><b>Publiés ces 7 derniers jours</b> · ' +
+      (filt ? n + ' sur ' + all : all) + ' rappel' + (all > 1 ? 's' : '') +
+      (S.week && !S.week.complete ? ' (les 1 000 plus récents)' : '') +
+      (!S.week && S.mode === 'live' ? ' (chargement de la liste complète…)' : '') + '</p>' +
+      '<button class="linkbtn" type="button" data-week-off>Voir tous les rappels</button></div>';
+  }
   function renderList() {
     if (S.zone === 'eu') { renderEU(); return; }
     if (S.zone === 'monde') { renderMonde(); return; }
     const keys = AP.storeKeys(S.prefs), box = $('#list');
     let items = S.list;
     if (!items.length) {
-      box.innerHTML = '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : 'Aucun rappel à afficher.') + '</p>';
+      box.innerHTML = weekBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>';
       $('#more').hidden = true; return;
     }
     let top = '';
@@ -278,16 +325,22 @@
       const grp = (t, arr, sub, empty) => (!arr.length && !empty) ? '' :
         '<h2 class="group">' + esc(t) + ' <small>' + arr.length + (sub ? ' · ' + esc(sub) : '') + '</small></h2>' +
         (arr.length ? arr.map((r) => card(r, keys)).join('') : '<p class="muted">' + esc(empty) + '</p>');
-      box.innerHTML = top + grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
+      box.innerHTML = weekBar() + top + grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
         grp('Distribution large ou non précisée', g[1], 'peut concerner votre magasin') +
         grp('Autres rappels', g[0]);
-    } else box.innerHTML = top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
-    $('#more').hidden = S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
+    } else box.innerHTML = weekBar() + top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
+    $('#more').hidden = S.weekOn || S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
   }
   function renderHero() {
     const items = (S.latest && S.latest.items) || [];
-    const wk = Date.now() - 7 * 86400000;
-    $('#heroNum').textContent = items.filter((r) => { const d = AP.parseDate(r.date); return d && d.getTime() >= wk; }).length;
+    let n;
+    if (S.week) n = String(S.week.items.length) + (S.week.complete ? '' : '+');
+    else {
+      const k = AP.weekOf(items).length;
+      // Les 100 dernières lignes sont toutes de la semaine : il y en a sans doute plus (compte exact en cours).
+      n = String(k) + (S.mode === 'live' && k && k >= items.length && (S.latest.total || 0) > items.length ? '+' : '');
+    }
+    $('#heroNum').textContent = n;
     $('#heroSub').textContent = S.mode === 'demo' ? 'Exemples fictifs pour l’aperçu'
       : (S.mode === 'offline' ? 'Hors ligne · données ' : 'Source officielle RappelConso · mis à jour ') + (S.latest ? fmtAgo(S.latest.at) : '');
   }
@@ -595,6 +648,7 @@
   function setZone(z) {
     if (S.zone === z) return;
     S.zone = z; S.euShown = 50; S.mondeShown = 50;
+    if (z !== 'fr' && S.weekOn) { S.weekOn = false; $('#heroWeek').setAttribute('aria-pressed', 'false'); }
     $$('#zone [data-zone]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.zone === z)));
     $('#q').placeholder = z === 'eu' ? 'Marque, produit, code-barres, pays, aliment…'
       : z === 'monde' ? 'Produit, marque, code-barres (en anglais pour les États-Unis et le Royaume-Uni)…' : 'Marque, produit, numéro de lot…';
@@ -2401,10 +2455,12 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
+      else if (t.id === 'heroWeek') showWeek(!S.weekOn);
+      else if (d.weekOff !== undefined) showWeek(false);
       else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
       else if (d.close !== undefined) closeSheet();
       else if (d.zone) setZone(d.zone);

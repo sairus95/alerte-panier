@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12)*
 *Version 1.16 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.10 ; codes-barres dessinés §6.11)*
 *Version 1.15.1 — 14 décembre 2026 (fusion des deux 1.15.0 sur les tickets : préparation de main gardée, nettoyage des lignes et enseigne mal lue de la branche v1.15.0-lecture-tickets ajoutés, §12.1)*
 *Version 1.15 — 13 décembre 2026 (lecture des tickets de grandes surfaces : recadrage, ombres, redressement, mode bloc, mots abrégés ou mal lus, §12.1 point 6)*
@@ -383,6 +384,16 @@ Intégré de la 1.8.0 à la 1.11.0 (onglet **Santé**, relevé cumulé des flux 
 ### 6.11 Codes-barres dessinés ✅ (app 1.16.0)
 
 `AP.barcodeSvg` / `barcodeModules` / `barcodeText` : EAN-13 (parités L/G selon le premier chiffre), EAN-8, UPC-A (EAN-13 avec 0), GTIN-14 à 0 ramené à 13 chiffres ; clé de contrôle obligatoire ; marges de 9 modules, barres de garde allongées. Affiché dans les fiches, le résultat du scan et Mes produits ; plein écran pour la caisse. Tests : décodeur indépendant ; lecture ZXing (EAN-13 reconnu).
+
+### 6.12 Publiés ces 7 derniers jours ✅ (app 1.17.0)
+
+Demande de l'utilisateur du 14/12/2026 (« dans publiés ces 7 derniers jours, intègre tous les produits » → liste complète au toucher). Avant : la pastille comptait seulement les fiches de la semaine parmi les 100 dernières lignes chargées, et ne menait nulle part.
+
+- `AP.fetchWeek(schema)` : pages de 100 lignes du jeu « liste », de la plus récente à la plus ancienne, jusqu'à la première ligne plus vieille que 7 × 24 h ; 10 pages au plus (`complete: false` au-delà, affiché « les 1 000 plus récents »). `AP.weekOf` / `AP.inWeek` : même fenêtre glissante pour le compte de secours.
+- Pastille = bouton `#heroWeek` (`aria-pressed`). Compte exact une fois la semaine chargée ; « 100+ » tant que seules les 100 dernières lignes sont connues et qu'elles sont toutes de la semaine.
+- Liste : bandeau « Publiés ces 7 derniers jours · N rappels » et « Voir tous les rappels » ; recherche et catégories filtrent la semaine sur le téléphone ; groupes « Vendus chez… », « Distribution large », « Autres rappels » comme d'habitude, **rien n'est masqué** ; pas de bouton « plus de rappels ». Passer à Europe ou Monde quitte la liste de la semaine.
+- Rechargée à chaque rafraîchissement (refresh). Hors ligne ou en démonstration : fiches de la semaine déjà enregistrées.
+- Tests : `tests/semaine.test.js` (168 fiches sur 300 en deux pages, plafond de 1 000, une seule page si la semaine est courte, bouton et liste).
 
 ---
 

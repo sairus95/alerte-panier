@@ -1,0 +1,23 @@
+# Essai ponctuel (14/12/2026) : mesurer un catalogue France réduit tiré d'Open Food Facts. Ne publie rien.
+name: Essai catalogue Open Food Facts
+on:
+  push:
+    branches: [essai-off-catalogue]
+    paths: ['scripts/off-mesure.py', '.github/workflows/off-essai.yml']
+  workflow_dispatch:
+jobs:
+  mesure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install duckdb==1.1.3 && sudo apt-get install -y brotli >/dev/null
+      - run: python scripts/off-mesure.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catalogue-fr
+          path: off/catalogue-fr.tsv.br
+          retention-days: 3

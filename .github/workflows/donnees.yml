@@ -2,7 +2,7 @@
 # L'application les lit sur raw.githubusercontent.com : cela fonctionne même sans GitHub Pages.
 # - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin ;
 # - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du Royaume-Uni (FSA), d'Australie
-#   (FSANZ, ACCC) et de Nouvelle-Zélande (MPI), chaque matin.
+#   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin.
 # Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
 # Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
 # (Les rappels de l'ANSM, onglet Santé, ont été retirés de LotCheck en version 1.12.0.)
@@ -54,8 +54,8 @@ jobs:
             dangereux, Commission européenne, CC0 1.0) et RASFF (alertes alimentaires, Commission européenne).
           - `monde/alertes.json` : rappels officiels des 12 derniers mois au Canada (gouvernement du Canada, Licence du
             gouvernement ouvert – Canada), aux États-Unis (FDA et CPSC, domaine public), au Royaume-Uni (Food
-            Standards Agency, Open Government Licence v3.0), en Australie (Food Standards Australia New Zealand, CC BY 4.0 ;
-            Source : ACCC © Commonwealth of Australia, CC BY 4.0, textes extraits des avis) et en Nouvelle-Zélande (Source :
+            Standards Agency, Open Government Licence v3.0), en Australie (Food Standards Australia New Zealand, CC BY 4.0,
+            textes extraits des avis) et en Nouvelle-Zélande (Source :
             Ministry for Primary Industries, licence CC BY 4.0, textes extraits des avis).
           TXT
           git init -q -b donnees

@@ -677,7 +677,7 @@
     $('#storeBar').hidden = z !== 'fr';
     $('#listSrc').textContent = z === 'eu'
       ? 'Données : Commission européenne. Safety Gate (produits non alimentaires dangereux, licence CC0, chaque semaine) et RASFF (alertes alimentaires). Mise à jour chaque jour.'
-      : z === 'monde' ? 'Données : gouvernement du Canada (Licence du gouvernement ouvert – Canada), FDA et CPSC (États-Unis, domaine public), Food Standards Agency (Royaume-Uni, Open Government Licence v3.0), FSANZ et ACCC © Commonwealth of Australia (Australie, CC BY 4.0), Ministry for Primary Industries (Nouvelle-Zélande, CC BY 4.0.0). Mise à jour chaque jour.'
+      : z === 'monde' ? 'Données : gouvernement du Canada (Licence du gouvernement ouvert – Canada), FDA et CPSC (États-Unis, domaine public), Food Standards Agency (Royaume-Uni, Open Government Licence v3.0), FSANZ (Australie, aliments, CC BY 4.0), Ministry for Primary Industries (Nouvelle-Zélande, CC BY 4.0.0). Mise à jour chaque jour.'
       : 'Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.';
     renderCats();
     if (z === 'eu') { renderEU(); if (!S.eu || Date.now() - (S.euAt || 0) > 6 * 3600000) loadEU(false); }
@@ -770,8 +770,8 @@
   function renderMonde() {
     const box = $('#list');
     const links = (S.monde && S.monde.liens) || [];
-    const linksHtml = '<div class="callout"><b>Autres pays</b>La Suisse, la Belgique et le portail mondial de l’OCDE ne publient pas leurs rappels en données ouvertes : consultez leurs sites. ' +
-      (links.length ? links : [{ nom: 'Suisse', autorite: 'Recallswiss', u: 'https://www.recallswiss.admin.ch/' }, { nom: 'Belgique', autorite: 'AFSCA', u: 'https://favv-afsca.be/fr/produits' }, { nom: 'Monde', autorite: 'OCDE GlobalRecalls', u: 'https://globalrecalls.oecd.org/' }])
+    const linksHtml = '<div class="callout"><b>Autres pays</b>La Suisse, la Belgique, le portail mondial de l’OCDE et, pour les produits non alimentaires, l’Australie (ACCC) ne permettent pas à LotCheck de reprendre leurs rappels : consultez leurs sites. ' +
+      (links.length ? links : [{ nom: 'Suisse', autorite: 'Recallswiss', u: 'https://www.recallswiss.admin.ch/' }, { nom: 'Belgique', autorite: 'AFSCA', u: 'https://favv-afsca.be/fr/produits' }, { nom: 'Australie (produits non alimentaires)', autorite: 'ACCC — Product Safety Australia', u: 'https://www.productsafety.gov.au/recalls' }, { nom: 'Monde', autorite: 'OCDE GlobalRecalls', u: 'https://globalrecalls.oecd.org/' }])
         .map((l) => '<a href="' + esc(safeUrl(l.u) || '#') + '" target="_blank" rel="noopener">' + esc(l.nom + ' — ' + l.autorite) + '</a>').join(' · ') + '</div>';
     if (!S.monde) {
       box.innerHTML = (S.mondeErr ? '<p class="empty">Rappels hors UE indisponibles pour le moment. Vérifiez la connexion et réessayez.</p>' : '<div class="skel"></div><div class="skel"></div>') + linksHtml;

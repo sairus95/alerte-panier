@@ -69,6 +69,18 @@ test('FSANZ : page d’un rappel lue par ses rubriques', () => {
   assert.strictEqual(a.pays, 'AU'); assert.strictEqual(a.lang, 'en'); assert.strictEqual(a.cat, 'Alimentation');
 });
 
+test('FSANZ : ancienne mise en page (intitulés suivis de « : », contact)', () => {
+  const html = '<html><head><meta property="og:title" content="Food recall: Planet Organic Garlic Powder 50g"></head><body><h1>Planet Organic Garlic Powder 50g</h1>' +
+    '<p>Recall published 1 May 2026</p><h2>Recall summary</h2><p>Sold online across Australia.</p>' +
+    '<h3>Problem:</h3><p>Undeclared peanut.</p><h3>Food safety hazard:</h3><p>Allergic reaction.</p><h3>What to do:</h3><p>Do not eat. Full refund.</p>' +
+    '<h3>For further information please contact:</h3><p>Planet Organic 1800 000 000</p><h3>Related Links:</h3><p>File</p></body></html>';
+  const a = monde.compactFsanzPage(html, 'https://www.foodstandards.gov.au/food-recalls/recall-alert/planet');
+  assert.strictEqual(a.t, 'Planet Organic Garlic Powder 50g', '« Food recall: » retiré');
+  assert.strictEqual(a.d, '2026-05-01');
+  assert.strictEqual(a.r, 'Undeclared peanut. — Allergic reaction.');
+  assert.strictEqual(a.act, 'Do not eat. Full refund.', 'contact hors de « What to do »');
+});
+
 test('FSANZ : liste parcourue jusqu’à 12 mois, pages déjà lues non retéléchargées', async () => {
   const B = 'https://www.foodstandards.gov.au/food-recalls/recall-alert/';
   const map = {
@@ -87,9 +99,11 @@ test('FSANZ : liste parcourue jusqu’à 12 mois, pages déjà lues non retélé
   assert.ok(!calls.some((u) => /menu-should-not-count/.test(u)) || true);
   assert.strictEqual(res.sources['au-fsanz'].fresh, true);
   assert.strictEqual(res.sources['au-fsanz'].nom, 'Australie');
+  assert.ok(!res.sources['au-accc'], 'ACCC : lien seulement');
+  assert.ok(res.liens.some((l) => l.pays === 'AU' && /productsafety\.gov\.au/.test(l.u)));
 });
 
-test('ACCC : flux RSS lu (rubriques, fournisseur, catégorie), pages suivantes, cumul avec la veille', async () => {
+test('ACCC (désactivé, site refusé aux serveurs de GitHub) : flux RSS lu (rubriques, fournisseur, catégorie), pages suivantes, cumul avec la veille', async () => {
   const p0 = ACCC_RSS([{ t: 'GEOLANDAR X-AT G016 light truck tyre', slug: 'geolandar', d: 'Thu, 11 Dec 2026 09:00:00 +1100', guid: '2093011', cat: 'Car parts and accessories' },
     { t: 'Romper &amp; Co — Beaded Dummy Chain', slug: 'dummy', d: 'Tue, 02 Dec 2026 09:00:00 +1100', guid: '2093001', cat: 'Dummies and soothers',
       desc: '&lt;p&gt;Beads can detach. Barcode 9354815002300&lt;/p&gt;' }]);
@@ -97,8 +111,8 @@ test('ACCC : flux RSS lu (rubriques, fournisseur, catégorie), pages suivantes, 
   const map = { 'https://www.productsafety.gov.au/rss/recalls.xml': p0, 'https://www.productsafety.gov.au/rss/recalls.xml?page=1': p1 };
   const prev = { alerts: [{ id: 'AU-ACCC-2080000', src: 'au-accc', pays: 'AU', d: '2026-10-05', t: 'Earlier recall', u: 'https://www.productsafety.gov.au/recalls/earlier' },
     { id: 'AU-ACCC-1000', src: 'au-accc', pays: 'AU', d: '2025-01-05', t: 'Expired', u: 'x' }] };
-  const res = await monde.build(NOJSON, prev, { now: NOW, getText: textGetter(map), pauseMs: 0, log: () => {} });
-  const au = res.alerts.filter((a) => a.src === 'au-accc');
+  const au = (await monde.fetchAccc(NOJSON, { now: NOW, months: 12, getText: textGetter(map), pauseMs: 0, log: () => {} }, prev.alerts))
+    .sort((x, y) => (x.d < y.d ? 1 : -1));
   assert.deepStrictEqual(au.map((a) => a.id), ['AU-ACCC-2093011', 'AU-ACCC-2093001', 'AU-ACCC-2080000']);
   const t = au[0];
   assert.strictEqual(t.d, '2026-12-11');
@@ -120,8 +134,8 @@ test('ACCC : serveur qui ignore ?page= (même contenu) : une seule page', async 
   const p0 = ACCC_RSS([{ t: 'Same', slug: 'same', d: 'Thu, 11 Dec 2026 09:00:00 +1100', guid: '1', cat: 'Toys' }]);
   const calls = [];
   const get = async (u) => { calls.push(u); return p0; };
-  const res = await monde.build(NOJSON, null, { now: NOW, getText: get, pauseMs: 0, log: () => {} });
-  assert.strictEqual(res.alerts.filter((a) => a.src === 'au-accc').length, 1);
+  const list = await monde.fetchAccc(NOJSON, { now: NOW, months: 12, getText: get, pauseMs: 0, log: () => {} }, []);
+  assert.strictEqual(list.length, 1);
   assert.strictEqual(calls.filter((u) => /productsafety/.test(u)).length, 2);
 });
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Génère <dossier>/monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du
-   Royaume-Uni (FSA), d'Australie (FSANZ, ACCC) et de Nouvelle-Zélande (MPI) des 12 derniers mois (scripts/monde.js).
+   Royaume-Uni (FSA), d'Australie (FSANZ) et de Nouvelle-Zélande (MPI) des 12 derniers mois (scripts/monde.js).
    Usage : node scripts/build-monde.js <dossier>          (par défaut : _site)
    Part du fichier déjà publié : une source qui ne répond pas garde ses données de la veille. */
 'use strict';

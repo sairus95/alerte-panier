@@ -5,13 +5,14 @@
    - États-Unis : FDA (openFDA, rapports de rappel des aliments et des médicaments, domaine public) et CPSC
      (produits de consommation, API Recalls, domaine public) ;
    - Royaume-Uni : Food Standards Agency (alertes alimentaires et allergènes, Open Government Licence v3) ;
-   - Australie : FSANZ (rappels alimentaires, pages des rappels) et ACCC / Product Safety Australia (rappels de
-     produits, flux RSS), Creative Commons Attribution 4.0 ;
+   - Australie : FSANZ (rappels alimentaires, pages des rappels), Creative Commons Attribution 4.0 ;
    - Nouvelle-Zélande : MPI / New Zealand Food Safety (rappels alimentaires, pages des rappels), CC BY 4.0.
-   Ces trois dernières sources n'ont pas d'API : on lit leurs pages publiques (sans contourner aucune protection),
+   Ces deux dernières sources n'ont pas d'API : on lit leurs pages publiques (sans contourner aucune protection),
    on garde d'un jour à l'autre les rappels déjà lus et on ne télécharge que les nouveaux.
    Suisse (Recallswiss), Belgique (AFSCA) et OCDE (GlobalRecalls) n'offrent pas d'accès ouvert aux données :
-   l'application renvoie vers leurs sites (LIENS).
+   l'application renvoie vers leurs sites (LIENS). Même chose pour l'ACCC (Product Safety Australia, rappels de produits
+   non alimentaires, CC BY 4.0) : son site refuse les serveurs de GitHub (HTTP 403 au premier essai du 14/12/2026) ; ne
+   pas contourner ce refus. Le lecteur de son flux RSS (fetchAccc) est gardé et testé, hors de FETCHERS.
    Chaque alerte : { id, src, pays, d (date AAAA-MM-JJ), t (titre), p (produit), b (marque ou entreprise),
    r (motif), cat, cl (classe), g ([codes-barres]), lot, act (que faire), u (lien officiel), lang }. */
 'use strict';
@@ -28,8 +29,6 @@ const SOURCES = {
     portail: 'https://www.food.gov.uk/news-alerts/search/alerts' },
   'au-fsanz': { pays: 'AU', nom: 'Australie', autorite: 'FSANZ (Food Standards Australia New Zealand)', licence: 'CC BY 4.0 — Food Standards Australia New Zealand',
     portail: 'https://www.foodstandards.gov.au/food-recalls/alerts' },
-  'au-accc': { pays: 'AU', nom: 'Australie', autorite: 'ACCC — Product Safety Australia', licence: 'CC BY 4.0 — Source : ACCC © Commonwealth of Australia',
-    portail: 'https://www.productsafety.gov.au/recalls' },
   nz: { pays: 'NZ', nom: 'Nouvelle-Zélande', autorite: 'New Zealand Food Safety (MPI)', licence: 'CC BY 4.0 — Source : Ministry for Primary Industries',
     portail: 'https://www.mpi.govt.nz/food-safety-home/food-recalls-and-complaints/recalled-food-products' }
 };
@@ -37,6 +36,7 @@ const SOURCES = {
 const LIENS = [
   { pays: 'CH', nom: 'Suisse', autorite: 'Recallswiss (OSAV, BFC, SECO…)', u: 'https://www.recallswiss.admin.ch/' },
   { pays: 'BE', nom: 'Belgique', autorite: 'AFSCA — rappels de produits', u: 'https://favv-afsca.be/fr/produits' },
+  { pays: 'AU', nom: 'Australie (produits non alimentaires)', autorite: 'ACCC — Product Safety Australia', u: 'https://www.productsafety.gov.au/recalls' },
   { pays: 'MONDE', nom: 'Monde', autorite: 'OCDE — portail GlobalRecalls', u: 'https://globalrecalls.oecd.org/' }
 ];
 const URLS = {
@@ -298,7 +298,7 @@ function linksIn(html, re, base) {
 const FSANZ_LABELS = {
   sum: /^recall summary/i, p: /^product(?:\(s\))?(?: name)?/i, b: /^(?:business|recalling (?:firm|business)|supplier)/i,
   sold: /^distributed in/i, cl: /^recall reason/i, lot: /^date marking(?:\(s\)|s)?/i, pb: /^problem/i,
-  hz: /^food safety hazard/i, act: /^what to do/i, _fin: /^(?:further information|recall notice|related|share this|subscribe)/i
+  hz: /^food safety hazard/i, act: /^what to do/i, _fin: /^(?:(?:for )?further information(?: please contact)?|recall notice|related(?: links)?|share this|subscribe|file$)/i
 };
 function compactFsanzPage(html, url) {
   const lines = htmlLines(html), f = sections(lines, FSANZ_LABELS), text = lines.join(' ');
@@ -306,7 +306,7 @@ function compactFsanzPage(html, url) {
   const title = meta(html, ['og:title']) || (/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html) || [])[1] || '';
   return {
     id: 'AU-FSANZ-' + slugOf(url), src: 'au-fsanz', pays: 'AU', lang: 'en',
-    d: dayText(pub), t: clip(htmlText(title).replace(/\s*\|\s*Food Standards.*$/i, ''), 200), p: clip(f.p, 200), b: clip(f.b, 80),
+    d: dayText(pub), t: clip(htmlText(title).replace(/\s*\|\s*Food Standards.*$/i, '').replace(/^food recall:\s*/i, ''), 200), p: clip(f.p, 200), b: clip(f.b, 80),
     r: clip([f.pb, f.hz].filter(Boolean).join(' — ') || f.sum, 300), cat: 'Alimentation', cl: clip(f.cl, 40),
     g: codesIn(text), lot: clip(f.lot, 200), act: clip(f.act, 300), sold: clip(f.sold, 160), u: url
   };
@@ -350,7 +350,7 @@ function compactAccc(it) {
   const parts = it.title.split(/\s+[—–-]\s+/);
   const firm = f.b || (parts.length > 1 ? parts[0] : '') || it.creator;
   const key = (/(\d{4,})/.exec(it.guid) || [])[1] || slugOf(it.link || it.guid);
-  const u = /^https:\/\//.test(it.link) ? it.link : SOURCES['au-accc'].portail;
+  const u = /^https:\/\//.test(it.link) ? it.link : ACCC_SOURCE.portail;
   return {
     id: 'AU-ACCC-' + key, src: 'au-accc', pays: 'AU', lang: 'en',
     d: dayText(it.pubDate) || dayText((/published[:\s]+([^|]{6,30})/i.exec(text) || [])[1]),
@@ -424,7 +424,10 @@ async function fetchNz(getJSON, opts, prev) {
   return out;
 }
 
-const FETCHERS = { ca: fetchCanada, 'us-fda': fetchFda, 'us-cpsc': fetchCpsc, uk: fetchFsa, 'au-fsanz': fetchFsanz, 'au-accc': fetchAccc, nz: fetchNz };
+const FETCHERS = { ca: fetchCanada, 'us-fda': fetchFda, 'us-cpsc': fetchCpsc, uk: fetchFsa, 'au-fsanz': fetchFsanz, nz: fetchNz };
+// ACCC : prêt mais désactivé (voir en tête). Ses rappels portent src « au-accc » si on le réactive un jour avec son accord.
+const ACCC_SOURCE = { pays: 'AU', nom: 'Australie', autorite: 'ACCC — Product Safety Australia', licence: 'CC BY 4.0 — Source : ACCC © Commonwealth of Australia',
+  portail: 'https://www.productsafety.gov.au/recalls' };
 
 /* Construit le fichier à partir du précédent : une source injoignable garde ses données de la veille.
    Échoue seulement si aucune source n'a de données. */
@@ -453,4 +456,4 @@ async function build(getJSON, prev, opts) {
 }
 
 module.exports = { MONTHS, SOURCES, LIENS, URLS, build, validGTIN, codesIn, pick, day, clip, compactCanada, compactFda, compactCpsc, compactFsa,
-  decode, htmlLines, sections, meta, dayText, rssItems, compactFsanzPage, compactAccc, compactNzPage };
+  decode, htmlLines, sections, meta, dayText, rssItems, compactFsanzPage, compactAccc, compactNzPage, fetchAccc, ACCC_SOURCE };

@@ -1921,9 +1921,14 @@ var AP = (function () {
   var EU_EVERY = 6 * 3600000;
   /* Fichiers publiés chaque jour sur la branche « donnees » (liste européenne), sinon copie
      embarquée dans l'APK. Gardés sur le téléphone (hors ligne), jamais remplacés par des données plus anciennes. */
+  /* Retéléchargé après 6 h, à la demande (bouton « Actualiser »), et après chaque mise à jour de l'application
+     (champ « app » : une nouvelle version peut lire de nouvelles sources, cas de la 1.18.0 Australie / Nouvelle-Zélande
+     restée sur l'ancien fichier jusqu'à 6 h). */
+  function appVersion() { return (self.LOTCHECK_VERSION && self.LOTCHECK_VERSION.version) || ''; }
+  function sharedFresh(c, now) { return !!(c && c.data && now - c.at < EU_EVERY && c.app === appVersion()); }
   function loadShared(key, urls, field, force, label) {
     return kv.get(key).then(function (c) {
-      if (!force && c && c.data && Date.now() - c.at < EU_EVERY) return c;
+      if (!force && sharedFresh(c, Date.now())) return c;
       var i = 0;
       function next() {
         if (i >= urls.length) { if (c && c.data) return c; throw new Error(label + ' indisponible'); }
@@ -1931,7 +1936,7 @@ var AP = (function () {
           if (!d || !Array.isArray(d[field])) throw new Error('format');
           // Jamais de retour en arrière (copie embarquée plus ancienne que les données déjà reçues).
           if (c && c.data && String(c.data.generated) > String(d.generated)) return next();
-          var n = { at: Date.now(), data: d };
+          var n = { at: Date.now(), data: d, app: appVersion() };
           return kv.set(key, n).then(function () { return n; });
         }).catch(next);
       }
@@ -2340,7 +2345,7 @@ var AP = (function () {
   }
 
   return {
-    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope,
+    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope, sharedFresh: sharedFresh,
     barcodeDigits: barcodeDigits, barcodeModules: barcodeModules, barcodeSvg: barcodeSvg, barcodeText: barcodeText,
     MONDE_DATA_URL: MONDE_DATA_URL, MONDE_FILE: MONDE_FILE, PAYS: PAYS, loadMonde: loadMonde, mondeRoute: mondeRoute, mondeFilter: mondeFilter,
     mondeByCode: mondeByCode, mondePays: mondePays, mondeProductHits: mondeProductHits,

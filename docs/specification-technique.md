@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
 *Version 1.17.1 — 14 décembre 2026 (lecture d'un vrai ticket Carrefour Market : liste des produits bornée par l'en-tête des colonnes et le total, colonne des prix, lettres de même forme, §12.1)*
 *Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12 ; sous-menu pays Europe et Monde, §6.13)*
@@ -420,6 +421,7 @@ Demande de l'utilisateur du 14/12/2026 (« C'est normal qu'il y ait l'Angleterre
 - Lecture des pages (`scripts/monde.js`) : `htmlLines` (HTML → lignes), `sections` (intitulés connus : ligne entière, « Intitulé : valeur » ou ligne courte sans point final), `meta` (og:title, article:published_time, published_at, description), `dayText` (« 25 November 2026 », « 02.12.26 », RFC 822, ISO). Codes-barres seulement par `codesIn` (aucun trouvé à ce jour).
 - Pages déjà lues : reprises du fichier de la veille (par lien) ; parcours de la liste du plus récent au plus ancien, arrêt au premier rappel de plus de 12 mois ; 80 nouvelles pages au plus par passage, 0,3 s entre deux.
 - Application : `AP.PAYS` AU / NZ, « Rappelé en Australie / en Nouvelle-Zélande », pastilles pays, licence de la source dans la fiche (« texte extrait de l'avis officiel »), lien ACCC dans « Autres pays » et dans les réglages.
+- **1.18.1** : l'utilisateur ne voyait encore que 3 pays après la mise à jour (fichier Monde gardé 6 h sur le téléphone, sans moyen de le recharger). Le cache (`kv` « europe » / « monde ») enregistre la version de l'application (`app`) : `AP.sharedFresh` exige moins de 6 h **et** la même version, donc tout nouvel APK retélécharge les listes. Ligne « Données du … · Actualiser » (`dataBar`, `reloadZone`, téléchargement forcé, message si pas de connexion). `tests/actualiser.test.js` ; essai Chrome : 3 pays → « Actualiser » → 5 pays, gardés après redémarrage.
 - Tests : `tests/oceanie.test.js` (pages de synthèse aux structures relevées, anciennes pages FSANZ, arrêt à 12 mois, pages connues non retéléchargées, ACCC, panne).
 
 ---

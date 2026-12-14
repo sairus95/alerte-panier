@@ -664,8 +664,24 @@
       (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.euCat ? ' · ' + esc(S.euCat) : '') + paysTxt + ' (sur ' + S.eu.alerts.length.toLocaleString('fr-FR') + ')</p>' : '<p class="muted eu-head">Union européenne, 12 derniers mois : ' + prod.toLocaleString('fr-FR') + ' produit' + (prod > 1 ? 's' : '') +
       ' signalé' + (prod > 1 ? 's' : '') + ' dangereux (Safety Gate' + (last ? ', rapport du ' + esc(fmtDate(last.d)) : '') + ')' +
       (food || (S.eu.sources && S.eu.sources.rasff) ? ' et ' + food.toLocaleString('fr-FR') + ' alerte' + (food > 1 ? 's' : '') + ' alimentaire' + (food > 1 ? 's' : '') + ' (RASFF)' : '') + '</p>') +
+      dataBar('eu', S.eu.generated, S.euAt) +
       (items.length ? items.slice(0, S.euShown).map(euCard).join('') : '<p class="empty">Aucune alerte européenne ne correspond à cette recherche.</p>');
     $('#more').hidden = items.length <= S.euShown;
+  }
+  /* Date des données affichées et bouton « Actualiser » (Europe, Monde) : la liste est gardée 6 h sur le téléphone. */
+  function dataBar(zone, generated, at) {
+    const busy = zone === 'eu' ? S.euBusy : S.mondeBusy;
+    const g = generated ? new Date(generated) : null;
+    const when = g && !isNaN(g) ? g.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    return '<p class="databar fine">' + (when ? 'Données du ' + esc(when) : 'Données enregistrées') +
+      ' · <button class="linkbtn" type="button" data-reload="' + zone + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Actualisation…' : 'Actualiser') + '</button></p>';
+  }
+  async function reloadZone(zone) {
+    const eu = zone === 'eu', before = eu ? S.euAt : S.mondeAt;
+    if (eu) { S.euBusy = true; renderEU(); await loadEU(true); S.euBusy = false; if (S.zone === 'eu') renderEU(); }
+    else { S.mondeBusy = true; renderMonde(); await loadMonde(true); S.mondeBusy = false; if (S.zone === 'monde') { renderCats(); renderMonde(); } }
+    const ok = (eu ? S.euAt : S.mondeAt) !== before && !(eu ? S.euErr : S.mondeErr);
+    toast((eu ? 'Liste européenne' : 'Rappels hors UE') + (ok ? ' à jour.' : ' : pas de connexion, données enregistrées gardées.'));
   }
   function setZone(z) {
     if (S.zone === z) return;
@@ -783,6 +799,7 @@
       (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.mondePays ? ' · ' + esc(AP.PAYS[S.mondePays] || S.mondePays) : '') + ' sur ' : 'Hors Union européenne, 12 derniers mois : ') +
       total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' officiel' + (total > 1 ? 's' : '') + ' (' + (AP.mondePays(S.monde).map((p) => p[1]).join(', ') || 'Canada, États-Unis, Royaume-Uni') + '). ' +
       'Un produit rappelé à l’étranger n’est pas forcément vendu en France.' + (old.length ? ' Données de la veille pour : ' + esc(old.join(', ')) + '.' : '') + '</p>' +
+      dataBar('monde', S.monde.generated, S.mondeAt) +
       (items.length ? items.slice(0, S.mondeShown).map(mondeCard).join('') : '<p class="empty">Aucun rappel ne correspond à cette recherche.</p>') +
       (items.length <= S.mondeShown ? linksHtml : '');
     $('#more').hidden = items.length <= S.mondeShown;
@@ -2478,7 +2495,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -2489,6 +2506,7 @@
       else if (d.zone) setZone(d.zone);
       else if (d.eucat !== undefined) { S.euCat = d.eucat; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.ean) showEan(d.ean, d.eanT);
+      else if (d.reload) reloadZone(d.reload);
       else if (d.eupays !== undefined) { S.euPays = d.eupays; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.eupaysMode !== undefined) { S.euPaysMode = S.euPaysMode === 'co' ? 'nc' : 'co'; S.euPays = ''; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.pays !== undefined) { S.mondePays = d.pays; S.mondeShown = 50; renderCats(); renderMonde(); }

@@ -22,7 +22,7 @@
     tickets: [], tkCur: null, tkBusy: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
     zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50,
-    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50
+    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc'
   };
 
   /* ---------- Outils ---------- */
@@ -380,12 +380,33 @@
     S.cats = Array.from(c.entries()).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
     renderCats();
   }
+  /* Sous-menu « pays » sous les onglets Europe et Monde (France : un seul pays, pas de sous-menu).
+     Europe : pays qui a signalé l'alerte, ou pays de fabrication (bouton « Signalé par » / « Fabriqué en »). */
+  function paysChip(attr, val, label, n, on) {
+    return '<button class="chip" type="button" ' + attr + '="' + esc(val) + '" aria-pressed="' + on + '">' + esc(label) + (n != null ? '<small>' + n.toLocaleString('fr-FR') + '</small>' : '') + '</button>';
+  }
+  function renderPays() {
+    const bar = $('#paysBar');
+    if (S.zone === 'eu' && S.eu) {
+      const list = AP.euPays(S.eu, S.euPaysMode, S.euCat);
+      if (S.euPays && !list.some((p) => p[0] === S.euPays)) list.unshift([S.euPays, S.euPays, 0]);
+      bar.innerHTML = '<span class="chip-lbl">Pays</span>' +
+        '<button class="chip mode" type="button" data-eupays-mode aria-label="Changer : pays qui a signalé l’alerte ou pays de fabrication">' + (S.euPaysMode === 'co' ? 'Fabriqué en ⇄' : 'Signalé par ⇄') + '</button>' +
+        paysChip('data-eupays', '', 'Tous les pays', null, !S.euPays) + list.map((p) => paysChip('data-eupays', p[0], p[1], p[2], S.euPays === p[0])).join('');
+      bar.hidden = false;
+    } else if (S.zone === 'monde' && S.monde) {
+      bar.innerHTML = '<span class="chip-lbl">Pays</span>' + paysChip('data-pays', '', 'Tous les pays', null, !S.mondePays) +
+        AP.mondePays(S.monde).map((p) => paysChip('data-pays', p[0], p[1], p[2], S.mondePays === p[0])).join('');
+      bar.hidden = false;
+    } else { bar.hidden = true; bar.innerHTML = ''; }
+  }
   function renderCats() {
+    renderPays();
     if (S.zone === 'monde') {
-      $('#cats').innerHTML = [['', 'Tous les pays']].concat(AP.mondePays(S.monde).map((p) => [p[0], p[1] + ' (' + p[2] + ')']))
-        .map((c) => '<button class="chip" type="button" data-pays="' + esc(c[0]) + '" aria-pressed="' + (S.mondePays === c[0]) + '">' + esc(c[1]) + '</button>').join('');
+      $('#cats').innerHTML = ''; $('#cats').hidden = true;
       renderFollowCats(); return;
     }
+    $('#cats').hidden = false;
     if (S.zone === 'eu') {
       $('#cats').innerHTML = ['', ...AP.euCats(S.eu)].map((c) => '<button class="chip" type="button" data-eucat="' + esc(c) + '" aria-pressed="' + (S.euCat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
       renderFollowCats(); return;
@@ -635,11 +656,12 @@
         : '<div class="skel"></div><div class="skel"></div>';
       $('#more').hidden = true; return;
     }
-    const items = AP.euFilter(S.eu, S.q, S.euCat), last = S.eu.reports && S.eu.reports[0];
+    const items = AP.euFilter(S.eu, S.q, S.euCat, S.euPays, S.euPaysMode), last = S.eu.reports && S.eu.reports[0];
     const food = items.filter((a) => a.src === 'rasff').length, prod = items.length - food;
-    const filt = S.q || S.euCat;
+    const filt = S.q || S.euCat || S.euPays;
+    const paysTxt = S.euPays ? ' · ' + (S.euPaysMode === 'co' ? 'fabriqué en : ' : 'signalé par : ') + esc(S.euPays) : '';
     box.innerHTML = (filt ? '<p class="muted eu-head">' + items.length.toLocaleString('fr-FR') + ' alerte' + (items.length > 1 ? 's' : '') + ' européenne' + (items.length > 1 ? 's' : '') +
-      (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.euCat ? ' · ' + esc(S.euCat) : '') + ' (sur ' + S.eu.alerts.length.toLocaleString('fr-FR') + ')</p>' : '<p class="muted eu-head">Union européenne, 12 derniers mois : ' + prod.toLocaleString('fr-FR') + ' produit' + (prod > 1 ? 's' : '') +
+      (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.euCat ? ' · ' + esc(S.euCat) : '') + paysTxt + ' (sur ' + S.eu.alerts.length.toLocaleString('fr-FR') + ')</p>' : '<p class="muted eu-head">Union européenne, 12 derniers mois : ' + prod.toLocaleString('fr-FR') + ' produit' + (prod > 1 ? 's' : '') +
       ' signalé' + (prod > 1 ? 's' : '') + ' dangereux (Safety Gate' + (last ? ', rapport du ' + esc(fmtDate(last.d)) : '') + ')' +
       (food || (S.eu.sources && S.eu.sources.rasff) ? ' et ' + food.toLocaleString('fr-FR') + ' alerte' + (food > 1 ? 's' : '') + ' alimentaire' + (food > 1 ? 's' : '') + ' (RASFF)' : '') + '</p>') +
       (items.length ? items.slice(0, S.euShown).map(euCard).join('') : '<p class="empty">Aucune alerte européenne ne correspond à cette recherche.</p>');
@@ -2455,7 +2477,7 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -2466,6 +2488,8 @@
       else if (d.zone) setZone(d.zone);
       else if (d.eucat !== undefined) { S.euCat = d.eucat; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.ean) showEan(d.ean, d.eanT);
+      else if (d.eupays !== undefined) { S.euPays = d.eupays; S.euShown = 50; renderCats(); renderEU(); }
+      else if (d.eupaysMode !== undefined) { S.euPaysMode = S.euPaysMode === 'co' ? 'nc' : 'co'; S.euPays = ''; S.euShown = 50; renderCats(); renderEU(); }
       else if (d.pays !== undefined) { S.mondePays = d.pays; S.mondeShown = 50; renderCats(); renderMonde(); }
       else if (d.alert) open(d.alert);
       else if (d.id) open(d.id);

@@ -1,6 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
-*Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12)*
+*Version 1.17 — 14 décembre 2026 (pastille « publiés ces 7 derniers jours » : compte exact et liste complète de la semaine, §6.12 ; sous-menu pays Europe et Monde, §6.13)*
 *Version 1.16 — 14 décembre 2026 (rappels hors UE : Canada, États-Unis, Royaume-Uni §6.10 ; codes-barres dessinés §6.11)*
 *Version 1.15.1 — 14 décembre 2026 (fusion des deux 1.15.0 sur les tickets : préparation de main gardée, nettoyage des lignes et enseigne mal lue de la branche v1.15.0-lecture-tickets ajoutés, §12.1)*
 *Version 1.15 — 13 décembre 2026 (lecture des tickets de grandes surfaces : recadrage, ombres, redressement, mode bloc, mots abrégés ou mal lus, §12.1 point 6)*
@@ -394,6 +394,16 @@ Demande de l'utilisateur du 14/12/2026 (« dans publiés ces 7 derniers jours, i
 - Liste : bandeau « Publiés ces 7 derniers jours · N rappels » et « Voir tous les rappels » ; recherche et catégories filtrent la semaine sur le téléphone ; groupes « Vendus chez… », « Distribution large », « Autres rappels » comme d'habitude, **rien n'est masqué** ; pas de bouton « plus de rappels ». Passer à Europe ou Monde quitte la liste de la semaine.
 - Rechargée à chaque rafraîchissement (refresh). Hors ligne ou en démonstration : fiches de la semaine déjà enregistrées.
 - Tests : `tests/semaine.test.js` (168 fiches sur 300 en deux pages, plafond de 1 000, une seule page si la semaine est courte, bouton et liste).
+
+### 6.13 Sous-menu pays (Europe, Monde) ✅ (app 1.17.0)
+
+Demande de l'utilisateur du 14/12/2026 (« dans le menu France Europe Monde, mets des sous-menus par pays pour mieux filtrer »).
+
+- Rangée `#paysBar` (« Pays ») au-dessus des catégories, dans la barre de recherche collante.
+- **Europe** : `AP.euPays(data, mode, cat)` → `[valeur, libellé, nombre]`, France d'abord, puis par nombre décroissant, « Inconnu » en dernier ; nombre selon la catégorie choisie. `mode` = `nc` (pays qui a signalé, toujours rempli, 32 valeurs au 14/12/2026) ou `co` (pays de fabrication, 179 valeurs, Chine 2 400 sur 5 471). Bascule « Signalé par ⇄ » / « Fabriqué en ⇄ ». `AP.euFilter(data, q, cat, pays, mode)` combine recherche, catégorie et pays. « European Commission » affiché « Commission européenne ».
+- **Monde** : les pastilles de pays (Canada, États-Unis, Royaume-Uni) passent dans la même rangée ; pas de rangée de catégories (catégories hétérogènes entre sources).
+- **France** : pas de rangée pays (RappelConso ne couvre que la France).
+- Tests : `tests/pays.test.js`. Essai dans Chrome avec les données publiées : France 901 alertes signalées, France + Jouets 194, fabriqué en Chine 2 400, Royaume-Uni 137.
 
 ---
 

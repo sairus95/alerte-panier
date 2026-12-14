@@ -1898,10 +1898,14 @@ var AP = (function () {
   }
   function euText(a) { return norm([a.p, a.b, a.n, a.m, a.cat, a.sc, a.lot, (a.g || []).join(' '), (a.r || []).join(' '), a.nc, a.co, a.cl, a.src === 'rasff' ? 'rasff alimentaire' : '', (a.web || []).join(' ')].join(' ')); }
   // Recherche (marque, produit, modèle, code-barres, lot, pays…) et catégorie ; plus récentes d'abord.
-  function euFilter(data, q, cat) {
+  /* Pays d'une alerte européenne : « nc » = pays qui l'a signalée (toujours rempli), « co » = pays d'origine
+     du produit (fabrication, souvent la Chine). Valeurs en français, telles que publiées. */
+  function euCountry(a, mode) { return String((mode === 'co' ? a.co : a.nc) || '').trim(); }
+  function euFilter(data, q, cat, pays, mode) {
     var n = norm(q), words = n ? n.split(' ') : [];
     return ((data && data.alerts) || []).filter(function (a) {
       if (cat && a.cat !== cat) return false;
+      if (pays && euCountry(a, mode) !== pays) return false;
       if (!words.length) return true;
       var t = euText(a);
       return words.every(function (w) { return t.indexOf(w) >= 0; });
@@ -1911,6 +1915,20 @@ var AP = (function () {
     var c = {};
     ((data && data.alerts) || []).forEach(function (a) { if (a.cat) c[a.cat] = (c[a.cat] || 0) + 1; });
     return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
+  }
+  // Sous-menu « pays » de l'onglet Europe : [valeur, libellé, nombre]. France d'abord, puis du plus fréquent
+  // au moins fréquent ; « Inconnu » en dernier. Le nombre tient compte de la catégorie choisie.
+  var EU_PAYS_LABEL = { 'European Commission': 'Commission européenne' };
+  function euPays(data, mode, cat) {
+    var c = {};
+    ((data && data.alerts) || []).forEach(function (a) {
+      if (cat && a.cat !== cat) return;
+      var k = euCountry(a, mode); if (k) c[k] = (c[k] || 0) + 1;
+    });
+    var rank = function (k) { return k === 'France' ? 0 : /^inconnu$/i.test(k) ? 2 : 1; };
+    return Object.keys(c).sort(function (a, b) {
+      return rank(a) - rank(b) || c[b] - c[a] || a.localeCompare(b, 'fr');
+    }).map(function (k) { return [k, EU_PAYS_LABEL[k] || k, c[k]]; });
   }
   // Alertes européennes portant le code-barres d'un produit suivi, pas encore signalées à l'utilisateur.
   function euProductHits(data, products, alerted) {
@@ -2277,7 +2295,7 @@ var AP = (function () {
     MONDE_DATA_URL: MONDE_DATA_URL, MONDE_FILE: MONDE_FILE, PAYS: PAYS, loadMonde: loadMonde, mondeRoute: mondeRoute, mondeFilter: mondeFilter,
     mondeByCode: mondeByCode, mondePays: mondePays, mondeProductHits: mondeProductHits,
     euRoute: euRoute, euByCode: euByCode, euFilter: euFilter,
-    euCats: euCats, euProductHits: euProductHits,
+    euCats: euCats, euPays: euPays, euCountry: euCountry, euProductHits: euProductHits,
     API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,
     norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,
     query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate, frDate: frDate,

@@ -79,6 +79,10 @@ button.hero-num{border:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color
 .chips.scroll{overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding-left:16px;padding-right:16px}
 .chips.scroll::-webkit-scrollbar{display:none}
 .chips.wrap{flex-wrap:wrap}
+.chips.pays{padding-bottom:6px}
+.chips .chip-lbl{flex:none;align-self:center;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,#6b6f78);padding-right:2px}
+.chips .chip.mode{flex:none;border-style:dashed}
+.chips .chip small{opacity:.7;font-weight:600;margin-left:3px}
 .chip{flex:none;min-height:40px;padding:8px 14px;border-radius:99px;border:1.5px solid var(--line);background:var(--card);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 

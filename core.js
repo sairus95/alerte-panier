@@ -540,7 +540,7 @@ var AP = (function () {
     'montant|paiement|ticket|caisse|caissier|caissiere|hotesse|merci|bienvenue|siret|siren|rcs|naf|ape|tel|telephone|fax|www|' +
     'fidelite|cagnotte|points?|remises?|reduction|avantages?|economisez|economie|bon d achat|articles?|nombre|transaction|' +
     'autorisation|contrat|debit|credit|sans contact|magasin|horaires|ouvert|duplicata|client|solde|avoir|garantie|echange|' +
-    'conservez|avenue|av|rue|bd|boulevard|place|route|chemin|zac|za|zi|cedex|centre commercial|sa au capital|capital)\\b');
+    'conservez|market|supermarche|hypermarche|avenue|av|rue|bd|boulevard|place|route|chemin|zac|za|zi|cedex|centre commercial|sa au capital|capital)\\b');
 
   function words(s) {
     return norm(s).replace(/(\d)([a-z])/g, '$1 $2').replace(/([a-z])(\d)/g, '$1 $2').split(' ');
@@ -550,6 +550,7 @@ var AP = (function () {
     var out = [];
     words(line).forEach(function (w) {
       if (!w || /^\d+$/.test(w)) return;
+      if (/^[oitlzsb]{1,2}(cl|ml|kg)$/.test(w)) return; // 1.17.1 : « TOCL » = 70CL mal lu
       var t = ABBR[w] || w;
       if (STOP[t] || (t.length < 3 && !ABBR[w])) return;
       if (out.indexOf(t) < 0) out.push(t);
@@ -594,7 +595,20 @@ var AP = (function () {
     }
     return d + (a.length - i) + (b.length - j) <= 1;
   }
-  function tokTicket(t, x) { return tokMatch(t, x) || abbrevOf(t, x) || oneTypo(t, x); }
+  /* 1.17.1 : deux lettres de même forme mal lues dans un mot de 6 lettres ou plus (« BACAROT » → bacardi :
+     d lu o, i lu t), police étroite des caisses. Seules ces paires comptent, la première lettre doit être juste. */
+  var LOOKALIKE = { do: 1, oq: 1, co: 1, cg: 1, ef: 1, il: 1, it: 1, ft: 1, uv: 1, hn: 1, mn: 1, bh: 1, pr: 1 }; // paires en ordre alphabétique
+  function lookAlike(a, b) {
+    if (a.length < 6 || a.length !== b.length || a.charAt(0) !== b.charAt(0)) return false;
+    var d = 0;
+    for (var i = 1; i < a.length; i++) {
+      var p = a.charAt(i), q = b.charAt(i);
+      if (p === q) continue;
+      if (!LOOKALIKE[p < q ? p + q : q + p] || ++d > 2) return false;
+    }
+    return d > 0;
+  }
+  function tokTicket(t, x) { return tokMatch(t, x) || abbrevOf(t, x) || oneTypo(t, x) || lookAlike(t, x); }
   function lineScore(toks, rt) {
     if (!toks.length) return null;
     var tot = 0, got = 0, brandHit = false;
@@ -660,13 +674,31 @@ var AP = (function () {
   // 1.15.1 : décidé sur les lignes de produits (celles qui portaient un prix) quand il y en a au moins 3 : un ticket
   // en minuscules (Lidl : « Steak haché 15% MG ») avec un en-tête et un pied en majuscules n'est pas en majuscules.
   // Une ligne compte si elle a un mot de 4 majuscules ou plus et au moins autant de majuscules que de minuscules.
-  function capsTicket(raw, priced) {
+  // 1.17.1 : liste des produits repérée (bornée par l'en-tête des colonnes) : 2 lignes suffisent (petit ticket).
+  function capsTicket(raw, priced, bounded) {
     var cand = priced ? raw.filter(function (s) { return priced[s]; }) : [];
     if (cand.length < 3) cand = raw;
     var n = cand.filter(function (s) {
       return /(^|[^A-Za-zÀ-ÿ])[A-ZÀ-ÖØ-Þ]{4,}/.test(s) && capsLetters(s) >= (s.match(/[a-zß-öø-ÿ]/g) || []).length;
     }).length;
-    return n >= 3 && n >= cand.length * 0.6;
+    return n >= (bounded ? Math.min(3, Math.max(2, cand.length)) : 3) && n >= cand.length * 0.6;
+  }
+  /* 1.17.1 : liste des produits = entre l'en-tête des colonnes (« TVA DESCRIPTION QTE x P.U. MONTANT TTC »)
+     et la première ligne de total ou de paiement (« TOTAL ALIMENTAIRE », « 2 ARTICLE(S) TOTAL A PAYER ») qui suit
+     un produit. Tout ce qui est en dessous (paiement, TVA, garantie, facture, QR code) est ignoré.
+     Rend [début, fin, bornée par l'en-tête]. Sans ligne de total, le ticket entier (ancienne règle). */
+  var TICKET_HEAD = /\b(descri\w*|designation|libelle|qte|quantite|montant ttc)\b/;
+  var TICKET_END = /^(\S{1,3} )?(total|sous total ttc|a payer|net a payer)\b|\b(a payer|pay[ae]r|total ttc|total alimentaire|nombre d articles|\d+ articles?|articles? \d+)\b/;
+  function ticketZone(raw, priced) {
+    var start = 0, head = false, end = raw.length, i, seen = false;
+    for (i = 0; i < raw.length; i++) {
+      var n = norm(raw[i]);
+      if (!head && !seen && TICKET_HEAD.test(n) && !priced[raw[i]]) { start = i + 1; head = true; continue; }
+      if (seen && TICKET_END.test(n)) { end = i; break; }
+      if (priced[raw[i]] || (head && /[A-Za-zÀ-ÿ]{3}/.test(raw[i]))) seen = true;
+    }
+    if (end === raw.length && !head) return [0, raw.length, false];
+    return [start, end, head];
   }
   function capsRun(s) {
     var best = [], bestN = 0, cur = [], curN = 0;
@@ -728,8 +760,13 @@ var AP = (function () {
   /* Lettres prises pour des chiffres au milieu d'un mot (« CH0COLAT », « B1O », « 0EUFS ») : remises en lettres.
      Les quantités (« 250G », « 6X1,5L », « 5%MG ») ne sont pas touchées : le chiffre doit être entouré de lettres. */
   var OCR_DIGIT = { '0': 'O', '1': 'I', '5': 'S', '8': 'B' };
+  /* 1.17.1 : quantité dont les chiffres sont lus comme des lettres (« T0CL » pour 70CL, « 5OOG » pour 500G) :
+     un mot fait de chiffres et de lettres de même forme, terminé par une unité, avec au moins un vrai chiffre. */
+  var OCR_LETTER = { O: '0', o: '0', T: '7', I: '1', l: '1', S: '5', B: '8', Z: '2' };
   function ocrFix(s) {
     return String(s || '')
+      .replace(/(^|\s)(?=[0-9OoTIlSBZ]*\d)([0-9OoTIlSBZ]{1,4})(CL|ML|KG|G|L|cl|ml|kg|g)(?=\s|$)/g,
+        function (m, sp, q, u) { return sp + q.replace(/[OoTIlSBZ]/g, function (c) { return OCR_LETTER[c]; }) + u; })
       .replace(/([A-Za-zÀ-ÿ])([0158])(?=[A-Za-zÀ-ÿ])/g, function (m, a, d) { return a + OCR_DIGIT[d]; })
       .replace(/(^|\s)0(?=[A-Za-zÀ-ÿ]{3})/g, '$1O');
   }
@@ -737,9 +774,18 @@ var AP = (function () {
      retirés, puis tout ce qui suit le prix. */
   function ocrLine(s) {
     var t = String(s || '').replace(/^\s*(\S{1,2}\s{2,})+(?=\S{2})/, '').replace(/(\s{2,}\S{1,2})+\s*$/, '');
+    // 1.17.1 : colonne du prix mal lue (« BACARDI 97088    :    « Ma.65e ») : après un libellé d'au moins 4 lettres,
+    // un écart de 4 espaces ou plus suivi de centimes (« .65 », « 3.196 » pour 3.19€) marque le début de la colonne des prix.
+    var re = /\s{4,}/g, g;
+    while ((g = re.exec(t))) {
+      var head = t.slice(0, g.index), rest = t.slice(g.index + g[0].length);
+      if ((head.match(/[A-Za-zÀ-ÿ]/g) || []).length < 4) continue;
+      if (/[.,:]\s?\d{2}/.test(rest) && !/[A-Za-zÀ-ÿ]{4}/.test(rest)) { t = head; break; }
+    }
     t = ocrFix(t.replace(/\s+/g, ' ').trim());
     // Premier prix après au moins 4 lettres : la suite (taux de TVA, code, débris) est retirée.
-    var m = t.match(/^(.*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?)\s+-?\d{1,4}\s?[.,]\s?\d{2}(?![\dA-Za-zÀ-ÿ%])(\s*(€|eur|e)\b)?.*$/i);
+    // « 3.196 » en fin de ligne : 3.19 suivi du symbole € lu comme un 6.
+    var m = t.match(/^(.*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?[A-Za-zÀ-ÿ].*?)\s+-?\d{1,4}\s?[.,]\s?\d{2}(?:6$)?(?![\dA-Za-zÀ-ÿ%])(\s*(€|eur|e)\b)?.*$/i);
     if (m && !/\d\s?[.,]\s?\d{2}\s*$/.test(m[1])) t = m[1];
     return t.trim();
   }
@@ -770,17 +816,21 @@ var AP = (function () {
       date = y + '-' + String(+m[2]).padStart(2, '0') + '-' + String(+m[1]).padStart(2, '0');
       return true;
     });
-    var caps = capsTicket(raw, priced);
+    var zone = ticketZone(raw, priced);
+    var caps = capsTicket(raw.slice(zone[0], zone[1]), priced, zone[2]);
     raw.forEach(function (s, idx) {
+      if (idx < zone[0] || idx >= zone[1]) return; // 1.17.1 : en-tête et pied du ticket
       var n = ' ' + norm(s) + ' ';
       if (idx === storeLine && ticketTokens(s).length <= 3 && !priced[s] && !/\d[.,]\d{2}/.test(s)) return; // en-tête mal lu
       if (JUNK.test(n)) return;
-      if (/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\b\d{1,2}[:h]\d{2}\b|\b\d{5}\b/.test(s)) return; // date, heure, code postal
+      if (/\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}|\b([01]?\d|2[0-3])[:hH][0-5]\d\b/.test(s)) return; // date, heure (« 37:88 » n'en est pas une)
+      // Code postal : seulement hors de la liste des produits (« 37.5% » lu « 97088 » dans un libellé).
+      if (!zone[2] && /\b\d{5}\b/.test(s)) return;
       // Ligne d'en-tête qui ne contient que le nom de l'enseigne (« CARREFOUR MARKET »).
       if (store && soldAt({ distrib: s }, store) && ticketTokens(s).length <= 3 && !priced[s] && !/\d[.,]\d{2}/.test(s)) return;
       var clean = caps ? capsRun(s) : s;
       if (caps) clean = clean.replace(/(^|\s)[.,](?=\s|$)/g, ' ');
-      clean = stripPrices(clean.replace(/[|_~=*#©®°“”"«»;]+/g, ' ').replace(/\s+/g, ' ').trim())
+      clean = stripPrices(clean.replace(/[|_~=*+#©®°“”"«»;]+/g, ' ').replace(/\s+/g, ' ').trim())
         .replace(/^\s*\d+\s*[x*]\s+/i, '')                                            // « 2 x » en début de ligne
         .replace(/([A-ZÀ-Þa-zß-ÿ])\.(?=[A-ZÀ-Þa-zß-ÿ])/g, '$1 ')                     // LAIT.FEUIL.MOUS -> LAIT FEUIL MOUS
         .replace(/\s+/g, ' ').trim();

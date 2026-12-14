@@ -129,3 +129,46 @@ test('ticket en minuscules (Lidl) avec en-tête en majuscules : libellés gardé
   assert.strictEqual(AP.ticketParse('IIDI   |\nBIENVENUE\nSteak haché 15% MG  5,33 A').store, 'lidl');
   assert.strictEqual(AP.ticketParse('C0RA\nPAIN DE MIE 1,10').store, 'cora');
 });
+
+// 1.17.1 : vrai ticket Carrefour Market (photo de l'utilisateur du 14/12/2026, 2 articles, papier froissé,
+// filigrane « Papier garanti sans phénol » au dos). Textes bruts de Tesseract.js 5.1.1, photo entière et recadrée.
+test('vrai ticket Carrefour Market : seuls les produits, entre l’en-tête des colonnes et le total', () => {
+  ['vrai-carrefour-market.txt', 'vrai-carrefour-market-recadre.txt'].forEach((f) => {
+    const p = AP.ticketParse(read('tests/fixtures/ocr/' + f));
+    assert.strictEqual(p.store, 'carrefour', f);
+    assert.strictEqual(p.date, '2026-12-14', f);
+    assert.strictEqual(p.lines.length, 2, f + ' : ' + JSON.stringify(p.lines));
+    assert.ok(/URAPPY CHI/.test(p.lines[0]), f + ' : ' + p.lines[0]);
+    assert.ok(/BACAR/.test(p.lines[1]), f + ' : ' + p.lines[1]);   // « 37.5% » lu « 97088 » ou « 37:88 » : ligne gardée
+  });
+});
+
+test('colonne des prix mal lue, heure en majuscules, quantité lue en lettres', () => {
+  assert.strictEqual(AP.ocrLine('7 T0CL BACARDI 97088    :       « Ma.65e'), '7 70CL BACARDI 97088');
+  assert.strictEqual(AP.ocrLine('| *1800 BE URAPPY CHI                      3.196'), '| *1800 BE URAPPY CHI');
+  assert.strictEqual(AP.ocrLine('*190G BE URAPPY CHI 3.196'), '*190G BE URAPPY CHI');   // € lu « 6 »
+  assert.strictEqual(AP.ocrLine('CAFE MOULU    ARABICA     0,72 B'), 'CAFE MOULU ARABICA');  // écart dans le libellé gardé
+  assert.strictEqual(AP.ocrFix('T0CL 5OOG SOL BIO 1L'), '70CL 500G SOL BIO 1L');
+  assert.deepStrictEqual(plain(AP.ticketTokens('7 TOCL BaCAROI 37:687 R- WL65')), ['bacaroi']);
+  assert.deepStrictEqual(plain(AP.ticketParse('Dimanche de 8H30 à 12H30\nBACARDI 37:88 17,65').lines), ['BACARDI 37:88']);
+});
+
+test('lettres de même forme mal lues (« BACAROT » → bacardi), sans confondre des produits différents', () => {
+  assert.ok(AP.tokTicket('bacarot', 'bacardi'));
+  assert.ok(AP.tokTicket('bacaroi', 'bacardi'));
+  const W = ('fromage poulet jambon saucisson saucisse chocolat biscuit yaourt camembert emmental beurre farine cereales tomate ' +
+    'carotte salade lardons fumees allumettes bacardi saumon sardine crevette moules huitres steak hache canard lapin vanille ' +
+    'fraise framboise cerise abricot banane orange citron noisette amande pistache spaghetti lasagne raviolis quiche brioche ' +
+    'croissant baguette confiture compote moutarde ketchup vinaigre lentilles haricots legumes sorbet cookies galettes crepes ' +
+    'limonade chevre brebis roquefort reblochon raclette mozzarella parmesan cheddar rillettes terrine chorizo merguez boudin').split(' ');
+  W.forEach((a) => W.forEach((b) => { if (a !== b) assert.ok(!AP.tokTicket(a, b), a + ' ≠ ' + b); }));
+});
+
+test('ligne Bacardi du vrai ticket face à une fiche de rappel : « possible », jamais certain', () => {
+  const R = (id, title, brand) => ({ id, title, brand, models: '', gtins: [], distrib: 'Carrefour Market', date: '2026-12-10' });
+  const recs = [R('bac', 'Rhum Bacardi Carta Blanca 37,5 % 70 cl', 'Bacardi'), R('bacon', 'Bacon fumé', 'Herta')];
+  ['70CL BACARDI 97088', '7001 BACAROT 37:88', '7 TOCL BaCAROI 37:687 R- WL65'].forEach((line) => {
+    const t = { id: 't', date: '2026-12-14', store: 'carrefour', lines: ['1800 BE URAPPY CHI', line], dismissed: [] };
+    assert.deepStrictEqual(plain(AP.ticketMatches(t, recs).map((m) => [m.r.id, m.level])), [['bac', 'possible']], line);
+  });
+});

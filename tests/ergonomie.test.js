@@ -9,7 +9,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 test('onglet Santé (ANSM) retiré de l’application, des données et de l’APK', () => {
   const html = read('index.html'), app = read('app.js'), core = read('core.js');
-  assert.deepStrictEqual(Array.from(html.matchAll(/data-zone="([a-z]+)"/g), (m) => m[1]), ['fr', 'eu']);
+  assert.deepStrictEqual(Array.from(html.matchAll(/data-zone="([a-z]+)"/g), (m) => m[1]), ['fr', 'eu', 'monde']); // onglet Monde ajouté en 1.16.0
   assert.ok(!/ansm/i.test(html), 'plus de lien ni de mention de l’ANSM dans l’interface');
   assert.ok(!/loadSante|renderSante|santeFilter|ansm-/.test(app + core), 'plus de code pour l’onglet Santé');
   assert.ok(!fs.existsSync(path.join(root, 'scripts', 'ansm.js')) && !fs.existsSync(path.join(root, 'scripts', 'build-ansm.js')));

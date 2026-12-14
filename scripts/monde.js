@@ -4,7 +4,12 @@
      français, Licence du gouvernement ouvert – Canada ;
    - États-Unis : FDA (openFDA, rapports de rappel des aliments et des médicaments, domaine public) et CPSC
      (produits de consommation, API Recalls, domaine public) ;
-   - Royaume-Uni : Food Standards Agency (alertes alimentaires et allergènes, Open Government Licence v3).
+   - Royaume-Uni : Food Standards Agency (alertes alimentaires et allergènes, Open Government Licence v3) ;
+   - Australie : FSANZ (rappels alimentaires, pages des rappels) et ACCC / Product Safety Australia (rappels de
+     produits, flux RSS), Creative Commons Attribution 4.0 ;
+   - Nouvelle-Zélande : MPI / New Zealand Food Safety (rappels alimentaires, pages des rappels), CC BY 4.0.
+   Ces trois dernières sources n'ont pas d'API : on lit leurs pages publiques (sans contourner aucune protection),
+   on garde d'un jour à l'autre les rappels déjà lus et on ne télécharge que les nouveaux.
    Suisse (Recallswiss), Belgique (AFSCA) et OCDE (GlobalRecalls) n'offrent pas d'accès ouvert aux données :
    l'application renvoie vers leurs sites (LIENS).
    Chaque alerte : { id, src, pays, d (date AAAA-MM-JJ), t (titre), p (produit), b (marque ou entreprise),
@@ -20,7 +25,13 @@ const SOURCES = {
   'us-cpsc': { pays: 'US', nom: 'États-Unis', autorite: 'CPSC (Consumer Product Safety Commission)', licence: 'Domaine public',
     portail: 'https://www.cpsc.gov/Recalls' },
   uk: { pays: 'GB', nom: 'Royaume-Uni', autorite: 'Food Standards Agency', licence: 'Open Government Licence v3.0',
-    portail: 'https://www.food.gov.uk/news-alerts/search/alerts' }
+    portail: 'https://www.food.gov.uk/news-alerts/search/alerts' },
+  'au-fsanz': { pays: 'AU', nom: 'Australie', autorite: 'FSANZ (Food Standards Australia New Zealand)', licence: 'CC BY 4.0 — Food Standards Australia New Zealand',
+    portail: 'https://www.foodstandards.gov.au/food-recalls/alerts' },
+  'au-accc': { pays: 'AU', nom: 'Australie', autorite: 'ACCC — Product Safety Australia', licence: 'CC BY 4.0 — Source : ACCC © Commonwealth of Australia',
+    portail: 'https://www.productsafety.gov.au/recalls' },
+  nz: { pays: 'NZ', nom: 'Nouvelle-Zélande', autorite: 'New Zealand Food Safety (MPI)', licence: 'CC BY 4.0 — Source : Ministry for Primary Industries',
+    portail: 'https://www.mpi.govt.nz/food-safety-home/food-recalls-and-complaints/recalled-food-products' }
 };
 // Sources sans données ouvertes : lien vers le site officiel seulement.
 const LIENS = [
@@ -33,7 +44,12 @@ const URLS = {
   caEn: 'https://recalls-rappels.canada.ca/sites/default/files/opendata-donneesouvertes/HCRSAMOpenData.json',
   fda: (kind, from, to, skip) => 'https://api.fda.gov/' + kind + '/enforcement.json?search=report_date:[' + from + '+TO+' + to + ']&sort=report_date:desc&limit=1000&skip=' + skip,
   cpsc: (from) => 'https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart=' + from,
-  fsa: (from) => 'https://data.food.gov.uk/food-alerts/id?since=' + from + 'T00:00:00Z&_limit=1000'
+  fsa: (from) => 'https://data.food.gov.uk/food-alerts/id?since=' + from + 'T00:00:00Z&_limit=1000',
+  fsanzList: (page) => 'https://www.foodstandards.gov.au/food-recalls/recall-alert' + (page ? '?page=' + page : ''),
+  fsanzBase: 'https://www.foodstandards.gov.au',
+  accc: (page) => 'https://www.productsafety.gov.au/rss/recalls.xml' + (page ? '?page=' + page : ''),
+  nzList: 'https://www.mpi.govt.nz/food-safety-home/food-recalls-and-complaints/recalled-food-products',
+  nzBase: 'https://www.mpi.govt.nz'
 };
 
 /* ---------- Outils ---------- */
@@ -189,7 +205,226 @@ async function fetchFsa(getJSON, opts) {
   return j.items.map(compactFsa).filter((a) => a.id !== 'UK-' && a.t && a.d);
 }
 
-const FETCHERS = { ca: fetchCanada, 'us-fda': fetchFda, 'us-cpsc': fetchCpsc, uk: fetchFsa };
+/* ---------- Pages HTML et flux RSS (Australie, Nouvelle-Zélande) ---------- */
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', ndash: '–', mdash: '—', hellip: '…', eacute: 'é', egrave: 'è', deg: '°', reg: '®', trade: '™', copy: '©', bull: '•', middot: '·' };
+function decode(s) {
+  return String(s == null ? '' : s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n ? String.fromCodePoint(n) : ''; }
+    return ENT[e.toLowerCase()] != null ? ENT[e.toLowerCase()] : m;
+  });
+}
+// HTML → lignes de texte (une par bloc : titre, paragraphe, élément de liste, cellule).
+function htmlLines(html) {
+  const t = String(html || '')
+    .replace(/<(script|style|noscript|svg|nav|header|footer)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?(p|div|li|ul|ol|h[1-6]|dt|dd|dl|tr|td|th|table|section|article|summary|details|figcaption|blockquote)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ');
+  return decode(t).split('\n').map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim()).filter(Boolean);
+}
+const htmlText = (html) => htmlLines(html).join(' ');
+// Rubriques d'une page : une ligne qui EST un intitulé connu (éventuellement suivi de « : » et d'une valeur)
+// ouvre la rubrique ; les lignes suivantes s'y ajoutent jusqu'à l'intitulé suivant.
+function sections(lines, labels) {
+  const out = {}; let cur = null;
+  lines.forEach((l) => {
+    for (const k of Object.keys(labels)) {
+      const m = labels[k].exec(l);
+      const after = m ? l.slice(m[0].length) : '';
+      // Intitulé : la ligne entière, « Intitulé : valeur », ou une ligne courte sans point final (« What to do if you bought the products »).
+      if (m && (!after || /^\s*:/.test(after) || (l.length <= 70 && !/[.!:;,]$/.test(l) && !/:/.test(after)))) {
+        cur = k; const rest = /^\s*:/.test(after) ? after.replace(/^\s*:\s*/, '') : '';
+        if (k[0] !== '_' && out[k] == null) out[k] = rest ? [rest] : [];
+        else if (k[0] === '_') cur = null;
+        return;
+      }
+    }
+    if (cur && out[cur]) out[cur].push(l);
+  });
+  const res = {};
+  Object.keys(out).forEach((k) => { res[k] = out[k].join(' ').trim(); });
+  return res;
+}
+function meta(html, names) {
+  for (const n of names) {
+    const re1 = new RegExp('<meta[^>]+(?:property|name|itemprop)=["\']' + n + '["\'][^>]*content=["\']([^"\']*)["\']', 'i');
+    const re2 = new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name|itemprop)=["\']' + n + '["\']', 'i');
+    const m = re1.exec(html) || re2.exec(html);
+    if (m && m[1].trim()) return decode(m[1]).trim();
+  }
+  return '';
+}
+const MOIS_EN = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+function dayText(s) { // « 25 November 2026 », « 02.12.26 », « Wed, 10 Dec 2026 10:00:00 +1100 », ISO
+  s = String(s || '');
+  let m = /(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = /\b(\d{1,2})\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.?\s+(20\d\d)\b/i.exec(s);
+  if (m) {
+    const k = Object.keys(MOIS_EN).find((x) => x.startsWith(m[2].toLowerCase().slice(0, 3)));
+    return m[3] + '-' + String(MOIS_EN[k]).padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  }
+  m = /\b(\d{2})\.(\d{2})\.(\d{2})\b/.exec(s);
+  if (m) return '20' + m[3] + '-' + m[2] + '-' + m[1];
+  return '';
+}
+function tag(x, name) {
+  const m = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + name + '>', 'i').exec(x);
+  if (!m) return '';
+  return m[1].replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1').trim();
+}
+function rssItems(xml) {
+  return String(xml || '').split(/<item[\s>]/i).slice(1).map((x) => {
+    const cats = []; x.replace(/<category[^>]*>([\s\S]*?)<\/category>/gi, (m, c) => { c = decode(c.replace(/<!\[CDATA\[|\]\]>/g, '')).trim(); if (c) cats.push(c); return m; });
+    return { title: decode(tag(x, 'title')), link: decode(tag(x, 'link')).trim(), guid: decode(tag(x, 'guid')).trim(), pubDate: tag(x, 'pubDate'),
+      creator: decode(tag(x, 'dc:creator')), description: decode(tag(x, 'description')), cats };
+  });
+}
+const slugOf = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// Liens d'une page de liste, dans l'ordre (les plus récents d'abord), sans doublon.
+function linksIn(html, re, base) {
+  const out = [];
+  String(html || '').replace(re, (m, href) => {
+    const u = href.startsWith('http') ? href : base + href;
+    const clean = u.replace(/[?#].*$/, '').replace(/\/+$/, '');
+    if (out.indexOf(clean) < 0) out.push(clean);
+    return m;
+  });
+  return out;
+}
+
+/* ---------- Australie : FSANZ (aliments) ---------- */
+const FSANZ_LABELS = {
+  sum: /^recall summary/i, p: /^product(?:\(s\))?(?: name)?/i, b: /^(?:business|recalling (?:firm|business)|supplier)/i,
+  sold: /^distributed in/i, cl: /^recall reason/i, lot: /^date marking(?:\(s\)|s)?/i, pb: /^problem/i,
+  hz: /^food safety hazard/i, act: /^what to do/i, _fin: /^(?:further information|recall notice|related|share this|subscribe)/i
+};
+function compactFsanzPage(html, url) {
+  const lines = htmlLines(html), f = sections(lines, FSANZ_LABELS), text = lines.join(' ');
+  const pub = meta(html, ['article:published_time', 'dcterms.date', 'dcterms.created']) || (/recall published\s+([^.\n]{6,30})/i.exec(text) || [])[1];
+  const title = meta(html, ['og:title']) || (/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html) || [])[1] || '';
+  return {
+    id: 'AU-FSANZ-' + slugOf(url), src: 'au-fsanz', pays: 'AU', lang: 'en',
+    d: dayText(pub), t: clip(htmlText(title).replace(/\s*\|\s*Food Standards.*$/i, ''), 200), p: clip(f.p, 200), b: clip(f.b, 80),
+    r: clip([f.pb, f.hz].filter(Boolean).join(' — ') || f.sum, 300), cat: 'Alimentation', cl: clip(f.cl, 40),
+    g: codesIn(text), lot: clip(f.lot, 200), act: clip(f.act, 300), sold: clip(f.sold, 160), u: url
+  };
+}
+async function fetchFsanz(getJSON, opts, prev) {
+  if (!opts.getText) throw new Error('lecture des pages indisponible');
+  const min = iso(since(opts.now, opts.months)), known = new Map(prev.map((a) => [a.u, a])), out = [];
+  let fetched = 0, stop = false, seen = 0;
+  for (let page = 0; page < (opts.fsanzPages || 12) && !stop; page++) {
+    const html = await opts.getText(URLS.fsanzList(page));
+    const links = linksIn(html, /href=["']((?:https:\/\/www\.foodstandards\.gov\.au)?\/food-recalls\/recall-alert\/[a-z0-9][a-z0-9-]*)["']/gi, URLS.fsanzBase);
+    if (!links.length) { if (page === 0) throw new Error('FSANZ : aucune fiche dans la liste'); break; }
+    for (const u of links) {
+      seen++;
+      let a = known.get(u);
+      if (!a) {
+        if (fetched >= (opts.pageMax || 80)) { stop = true; break; }
+        await pause(opts.pauseMs != null ? opts.pauseMs : 300);
+        try { a = compactFsanzPage(await opts.getText(u), u); fetched++; }
+        catch (e) { opts.log('FSANZ : page illisible ' + u + ' (' + e.message + ')'); continue; }
+      }
+      if (a.d && a.d < min) { stop = true; break; } // liste du plus récent au plus ancien
+      if (a.d && a.t) out.push(a);
+    }
+  }
+  if (!seen) throw new Error('FSANZ : liste vide');
+  return out;
+}
+
+/* ---------- Australie : ACCC / Product Safety Australia (produits de consommation) ---------- */
+const ACCC_LABELS = {
+  p: /^(?:product description|description)/i, id: /^(?:product identifiers?|identifying features|identification|batch(?: number)?s?|model(?: number)?s?)/i,
+  pb: /^(?:what are the defects\??|defect|reason(?: for (?:the )?recall)?|what is the (?:defect|problem)\??)/i,
+  hz: /^(?:what are the hazards\??|hazards?)/i, act: /^(?:what should consumers do\??|what consumers should do|consumers should)/i,
+  sold: /^(?:traders who sold this product|where (?:the )?products? (?:was|were) sold|where sold|retailers?)/i,
+  dates: /^dates? available for sale/i, b: /^(?:supplier|recalling (?:firm|company))/i,
+  _fin: /^(?:contact|for more information|supplier contact|images?|product (?:image|photo)s?|published)/i
+};
+function compactAccc(it) {
+  const lines = htmlLines(it.description), f = sections(lines, ACCC_LABELS), text = lines.join(' ');
+  const parts = it.title.split(/\s+[—–-]\s+/);
+  const firm = f.b || (parts.length > 1 ? parts[0] : '') || it.creator;
+  const key = (/(\d{4,})/.exec(it.guid) || [])[1] || slugOf(it.link || it.guid);
+  const u = /^https:\/\//.test(it.link) ? it.link : SOURCES['au-accc'].portail;
+  return {
+    id: 'AU-ACCC-' + key, src: 'au-accc', pays: 'AU', lang: 'en',
+    d: dayText(it.pubDate) || dayText((/published[:\s]+([^|]{6,30})/i.exec(text) || [])[1]),
+    t: clip(it.title, 200), p: clip(f.p, 200), b: clip(firm, 80),
+    r: clip([f.pb, f.hz].filter(Boolean).join(' — ') || (f.p ? '' : text), 300),
+    cat: clip(it.cats[0] || 'Produit de consommation', 80), cl: '',
+    g: codesIn(text), lot: clip(f.id, 200), act: clip(f.act, 300), sold: clip(f.sold, 160), u
+  };
+}
+async function fetchAccc(getJSON, opts, prev) {
+  if (!opts.getText) throw new Error('lecture des pages indisponible');
+  const min = iso(since(opts.now, opts.months)), got = new Map();
+  for (let page = 0; page < (opts.acccPages || 40); page++) {
+    const items = rssItems(await opts.getText(URLS.accc(page)));
+    if (!items.length) { if (page === 0) throw new Error('ACCC : flux vide'); break; }
+    let fresh = 0, old = 0;
+    items.forEach((it) => {
+      const a = compactAccc(it);
+      if (!a.d || !a.t) return;
+      if (a.d < min) { old++; return; }
+      if (!got.has(a.id)) { got.set(a.id, a); fresh++; }
+    });
+    if (!fresh || old) break; // page ignorée par le serveur (même contenu) ou 12 mois atteints
+    await pause(opts.pauseMs != null ? opts.pauseMs : 300);
+  }
+  // Le flux ne garde que les derniers rappels : on ajoute ceux déjà lus les jours précédents.
+  prev.forEach((a) => { if (!got.has(a.id) && a.d >= min) got.set(a.id, a); });
+  return Array.from(got.values());
+}
+
+/* ---------- Nouvelle-Zélande : MPI / New Zealand Food Safety (aliments) ---------- */
+const NZ_LABELS = {
+  p: /^(?:product information|products? details?|product identification|the products?)/i,
+  sold: /^where the products? (?:was|were|is|are) sold/i, act: /^what to do if you (?:bought|purchased|have)/i,
+  look: /^what the products? looks? like/i,
+  _fin: /^(?:what to do if you sold|who to contact|subscribe to food recalls|information on |related|last reviewed|was this page helpful)/i
+};
+function compactNzPage(html, url) {
+  const lines = htmlLines(html), f = sections(lines, NZ_LABELS), text = lines.join(' ');
+  const desc = meta(html, ['description', 'og:description']);
+  const pub = meta(html, ['published_at', 'meta-published_at', 'article:published_time', 'dcterms.date']) || dayText(desc) ||
+    (/last reviewed:?\s*([0-9.]{8})/i.exec(text) || [])[1] || '';
+  const title = meta(html, ['og:title']) || (/<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html) || [])[1] || '';
+  const lot = (f.p || '').split(/(?<=[.;])\s+/).filter((x) => /batch|best before|use by|date mark|lot\b|BB\b/i.test(x)).join(' ');
+  const t = htmlText(title).replace(/\s*\|\s*(?:NZ Government|MPI).*$/i, '');
+  return {
+    id: 'NZ-' + slugOf(url), src: 'nz', pays: 'NZ', lang: 'en',
+    d: dayText(pub), t: clip(t, 200), p: clip(f.p, 200), b: '',
+    r: clip(desc || (/recalled (?:due to|as|because)\s+(.+)$/i.exec(t) || [])[1], 300), cat: 'Alimentation', cl: '',
+    g: codesIn(text), lot: clip(lot, 200), act: clip(f.act, 300), sold: clip(f.sold, 160), u: url
+  };
+}
+async function fetchNz(getJSON, opts, prev) {
+  if (!opts.getText) throw new Error('lecture des pages indisponible');
+  const min = iso(since(opts.now, opts.months)), known = new Map(prev.map((a) => [a.u, a])), out = [];
+  const html = await opts.getText(URLS.nzList);
+  const links = linksIn(html, /href=["']((?:https:\/\/www\.mpi\.govt\.nz)?\/food-safety(?:-home)?\/food-recalls(?:-and-complaints)?\/recalled-food-products\/[a-z0-9][a-z0-9-]*\/?)["']/gi, URLS.nzBase);
+  if (!links.length) throw new Error('MPI : aucune fiche dans la liste');
+  let fetched = 0;
+  for (const u of links) {
+    let a = known.get(u);
+    if (!a) {
+      if (fetched >= (opts.pageMax || 80)) break;
+      await pause(opts.pauseMs != null ? opts.pauseMs : 300);
+      try { a = compactNzPage(await opts.getText(u), u); fetched++; }
+      catch (e) { opts.log('MPI : page illisible ' + u + ' (' + e.message + ')'); continue; }
+    }
+    if (a.d && a.d < min) break; // liste du plus récent au plus ancien
+    if (a.d && a.t) out.push(a);
+  }
+  return out;
+}
+
+const FETCHERS = { ca: fetchCanada, 'us-fda': fetchFda, 'us-cpsc': fetchCpsc, uk: fetchFsa, 'au-fsanz': fetchFsanz, 'au-accc': fetchAccc, nz: fetchNz };
 
 /* Construit le fichier à partir du précédent : une source injoignable garde ses données de la veille.
    Échoue seulement si aucune source n'a de données. */
@@ -199,7 +434,7 @@ async function build(getJSON, prev, opts) {
   const all = [], sources = {};
   for (const src of Object.keys(FETCHERS)) {
     try {
-      const list = await FETCHERS[src](getJSON, opts);
+      const list = await FETCHERS[src](getJSON, opts, prevOf(src));
       const seen = new Set();
       const uniq = list.filter((a) => !seen.has(a.id) && seen.add(a.id));
       uniq.forEach((a) => all.push(a));
@@ -217,4 +452,5 @@ async function build(getJSON, prev, opts) {
   return { v: 1, generated: new Date(opts.now).toISOString(), months: opts.months, sources, liens: LIENS, count: alerts.length, alerts };
 }
 
-module.exports = { MONTHS, SOURCES, LIENS, URLS, build, validGTIN, codesIn, pick, day, clip, compactCanada, compactFda, compactCpsc, compactFsa };
+module.exports = { MONTHS, SOURCES, LIENS, URLS, build, validGTIN, codesIn, pick, day, clip, compactCanada, compactFda, compactCpsc, compactFsa,
+  decode, htmlLines, sections, meta, dayText, rssItems, compactFsanzPage, compactAccc, compactNzPage };

@@ -2002,13 +2002,13 @@ var AP = (function () {
     return c.length === 8 ? c.slice(0, 4) + ' ' + c.slice(4) : c[0] + ' ' + c.slice(1, 7) + ' ' + c.slice(7);
   }
 
-  /* ---------- Rappels officiels hors UE : Canada, États-Unis, Royaume-Uni ----------
+  /* ---------- Rappels officiels hors UE : Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande ----------
      Données ouvertes des autorités (scripts/monde.js), converties chaque jour par donnees.yml. Présentées comme
      « rappelé au Canada / aux États-Unis / au Royaume-Uni », jamais comme un rappel français : un produit rappelé
      ailleurs n'est pas forcément vendu en France. Suisse, Belgique et OCDE : liens vers leurs sites (data.liens). */
   var MONDE_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/monde/alertes.json';
   var MONDE_FILE = 'monde/alertes.json';
-  var PAYS = { CA: 'Canada', US: 'États-Unis', GB: 'Royaume-Uni', CH: 'Suisse', BE: 'Belgique' };
+  var PAYS = { CA: 'Canada', US: 'États-Unis', GB: 'Royaume-Uni', AU: 'Australie', NZ: 'Nouvelle-Zélande', CH: 'Suisse', BE: 'Belgique' };
   function loadMonde(force) { return loadShared('monde', [MONDE_DATA_URL, MONDE_FILE], 'alerts', force, 'Liste des rappels hors UE'); }
   function mondeRoute(id) { return 'monde-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
   function mondeText(a) { return norm([a.t, a.p, a.b, a.r, a.cat, a.cl, a.lot, a.act, a.n, (a.g || []).join(' '), (a.al || []).join(' '), (a.co || []).join(' '), a.sold, PAYS[a.pays]].join(' ')); }

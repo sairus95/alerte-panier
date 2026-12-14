@@ -87,8 +87,8 @@ test('format compact par source, liens officiels, 12 derniers mois', async () =>
   assert.strictEqual(uk.cat, 'Alerte allergène');
   assert.deepStrictEqual(uk.al, ['Milk']);
   assert.strictEqual(uk.lot, 'L2345 Best before 20 December 2026');
-  assert.deepStrictEqual(Object.keys(r.sources), ['ca', 'us-fda', 'us-cpsc', 'uk']);
-  assert.ok(Object.values(r.sources).every((s) => s.fresh && s.autorite && s.licence));
+  assert.deepStrictEqual(Object.keys(r.sources), ['ca', 'us-fda', 'us-cpsc', 'uk', 'au-fsanz', 'au-accc', 'nz']);
+  assert.ok(['ca', 'us-fda', 'us-cpsc', 'uk'].every((k) => r.sources[k].fresh) && Object.values(r.sources).every((s) => s.autorite && s.licence));
   assert.deepStrictEqual(r.liens.map((l) => l.pays), ['CH', 'BE', 'MONDE']);
   assert.strictEqual(r.count, 6);
 });

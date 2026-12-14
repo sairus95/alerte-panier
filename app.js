@@ -673,11 +673,11 @@
     if (z !== 'fr' && S.weekOn) { S.weekOn = false; $('#heroWeek').setAttribute('aria-pressed', 'false'); }
     $$('#zone [data-zone]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.zone === z)));
     $('#q').placeholder = z === 'eu' ? 'Marque, produit, code-barres, pays, aliment…'
-      : z === 'monde' ? 'Produit, marque, code-barres (en anglais pour les États-Unis et le Royaume-Uni)…' : 'Marque, produit, numéro de lot…';
+      : z === 'monde' ? 'Produit, marque, code-barres (en anglais hors Canada)…' : 'Marque, produit, numéro de lot…';
     $('#storeBar').hidden = z !== 'fr';
     $('#listSrc').textContent = z === 'eu'
       ? 'Données : Commission européenne. Safety Gate (produits non alimentaires dangereux, licence CC0, chaque semaine) et RASFF (alertes alimentaires). Mise à jour chaque jour.'
-      : z === 'monde' ? 'Données : gouvernement du Canada (Licence du gouvernement ouvert – Canada), FDA et CPSC (États-Unis, domaine public), Food Standards Agency (Royaume-Uni, Open Government Licence v3.0). Mise à jour chaque jour.'
+      : z === 'monde' ? 'Données : gouvernement du Canada (Licence du gouvernement ouvert – Canada), FDA et CPSC (États-Unis, domaine public), Food Standards Agency (Royaume-Uni, Open Government Licence v3.0), FSANZ et ACCC © Commonwealth of Australia (Australie, CC BY 4.0), Ministry for Primary Industries (Nouvelle-Zélande, CC BY 4.0.0). Mise à jour chaque jour.'
       : 'Données : RappelConso (DGCCRF, DGAL, DGEC, DGPR). Application indépendante, non officielle.';
     renderCats();
     if (z === 'eu') { renderEU(); if (!S.eu || Date.now() - (S.euAt || 0) > 6 * 3600000) loadEU(false); }
@@ -731,10 +731,10 @@
     return AP.euByCode(S.eu, code);
   }
 
-  /* ---------- Monde : rappels officiels hors UE (Canada, États-Unis, Royaume-Uni) ----------
+  /* ---------- Monde : rappels officiels hors UE (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande) ----------
      Présentés comme « rappelé au Canada… », jamais comme un rappel français. Textes des États-Unis et du
      Royaume-Uni en anglais, tels que publiés (pas de traduction automatique d'une information de sécurité). */
-  const PAYS_DE = { CA: 'au Canada', US: 'aux États-Unis', GB: 'au Royaume-Uni' };
+  const PAYS_DE = { CA: 'au Canada', US: 'aux États-Unis', GB: 'au Royaume-Uni', AU: 'en Australie', NZ: 'en Nouvelle-Zélande' };
   const mondeTitle = (a) => a.t || a.p || 'Produit rappelé';
   async function loadMonde(force) {
     try {
@@ -755,6 +755,7 @@
     if (!S.monde) { try { const c = await AP.loadMonde(false); S.monde = c.data; S.mondeAt = c.at; S.mondeById = new Map(S.monde.alerts.map((a) => [AP.mondeRoute(a.id), a])); } catch (e) { return null; } }
     return AP.mondeByCode(S.monde, code);
   }
+  function mondeLic(a) { const s = (S.monde && S.monde.sources && S.monde.sources[a.src]) || {}; return s.licence || ''; }
   function mondeSrc(a) { const s = (S.monde && S.monde.sources && S.monde.sources[a.src]) || {}; return s.autorite || a.src; }
   function mondeCard(a) {
     const mine = (a.g || []).some((g) => myCodes().has(AP.stripZ(g)));
@@ -780,7 +781,7 @@
     const old = Object.keys(S.monde.sources || {}).filter((k) => S.monde.sources[k].fresh === false).map((k) => S.monde.sources[k].autorite);
     box.innerHTML = '<p class="muted eu-head">' + (filt ? items.length.toLocaleString('fr-FR') + ' résultat' + (items.length > 1 ? 's' : '') +
       (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.mondePays ? ' · ' + esc(AP.PAYS[S.mondePays] || S.mondePays) : '') + ' sur ' : 'Hors Union européenne, 12 derniers mois : ') +
-      total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' officiel' + (total > 1 ? 's' : '') + ' (Canada, États-Unis, Royaume-Uni). ' +
+      total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' officiel' + (total > 1 ? 's' : '') + ' (' + (AP.mondePays(S.monde).map((p) => p[1]).join(', ') || 'Canada, États-Unis, Royaume-Uni') + '). ' +
       'Un produit rappelé à l’étranger n’est pas forcément vendu en France.' + (old.length ? ' Données de la veille pour : ' + esc(old.join(', ')) + '.' : '') + '</p>' +
       (items.length ? items.slice(0, S.mondeShown).map(mondeCard).join('') : '<p class="empty">Aucun rappel ne correspond à cette recherche.</p>') +
       (items.length <= S.mondeShown ? linksHtml : '');
@@ -804,7 +805,7 @@
       '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd' + (x[2] ? ' lang="en"' : '') + '>' + esc(x[1]) + '</dd></div>').join('') + '</dl>' +
       ((a.g || []).length === 1 ? '<div class="acts-row">' + followBtn(a.g[0]) + '</div>' : '') +
       (url ? '<a class="btn ghost wide" href="' + esc(url) + '" target="_blank" rel="noopener">' + (a.src === 'us-fda' ? 'Registre des rappels de la FDA (chercher ' + esc(a.n || 'le numéro') + ')' : 'Avis officiel') + ' <svg class="ico s"><use href="#i-out"/></svg></a>' : '') +
-      '<p class="fine">Source : ' + esc(mondeSrc(a)) + '. En cas de symptômes ou d’accident, consultez un médecin. Urgence : 15 ou 112.</p></div>';
+      '<p class="fine">Source : ' + esc(mondeSrc(a)) + (mondeLic(a) ? ' (' + esc(mondeLic(a)) + ')' : '') + (a.pays === 'AU' || a.pays === 'NZ' ? ', texte extrait de l’avis officiel' : '') + '. En cas de symptômes ou d’accident, consultez un médecin. Urgence : 15 ou 112.</p></div>';
   }
 
   /* ---------- Vérification du lot ---------- */
@@ -1098,7 +1099,7 @@
     } else {
       const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
       box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
-        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + (S.monde ? ', ni aucun rappel récent au Canada, aux États-Unis ou au Royaume-Uni' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + '<div id="resNames"></div>' + followBtn(code));
+        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + (S.monde ? ', ni aucun rappel récent hors de l’Union européenne (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + '<div id="resNames"></div>' + followBtn(code));
     }
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // Rappels sans code-barres au nom proche : seulement si aucune fiche ne porte ce code.

@@ -110,7 +110,7 @@ function compactFda(o, kind) {
   const prod = o.product_description || '';
   return {
     id: 'US-FDA-' + n, src: 'us-fda', pays: 'US', lang: 'en',
-    d: day(o.report_date || o.recall_initiation_date), t: clip(prod, 200), p: clip(prod, 300),
+    d: day(o.report_date || o.recall_initiation_date), t: clip(prod, 140), p: prod.length > 140 ? clip(prod, 400) : '',
     b: clip(o.recalling_firm, 80), r: clip(o.reason_for_recall, 300),
     cat: kind === 'drug' ? 'Médicaments' : 'Alimentation', cl: clip(o.classification, 20),
     g: codesIn(prod + ' ' + (o.code_info || '') + ' ' + (o.more_code_info || '')),

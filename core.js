@@ -1068,7 +1068,8 @@ var AP = (function () {
   function whyText(w) {
     w = w || [];
     var has = function (x) { return w.indexOf(x) >= 0; };
-    return has('europe') ? 'Un de vos produits est signalé dangereux en Europe'
+    return has('monde') ? 'Un de vos produits est rappelé hors de l’Union européenne'
+      : has('europe') ? 'Un de vos produits est signalé dangereux en Europe'
       : has('lot') ? 'Fiche mise à jour : votre lot est concerné'
       : has('produit') ? 'Un de vos produits est rappelé'
       : has('scan') ? 'Un produit que vous avez scanné est rappelé'

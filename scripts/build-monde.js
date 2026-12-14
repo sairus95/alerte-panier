@@ -35,6 +35,14 @@ async function main() {
   fs.writeFileSync(file, JSON.stringify(res));
   const parts = Object.keys(res.sources).map((k) => res.sources[k].autorite + ' : ' + res.sources[k].count + (res.sources[k].fresh ? '' : ' (veille)'));
   const codes = res.alerts.filter((a) => a.g && a.g.length).length;
+  // Taux de remplissage des champs par source : repère un changement de format chez une autorité.
+  for (const src of Object.keys(res.sources)) {
+    const list = res.alerts.filter((a) => a.src === src);
+    if (!list.length) continue;
+    const pct = (k) => Math.round(100 * list.filter((a) => (Array.isArray(a[k]) ? a[k].length : a[k])).length / list.length);
+    console.log('::notice::' + src + ' (' + list.length + ') — champs remplis : ' + ['t', 'p', 'b', 'r', 'cat', 'cl', 'act', 'lot', 'g', 'u'].map((k) => k + ' ' + pct(k) + ' %').join(', ') +
+      ' — exemple : ' + JSON.stringify(list[0]).slice(0, 300));
+  }
   console.log('::notice::Rappels hors UE — ' + parts.join(' ; ') + ' ; ' + codes + ' avec code-barres ; ' + Math.round(fs.statSync(file).size / 1024) + ' Ko');
 }
 main().catch((e) => { console.error('Rappels hors UE indisponibles : ' + e.message); process.exit(1); });

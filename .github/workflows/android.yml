@@ -50,6 +50,8 @@ jobs:
           curl -fsSL --create-dirs -o www/monde/alertes.json "$RAW/monde/alertes.json" \
             || node scripts/build-monde.js www \
             || echo "::warning::Rappels hors UE non embarqués."
+          curl -fsSL --create-dirs -o www/off/catalogue-fr.tsv.gz "$RAW/off/catalogue-fr.tsv.gz" \
+            || echo "::warning::Catalogue Open Food Facts non embarqué (l'application le téléchargera)."
           npx cap sync android
       - name: Clé de signature privée (si elle est enregistrée dans les secrets)
         env:

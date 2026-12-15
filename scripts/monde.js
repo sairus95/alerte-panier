@@ -45,6 +45,7 @@ const URLS = {
   fda: (kind, from, to, skip) => 'https://api.fda.gov/' + kind + '/enforcement.json?search=report_date:[' + from + '+TO+' + to + ']&sort=report_date:desc&limit=1000&skip=' + skip,
   cpsc: (from) => 'https://www.saferproducts.gov/RestWebServices/Recall?format=json&RecallDateStart=' + from,
   fsa: (from) => 'https://data.food.gov.uk/food-alerts/id?since=' + from + 'T00:00:00Z&_limit=1000',
+  fsaItem: (notation) => 'https://data.food.gov.uk/food-alerts/id/' + encodeURIComponent(notation),
   fsanzList: (page) => 'https://www.foodstandards.gov.au/food-recalls/recall-alert' + (page ? '?page=' + page : ''),
   fsanzBase: 'https://www.foodstandards.gov.au',
   accc: (page) => 'https://www.productsafety.gov.au/rss/recalls.xml' + (page ? '?page=' + page : ''),
@@ -93,6 +94,16 @@ function pick(o, names) {
 }
 
 /* ---------- Canada ---------- */
+/* 1.19.0 : le jeu ouvert du Canada n'a pas de champ « marque » ; elle figure presque toujours dans le titre
+   (« Rappel de fromage … de marque La Leyenda en raison de … », « … brand … recalled due to … »). */
+function brandOfTitle(t) {
+  t = String(t || '');
+  let m = /\bde (?:la |les )?marques?\s+(.+?)(?:\s+(?:en raison|à cause|pour cause|parce|car|vendus?|vendues?|rappel(?:é|e|és|ées)?|pourrai(?:en)?t)\b|[,;:(]|$)/i.exec(t);
+  if (!m) m = /^(.{2,40}?)\s+brand(?:ed)?\b/i.exec(t.replace(/^(?:recall of\s+)?(?:certain|some)?\s*/i, ''));
+  if (!m) m = /\bbrand(?:ed)?\s+(.+?)(?:\s+(?:recalled|due to|because|sold|may)\b|[,;:(]|$)/i.exec(t);
+  const b = m ? m[1].replace(/\s+(?:et|and)\s+/gi, ', ').trim() : '';
+  return b.length >= 2 && b.length <= 60 ? b : '';
+}
 function compactCanada(o, lang) {
   const id = String(pick(o, ['NID', 'id']));
   const u = String(pick(o, ['URL', 'lien']));
@@ -100,7 +111,7 @@ function compactCanada(o, lang) {
     id: 'CA-' + id, src: 'ca', pays: 'CA', lang,
     d: day(pick(o, ['Last updated', 'Dernière mise à jour', 'Date de mise à jour', 'Mise à jour'])),
     t: clip(pick(o, ['Title', 'Titre']), 200), p: clip(pick(o, ['Product', 'Produit', 'Produits']), 200),
-    b: '', r: clip(pick(o, ['Issue', 'Problème', 'Enjeu']), 160),
+    b: clip(brandOfTitle(pick(o, ['Title', 'Titre'])), 80), r: clip(pick(o, ['Issue', 'Problème', 'Enjeu']), 160),
     cat: clip(pick(o, ['Category', 'Catégorie']), 80), org: clip(pick(o, ['Organization', 'Organisation']), 60),
     cl: clip(pick(o, ['Recall class', 'Classe de rappel', 'Catégorie de rappel', 'Type de rappel']), 30),
     act: clip(pick(o, ['What you should do', 'Ce que vous devez faire', 'Ce que vous devriez faire']), 300),
@@ -130,7 +141,7 @@ function compactFda(o, kind) {
     b: clip(o.recalling_firm, 80), r: clip(o.reason_for_recall, 300),
     cat: kind === 'drug' ? 'Médicaments' : 'Alimentation', cl: clip(o.classification, 20),
     g: codesIn(prod + ' ' + (o.code_info || '') + ' ' + (o.more_code_info || '')),
-    lot: clip(o.code_info, 240), act: '', st: o.status || '', n: String(n),
+    lot: clip(o.code_info, 240), act: '', st: o.status || '', n: String(n), sold: clip(o.distribution_pattern, 160),
     u: 'https://www.accessdata.fda.gov/scripts/ires/index.cfm' // Enforcement Report de la FDA : chercher le numéro de rappel (n)
   };
 }
@@ -158,9 +169,10 @@ function compactCpsc(o) {
   return {
     id: 'US-CPSC-' + (o.RecallNumber || o.RecallID), src: 'us-cpsc', pays: 'US', lang: 'en',
     d: day(o.RecallDate || o.LastPublishDate), t: clip(o.Title, 200), p: clip(names.join(', '), 200),
-    b: clip([].concat(o.Manufacturers || [], o.Importers || []).map((x) => x.Name).filter(Boolean)[0], 80),
+    b: clip([].concat(o.Manufacturers || [], o.Importers || [], o.Distributors || []).map((x) => x.Name).filter(Boolean)[0] ||
+      (/^(.{2,60}?)\s+recalls?\b/i.exec(o.Title || '') || [])[1], 80),
     r: clip((o.Hazards || []).map((h) => h.Name).join(' '), 300),
-    cat: clip((o.Products || []).map((p) => p.Type).filter(Boolean)[0], 80), cl: '',
+    cat: clip((o.Products || []).map((p) => p.Type || p.CategoryID).filter(Boolean)[0] || 'Produit de consommation', 80), cl: '',
     g: upc, lot: clip((o.Products || []).map((p) => p.Model).filter(Boolean).join(', '), 160),
     act: clip((o.Remedies || []).map((h) => h.Name).join(' '), 300),
     co: (o.ManufacturerCountries || []).map((c) => c.Country).filter(Boolean).slice(0, 3),
@@ -176,18 +188,25 @@ async function fetchCpsc(getJSON, opts) {
 
 /* ---------- Royaume-Uni : Food Standards Agency ---------- */
 const FSA_TYPES = { AA: 'Alerte allergène', PRIN: 'Rappel de produit', FAFA: 'Alerte pour action' };
+function fsaLots(o) {
+  const lots = [];
+  (o.productDetails || []).forEach((p) => {
+    [].concat(p.batchDescription || []).forEach((bd) => {
+      bd = bd || {};
+      const s = [bd.batchCode || bd.lotNumber, bd.bestBeforeDescription ? (/^\s*(?:best|use)\b/i.test(bd.bestBeforeDescription) ? '' : 'best before ') + bd.bestBeforeDescription :
+        bd.useByDescription ? (/^\s*(?:best|use)\b/i.test(bd.useByDescription) ? '' : 'use by ') + bd.useByDescription : bd.bestBeforeDate || bd.useByDate].filter(Boolean).join(' ');
+      if (s && lots.indexOf(s) < 0) lots.push(s);
+    });
+  });
+  return lots;
+}
 function compactFsa(o) {
   const types = [].concat(o.type || []).map(String);
   const kind = ['AA', 'PRIN', 'FAFA'].find((k) => types.some((t) => t === k || t.endsWith('/' + k) || t.endsWith('#' + k)));
-  const prods = (o.productDetails || []).map((p) => p.productName).filter(Boolean);
+  const prods = (o.productDetails || []).map((p) => [p.productName, p.packSizeDescription].filter(Boolean).join(' ')).filter(Boolean);
   const allerg = [];
   (o.problem || []).forEach((p) => [].concat(p.allergen || []).forEach((a) => { const l = a && (a.label || a.notation); if (l && allerg.indexOf(l) < 0) allerg.push(l); }));
-  const lots = [];
-  (o.productDetails || []).forEach((p) => {
-    const bd = [].concat(p.batchDescription || [])[0] || {};
-    const s = [bd.batchCode || bd.lotNumber, bd.bestBeforeDescription || bd.useByDescription || bd.bestBeforeDate || bd.useByDate].filter(Boolean).join(' ');
-    if (s) lots.push(s);
-  });
+  const lots = fsaLots(o);
   const u = o.alertURL || '';
   return {
     id: 'UK-' + (o.notation || ''), src: 'uk', pays: 'GB', lang: 'en',
@@ -195,14 +214,35 @@ function compactFsa(o) {
     b: clip(o.reportingBusiness && o.reportingBusiness.commonName, 80),
     r: clip((o.problem || []).map((p) => p.riskStatement).filter(Boolean).join(' '), 300),
     cat: kind ? FSA_TYPES[kind] : 'Alerte alimentaire', cl: kind || '', al: allerg.slice(0, 6),
-    g: [], lot: clip(lots.join(' ; '), 200), act: '',
+    g: codesIn([o.description, o.consumerAdvice].join(' ')), lot: clip(lots.join(' ; '), 200),
+    act: clip(o.consumerAdvice, 300), sold: clip(o.actionTaken, 160), mod: o.modified || o.created || '',
     u: /^https:\/\//.test(u) ? u : SOURCES.uk.portail
   };
 }
-async function fetchFsa(getJSON, opts) {
+/* 1.19.0 : la liste de la FSA ne donne ni lot, ni date limite, ni consigne. La fiche de chaque alerte
+   (/food-alerts/id/<numéro>) les donne : lue une fois, puis reprise du fichier de la veille tant qu'elle ne change pas. */
+async function fetchFsa(getJSON, opts, prev) {
   const j = await getJSON(URLS.fsa(iso(since(opts.now, opts.months))));
   if (!j || !Array.isArray(j.items)) throw new Error('FSA : réponse inattendue');
-  return j.items.map(compactFsa).filter((a) => a.id !== 'UK-' && a.t && a.d);
+  const known = new Map((prev || []).filter((a) => a.x).map((a) => [a.id, a]));
+  const out = []; let fetched = 0, failed = 0;
+  for (const o of j.items) {
+    let a = compactFsa(o);
+    if (a.id === 'UK-' || !a.t || !a.d) continue;
+    const old = known.get(a.id);
+    if (old && old.mod === a.mod) a = old;
+    else if (fetched < (opts.fsaMax || 200)) {
+      try {
+        const d = await getJSON(URLS.fsaItem(o.notation));
+        const item = d && (Array.isArray(d.items) ? d.items[0] : d.items);
+        if (item) { a = Object.assign(compactFsa(Object.assign({}, o, item)), { x: 1 }); fetched++; }
+        await pause(opts.pauseMs != null ? opts.pauseMs : 200);
+      } catch (e) { failed++; }
+    }
+    out.push(a);
+  }
+  if (failed) opts.log('FSA : ' + failed + ' fiche(s) détaillée(s) illisible(s), essai au prochain passage.');
+  return out;
 }
 
 /* ---------- Pages HTML et flux RSS (Australie, Nouvelle-Zélande) ---------- */
@@ -280,6 +320,10 @@ function rssItems(xml) {
       creator: decode(tag(x, 'dc:creator')), description: decode(tag(x, 'description')), cats };
   });
 }
+// Page de protection anti-robots : ne jamais la contourner (règle du projet).
+function blockedPage(html) {
+  return /captcha|access denied|request blocked|are you a robot|cf-chl|challenge-platform|incapsula|akamai.*reference|unusual traffic/i.test(String(html || '').slice(0, 20000));
+}
 const slugOf = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 // Liens d'une page de liste, dans l'ordre (les plus récents d'abord), sans doublon.
@@ -318,7 +362,10 @@ async function fetchFsanz(getJSON, opts, prev) {
   for (let page = 0; page < (opts.fsanzPages || 12) && !stop; page++) {
     const html = await opts.getText(URLS.fsanzList(page));
     const links = linksIn(html, /href=["']((?:https:\/\/www\.foodstandards\.gov\.au)?\/food-recalls\/recall-alert\/[a-z0-9][a-z0-9-]*)["']/gi, URLS.fsanzBase);
-    if (!links.length) { if (page === 0) throw new Error('FSANZ : aucune fiche dans la liste'); break; }
+    if (!links.length) {
+      if (blockedPage(html)) throw new Error('FSANZ : page de protection (non contournée)');
+      if (page === 0) throw new Error('FSANZ : aucune fiche dans la liste'); break;
+    }
     for (const u of links) {
       seen++;
       let a = known.get(u);
@@ -406,9 +453,18 @@ function compactNzPage(html, url) {
 async function fetchNz(getJSON, opts, prev) {
   if (!opts.getText) throw new Error('lecture des pages indisponible');
   const min = iso(since(opts.now, opts.months)), known = new Map(prev.map((a) => [a.u, a])), out = [];
-  const html = await opts.getText(URLS.nzList);
-  const links = linksIn(html, /href=["']((?:https:\/\/www\.mpi\.govt\.nz)?\/food-safety(?:-home)?\/food-recalls(?:-and-complaints)?\/recalled-food-products\/[a-z0-9][a-z0-9-]*\/?)["']/gi, URLS.nzBase);
-  if (!links.length) throw new Error('MPI : aucune fiche dans la liste');
+  // 1.19.0 : la liste a été vide une fois (14/12/2026 au soir) après deux lectures réussies : nouvel essai
+  // après une pause, et diagnostic dans le journal. Une page de protection (CAPTCHA, « access denied ») n'est
+  // jamais contournée : on garde alors les données de la veille.
+  const NZ_RE = /href=["']((?:https?:\/\/(?:www\.)?mpi\.govt\.nz)?\/food-safety(?:-home)?\/food-recalls(?:-and-complaints)?\/recalled-food-products\/[a-z0-9][a-z0-9-]*\/?)["']/gi;
+  let html = '', links = [];
+  for (let i = 0; i < 3 && !links.length; i++) {
+    if (i) await pause(opts.retryMs != null ? opts.retryMs : 20000);
+    html = await opts.getText(URLS.nzList);
+    links = linksIn(html, NZ_RE, URLS.nzBase).map((u) => u.replace(/^https?:\/\/mpi\.govt\.nz/, URLS.nzBase));
+    if (!links.length && blockedPage(html)) throw new Error('MPI : page de protection (non contournée)');
+  }
+  if (!links.length) throw new Error('MPI : aucune fiche dans la liste (' + html.length + ' caractères, titre « ' + clip(htmlText((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || ''), 80) + ' »)');
   let fetched = 0;
   for (const u of links) {
     let a = known.get(u);
@@ -455,5 +511,5 @@ async function build(getJSON, prev, opts) {
   return { v: 1, generated: new Date(opts.now).toISOString(), months: opts.months, sources, liens: LIENS, count: alerts.length, alerts };
 }
 
-module.exports = { MONTHS, SOURCES, LIENS, URLS, build, validGTIN, codesIn, pick, day, clip, compactCanada, compactFda, compactCpsc, compactFsa,
+module.exports = { MONTHS, SOURCES, LIENS, URLS, build, validGTIN, codesIn, pick, day, clip, compactCanada, compactFda, compactCpsc, compactFsa, brandOfTitle, blockedPage, fetchFsa,
   decode, htmlLines, sections, meta, dayText, rssItems, compactFsanzPage, compactAccc, compactNzPage, fetchAccc, ACCC_SOURCE };

@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.19.0 — 15 décembre 2026 (récupération des données renforcée et catalogue Open Food Facts, §6.15)*
 *Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
 *Version 1.17.1 — 14 décembre 2026 (lecture d'un vrai ticket Carrefour Market : liste des produits bornée par l'en-tête des colonnes et le total, colonne des prix, lettres de même forme, §12.1)*
@@ -423,6 +424,26 @@ Demande de l'utilisateur du 14/12/2026 (« C'est normal qu'il y ait l'Angleterre
 - Application : `AP.PAYS` AU / NZ, « Rappelé en Australie / en Nouvelle-Zélande », pastilles pays, licence de la source dans la fiche (« texte extrait de l'avis officiel »), lien ACCC dans « Autres pays » et dans les réglages.
 - **1.18.1** : l'utilisateur ne voyait encore que 3 pays après la mise à jour (fichier Monde gardé 6 h sur le téléphone, sans moyen de le recharger). Le cache (`kv` « europe » / « monde ») enregistre la version de l'application (`app`) : `AP.sharedFresh` exige moins de 6 h **et** la même version, donc tout nouvel APK retélécharge les listes. Ligne « Données du … · Actualiser » (`dataBar`, `reloadZone`, téléchargement forcé, message si pas de connexion). `tests/actualiser.test.js` ; essai Chrome : 3 pays → « Actualiser » → 5 pays, gardés après redémarrage.
 - Tests : `tests/oceanie.test.js` (pages de synthèse aux structures relevées, anciennes pages FSANZ, arrêt à 12 mois, pages connues non retéléchargées, ACCC, panne).
+
+### 6.15 Récupération des données renforcée et catalogue Open Food Facts ✅ (app 1.19.0)
+
+Demande de l'utilisateur du 15/12/2026 (« Améliore la récupération des données »), après la mesure du 14/12 (catalogue France complet : 1 129 874 produits, 14 à 21 Mo compressés ; scannés au moins 5 fois : 56 443, ~1 Mo).
+
+**Trous relevés dans la collecte du 14/12 au soir** et corrections (`scripts/monde.js`) :
+
+| Source | Avant | 1.19.0 |
+|---|---|---|
+| Nouvelle-Zélande (MPI) | liste vide une fois (« aucune fiche ») | 3 essais espacés de 20 s ; diagnostic (taille, titre de la page) ; page de protection (`blockedPage` : CAPTCHA, « access denied », défi Cloudflare…) jamais contournée ; liens `mpi.govt.nz` sans « www » acceptés |
+| Royaume-Uni (FSA) | lot 0 %, consigne 0 % | fiche `/food-alerts/id/<numéro>` : format (`packSizeDescription`), date limite / lot (`batchDescription`), `consumerAdvice` → consigne, `actionTaken` → mesures ; reprise de la veille tant que `modified` ne change pas (`x`, `mod`) ; 200 fiches au plus par passage |
+| Canada | marque 0 % | `brandOfTitle` (« de marque X en raison… », « de marques X et Y », « X brand … ») |
+| FDA | zone de vente absente | `distribution_pattern` → `sold` |
+| CPSC | marque 65 %, catégorie 28 % | distributeurs, puis « X Recalls … » du titre ; catégorie par défaut « Produit de consommation » |
+| FSANZ | — | page de protection reconnue, jamais contournée |
+
+**Catalogue Open Food Facts** (`scripts/build-off.py`, étape hebdomadaire de `donnees.yml`, chaque lundi ou s'il manque) : export Parquet (Hugging Face, ~7,9 Go, téléchargé en ~1 min, lu par morceaux avec pyarrow), produits `en:france` scannés au moins 5 fois, code GTIN valide, nom (français d'abord), première marque, quantité ; du plus scanné au moins scanné, 80 000 au plus ; `off/catalogue-fr.tsv.gz` + `off/catalogue-fr.json`. ODbL : attribution (« © les contributeurs d'Open Food Facts ») et partage à l'identique ; fichier séparé des rappels (aucune base combinée publiée). Copie dans l'APK.
+
+- Application : `kv` « offcat » (texte, 7 jours, version de l'application), `DecompressionStream('gzip')`. `AP.parseCatalogue` (index des 3 premières lettres et du squelette consonantique pour retrouver les abréviations), `AP.catalogueName` (nom au scan avant l'API, sans connexion), `AP.ticketProduct` / `AP.ticketCodes` (meilleur produit pour une ligne : ligne entière retrouvée ou marque ; aucun code si un produit au nom différent est presque aussi probable ; mêmes noms en plusieurs formats → jusqu'à 5 codes ; quantité du ticket « 400G » / « 70CL » → format correspondant). `t.codes` enregistré avec le ticket : `AP.ticketMatch` signale une fiche qui porte l'un de ces codes (`via: 'code'`, « Produit probable : … · code-barres …, présent dans la fiche »), y compris dans la veille des tickets.
+- Tests : `tests/collecte119.test.js`, `tests/catalogue.test.js`.
 
 ---
 

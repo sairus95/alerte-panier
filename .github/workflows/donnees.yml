@@ -2,7 +2,9 @@
 # L'application les lit sur raw.githubusercontent.com : cela fonctionne même sans GitHub Pages.
 # - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin ;
 # - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du Royaume-Uni (FSA), d'Australie
-#   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin.
+#   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin ;
+# - off/catalogue-fr.tsv.gz : produits vendus en France les plus scannés d'Open Food Facts (ODbL), chaque lundi
+#   (ou s'il manque) : nom d'un produit sans connexion, code-barres probable d'une ligne de ticket.
 # Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
 # Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
 # (Les rappels de l'ANSM, onglet Santé, ont été retirés de LotCheck en version 1.12.0.)
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'v*']
-    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', '.github/workflows/donnees.yml']
+    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', 'scripts/build-off.py', '.github/workflows/donnees.yml']
 
 permissions:
   contents: write
@@ -39,6 +41,17 @@ jobs:
         run: node scripts/build-eu.js out 52 || echo "::warning::Liste européenne non mise à jour (version précédente conservée)."
       - name: Rappels hors UE (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)
         run: node scripts/build-monde.js out || echo "::warning::Rappels hors UE non mis à jour (version précédente conservée)."
+      - name: Catalogue Open Food Facts (chaque lundi, ou s'il manque, ou lancement à la main)
+        run: |
+          if [ -e out/off/catalogue-fr.tsv.gz ] && [ "$(date -u +%u)" != 1 ] && [ "${{ github.event_name }}" != workflow_dispatch ]; then
+            echo "Catalogue de la semaine conservé."; exit 0
+          fi
+          python3 -m venv /tmp/off && /tmp/off/bin/pip install -q pyarrow==18.1.0 || { echo "::warning::pyarrow indisponible : catalogue précédent conservé."; exit 0; }
+          curl -fsSL --retry 3 -A 'LotCheck (+https://github.com/sairus95/alerte-panier)' -o /tmp/food.parquet \
+            'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true' \
+            && /tmp/off/bin/python -u scripts/build-off.py /tmp/food.parquet out \
+            || echo "::warning::Catalogue Open Food Facts non mis à jour (version précédente conservée)."
+          rm -f /tmp/food.parquet
       - name: Publier sur la branche « donnees »
         if: github.ref == 'refs/heads/main'
         run: |
@@ -57,6 +70,9 @@ jobs:
             Standards Agency, Open Government Licence v3.0), en Australie (Food Standards Australia New Zealand, CC BY 4.0,
             textes extraits des avis) et en Nouvelle-Zélande (Source :
             Ministry for Primary Industries, licence CC BY 4.0, textes extraits des avis).
+          - `off/catalogue-fr.tsv.gz` : produits vendus en France les plus scannés d'Open Food Facts (code, nom, marque,
+            quantité), chaque lundi. Open Database License (ODbL) ; © les contributeurs d'Open Food Facts. Fichier
+            séparé des rappels : ce n'est pas une source de rappel.
           TXT
           git init -q -b donnees
           git config user.name "github-actions[bot]"
@@ -64,4 +80,4 @@ jobs:
           git add -A
           git commit -q -m "Données du $(date -u +'%Y-%m-%d %H:%M') UTC"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" donnees
-          node -e "for (const f of ['eu/alertes.json','monde/alertes.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"
+          node -e "for (const f of ['eu/alertes.json','monde/alertes.json','off/catalogue-fr.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"

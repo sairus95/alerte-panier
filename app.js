@@ -22,7 +22,7 @@
     tickets: [], tkCur: null, tkBusy: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
     zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50,
-    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc'
+    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc', cat: null, catAt: 0
   };
 
   /* ---------- Outils ---------- */
@@ -91,6 +91,7 @@
     window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
     registerSW();
     if (S.mode === 'live' || S.mode === 'offline') { loadEU(false); loadMonde(false); }
+    loadCatalogue(false);
     if (window.Approche) Approche.init({
       prefs: () => S.prefs, save: saveP, latest: () => S.latest, toast, banner,
       chooseStore: (s) => { S.prefs.store = { name: s.name, key: s.key, addr: s.addr || '' }; storesChanged(); },
@@ -1138,27 +1139,67 @@
       ' à « ' + esc(label) + ' ». Ce n’est pas une certitude : comparez le produit, la marque, le lot et la date avec la fiche.</p>' +
       found.map((x) => card(x.r, AP.storeKeys(S.prefs))).join('');
   }
+  /* ---------- Catalogue Open Food Facts (1.19.0) ----------
+     Produits vendus en France les plus scannés (branche « donnees », gzip, rafraîchi chaque semaine, ODbL).
+     Gardé 7 jours sur le téléphone, retéléchargé après une mise à jour de l'application ; copie dans l'APK. */
+  async function gunzipText(buf) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('décompression indisponible');
+    const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(st).text();
+  }
+  async function loadCatalogue(force) {
+    if (S.catBusy) return S.cat;
+    S.catBusy = true;
+    try {
+      const c = await kv.get('offcat');
+      const ver = (window.LOTCHECK_VERSION && window.LOTCHECK_VERSION.version) || '';
+      if (c && c.text && !S.cat) { S.cat = AP.parseCatalogue(c.text); S.catAt = c.at; }
+      if (!force && c && c.text && Date.now() - c.at < 7 * 86400000 && c.app === ver) return S.cat;
+      for (const u of (S.mode === 'live' ? [AP.OFF_DATA_URL, AP.OFF_FILE] : [AP.OFF_FILE])) {
+        try {
+          if (u === AP.OFF_FILE && c && c.text && c.app === ver) break; // copie embarquée : pas plus récente que la nôtre
+          const r = await fetch(u, { cache: 'no-store' });
+          if (!r.ok) continue;
+          const text = await gunzipText(await r.arrayBuffer());
+          const cat = AP.parseCatalogue(text);
+          if (cat.count < 1000) continue;
+          S.cat = cat; S.catAt = Date.now();
+          await kv.set('offcat', { at: S.catAt, app: ver, text });
+          break;
+        } catch (e) { /* source suivante */ }
+      }
+    } catch (e) { /* catalogue facultatif */ }
+    finally { S.catBusy = false; }
+    return S.cat;
+  }
   function nameOf(code) {
     const k = AP.stripZ(code);
     const p = S.products.find((x) => AP.stripZ(x.code) === k) || S.history.find((x) => AP.stripZ(x.code) === k);
     return p && p.name ? p.name : '';
   }
   async function fetchName(code) {
-    if (S.mode !== 'live' || nameOf(code)) return nameOf(code);
+    if (nameOf(code)) return nameOf(code);
+    // Catalogue Open Food Facts enregistré : nom immédiat, même sans connexion.
+    const local = AP.catalogueName(S.cat, code);
+    if (local) { saveName(code, local); return local; }
+    if (S.mode !== 'live') return '';
     try {
       const j = await AP.getJSON('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_fr,brands', 8000);
       const p = j && j.product; if (!p) return;
       const name = [p.product_name_fr || p.product_name, (p.brands || '').split(',')[0]].filter(Boolean).join(' – ');
       if (!name) return '';
-      const k = AP.stripZ(code);
-      S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
-      S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
-      kv.set('history', S.history); kv.set('products', S.products);
-      const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
-      renderProducts();
-      veilleSync();
+      saveName(code, name);
       return name;
     } catch (e) { return ''; /* nom facultatif */ }
+  }
+  function saveName(code, name) {
+    const k = AP.stripZ(code);
+    S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
+    S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
+    kv.set('history', S.history); kv.set('products', S.products);
+    const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
+    renderProducts();
+    veilleSync();
   }
 
   /* ---------- Ticket de caisse ---------- */
@@ -1353,6 +1394,9 @@
       store: $('#tkStore').value, lines: lines, dismissed: prev ? prev.dismissed || [] : [], hits: [] };
     S.tkCur = t.id;
     box.innerHTML = '<div class="skel"></div>';
+    // 1.19.0 : code-barres probable de chaque ligne (catalogue Open Food Facts), comparé aux codes des fiches.
+    const cat = S.cat || await loadCatalogue(false);
+    t.codes = cat ? AP.ticketCodes(lines, cat) : [];
     const got = await recallsSince(t.date);
     const hits = AP.ticketMatches(t, got.recs);
     t.hits = hits.map((h) => h.r.id); t.checked = Date.now();
@@ -1366,7 +1410,10 @@
     const keys = AP.storeKeys(S.prefs);
     const from = new Date((AP.isoDay(t.date) || new Date()).getTime() - AP.TICKET_BEFORE * 86400000);
     const summary = '<details class="tk-lines"><summary>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · ' +
-      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>';
+      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) +
+      (t.codes && t.codes.length ? ' · ' + t.codes.length + ' reconnu' + (t.codes.length > 1 ? 's' : '') : '') + '</summary><ul>' +
+      t.lines.map((l) => { const c = (t.codes || []).find((x) => x.line === l); return '<li>' + esc(l) + (c ? ' <span class="muted">→ ' + esc(c.name) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+      (t.codes && t.codes.length ? '<p class="fine">Produits reconnus d’après le catalogue Open Food Facts (ODbL) : code-barres probable, comparé aux fiches de rappel.</p>' : '') + '</details>';
     const watch = '<p class="tk-watch">Ticket surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) +
       (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Réglages).') + '</p>';
     const part = got.partial ? '<p class="muted">Hors ligne : comparaison limitée aux ' + got.recs.length + ' derniers rappels enregistrés. Relancez une fois connecté.</p>' : '';
@@ -1378,7 +1425,8 @@
     return resBox('bad', 'i-alert', hits.length === 1 ? 'Un rappel pourrait concerner vos achats' : hits.length + ' rappels pourraient concerner vos achats',
       'Vérifiez le lot et la date limite sur l’emballage',
       demo + part + '<p>Un ticket ne donne ni code-barres ni lot : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
-      hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b></p>' + card(h.r, keys) +
+      hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b>' +
+        (h.via === 'code' ? '<br><span class="muted">Produit probable : ' + esc(h.cname || '') + ' · code-barres ' + esc(h.code) + ', présent dans la fiche</span>' : '') + '</p>' + card(h.r, keys) +
         '<div class="tm-foot"><span class="badge ' + (h.level === 'forte' ? 'fill' : 'red') + '">Correspondance ' + h.level +
         (h.store === 2 ? ' · vendu chez ' + esc(tkLabel(t.store)) : '') + '</span>' +
         '<button class="btn sm primary" type="button" data-lot="' + esc(h.r.id) + '">Vérifier mon lot</button>' +

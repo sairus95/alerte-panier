@@ -59,6 +59,7 @@ public class VeillePlugin extends Plugin {
         o.put("lastRun", p.getLong("lastRun", 0));
         o.put("lastHits", p.getInt("lastHits", 0));
         o.put("error", p.getString("error", ""));
+        o.put("sharedAt", p.getLong("sharedAt", 0));
         return o;
     }
 
@@ -69,7 +70,8 @@ public class VeillePlugin extends Plugin {
      * Réglage et données, à chaque synchronisation et à chaque changement de réglage :
      * { enabled, products: [codes], keys: [enseignes], labels: { clé: nom }, cats: [catégories],
      *   brands: [[clé, nom, motif]], since: date de la dernière fiche vue par l'application, seen: [identifiants],
-     *   scans: [codes scannés récemment], names: [{ n, t, w, b, c }], stop, weak: [mots], shops: [enseignes] }.
+     *   scans: [codes scannés récemment], names: [{ n, t, w, b, c }], stop, weak: [mots], shops: [enseignes],
+     *   tickets: [[code probable, produit]] (1.19.0), shared: [alertes Europe / hors UE déjà vues par l'application] }.
      */
     @PluginMethod
     public void configure(PluginCall call) {
@@ -88,6 +90,8 @@ public class VeillePlugin extends Plugin {
         put(e, "stop", call.getArray("stop"));
         put(e, "weak", call.getArray("weak"));
         put(e, "shops", call.getArray("shops"));
+        put(e, "tickets", call.getArray("tickets"));
+        put(e, "appShared", call.getArray("shared"));
         JSObject labels = call.getObject("labels");
         if (labels != null) e.putString("labels", labels.toString());
         String since = call.getString("since");

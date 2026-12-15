@@ -229,4 +229,44 @@ public class VeilleRulesTest {
         assertEquals("n", hits.get(1).recall.id);  // nom avant enseigne
         assertTrue(VeilleRules.summaryTitle(hits).endsWith("dont un de vos produits"));
     }
+
+    /* ---------- 1.19.0 : tickets, Europe et hors UE ---------- */
+
+    @Test public void produitDuTicketReconnuDansUnRappel() {
+        VeilleRules.Config c = cfg(Collections.<String>emptyList(), Collections.<String>emptyList(), Collections.<String>emptyList());
+        c.ticket("05010677850100", "Bacardi Carta Blanca 70 cl – Bacardi");
+        assertFalse(c.empty());
+        assertTrue(c.hasCodes());
+        VeilleRules.Hit h = VeilleRules.match(rec("1", "2026-12-10", "France entière", "alimentation", "5010677850100$L1$$$"), c);
+        assertEquals(VeilleRules.TICKET, h.why);
+        assertEquals("Un rappel pourrait concerner un de vos achats", VeilleRules.title(h, c));
+        assertEquals("Fromage frais 1 · sur votre ticket : Bacardi Carta Blanca 70 cl – Bacardi", VeilleRules.body(h));
+        // Produit suivi d'abord, ticket ensuite.
+        VeilleRules.Config c2 = cfg(Arrays.asList("5010677850100"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        c2.ticket("5010677850100", "Bacardi");
+        assertEquals(VeilleRules.PRODUIT, VeilleRules.match(rec("1", "2026-12-10", "", "", "5010677850100$$$$"), c2).why);
+    }
+
+    @Test public void alertesEuropeEtHorsUE() {
+        VeilleRules.Config c = cfg(Arrays.asList("3017620422003"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        c.scans(Arrays.asList("7079317191322"));
+        c.ticket("850036694694", "Cookie dough bites");
+        VeilleRules.Recall eu = new VeilleRules.Recall("eu-SR-03572-26", "Station de recharge — JATRHG", "", "", "", Arrays.asList("7079317191322"));
+        eu.pays = "France";
+        VeilleRules.Recall us = new VeilleRules.Recall("monde-US-FDA-H-0239-2027", "Cookie Dough Bites — Hackney", "", "", "", Arrays.asList("850036694694"));
+        us.pays = "États-Unis";
+        VeilleRules.Recall other = new VeilleRules.Recall("monde-CA-1", "Autre produit", "", "", "", Arrays.asList("1234567890128"));
+        VeilleRules.Recall seen = new VeilleRules.Recall("eu-A-1", "Déjà vu", "", "", "", Arrays.asList("3017620422003"));
+        List<VeilleRules.Hit> hits = VeilleRules.shared(Arrays.asList(eu, us, other, seen), c, new HashSet<>(Arrays.asList("eu-A-1")));
+        assertEquals(2, hits.size());
+        assertEquals(VeilleRules.EUROPE, hits.get(0).why);
+        assertEquals("Un de vos produits est signalé dangereux en Europe", VeilleRules.title(hits.get(0), c));
+        assertEquals("Station de recharge — JATRHG · signalé par : France", VeilleRules.body(hits.get(0)));
+        assertEquals(VeilleRules.MONDE, hits.get(1).why);
+        assertEquals("Un de vos produits est rappelé hors de l’Union européenne", VeilleRules.title(hits.get(1), c));
+        assertEquals("Cookie Dough Bites — Hackney · rappelé : États-Unis", VeilleRules.body(hits.get(1)));
+        assertTrue(VeilleRules.summaryTitle(hits).endsWith("dont un de vos produits"));
+        // Sans code à chercher : l'index n'est pas téléchargé.
+        assertFalse(cfg(Collections.<String>emptyList(), Arrays.asList("carrefour"), Collections.<String>emptyList()).hasCodes());
+    }
 }

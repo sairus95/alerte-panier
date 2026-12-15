@@ -623,12 +623,14 @@
     try { setEU(await AP.loadEurope(force)); }
     catch (e) { S.euErr = true; if (S.zone === 'eu') renderEU(); }
   }
+  // 1.19.0 : produits reconnus sur les tickets surveillés, comparés aussi aux listes Europe et hors UE.
+  function ticketCodeProducts() { return AP.ticketCodeList(S.tickets, S.prefs).map((x) => ({ code: x[0], name: x[1] })); }
   async function setEU(c) {
     S.eu = c.data; S.euAt = c.at; S.euErr = false;
     S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a]));
     // Un produit suivi signalé dans l'UE : alerte, une seule fois par alerte.
     const done = new Set((await kv.get('euAlerted')) || []);
-    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products.concat(AP.recentScans(S.history, S.prefs)), done);
+    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products.concat(AP.recentScans(S.history, S.prefs), ticketCodeProducts()), done);
     if (hits.length) {
       kv.set('euAlerted', Array.from(done).slice(-800));
       S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -759,7 +761,7 @@
       S.monde = c.data; S.mondeAt = c.at; S.mondeErr = false;
       S.mondeById = new Map(S.monde.alerts.map((a) => [AP.mondeRoute(a.id), a]));
       const done = new Set((await kv.get('mondeAlerted')) || []);
-      const hits = S.prefs.alertProducts === false ? [] : AP.mondeProductHits(S.monde, S.products, done);
+      const hits = S.prefs.alertProducts === false ? [] : AP.mondeProductHits(S.monde, S.products.concat(AP.recentScans(S.history, S.prefs), ticketCodeProducts()), done);
       if (hits.length) {
         kv.set('mondeAlerted', Array.from(done).slice(-800));
         S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -1402,6 +1404,7 @@
     t.hits = hits.map((h) => h.r.id); t.checked = Date.now();
     S.tickets = [t].concat(S.tickets.filter((x) => x.id !== t.id)).slice(0, 20);
     kv.set('tickets', S.tickets);
+    veilleSync(); // 1.19.0 : codes des produits reconnus confiés à la veille Android
     box.innerHTML = ticketResult(t, hits, got);
     renderTickets();
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2115,7 +2118,8 @@
     veilleT = setTimeout(async () => {
       try {
         const sync = await kv.get('sync');
-        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items));
+        const shared = ((await kv.get('euAlerted')) || []).concat((await kv.get('mondeAlerted')) || []);
+        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items, S.tickets, shared));
         renderVeille();
       } catch (e) { /* ancienne APK sans veille */ }
     }, 600);
@@ -2131,7 +2135,8 @@
     else if (v.notifications === false) t = 'Les notifications de LotCheck sont bloquées dans les réglages Android.';
     else {
       t = 'Le téléphone vérifie les nouveaux rappels environ toutes les 30 minutes, même LotCheck fermé (Android peut espacer en économie d’énergie). ' +
-        'Il compare lui-même vos produits suivis, vos magasins habituels, vos enseignes et vos catégories : rien n’est envoyé.';
+        'Il compare lui-même vos produits suivis et scannés, les produits reconnus sur vos tickets, votre foyer, vos magasins habituels, vos enseignes et vos catégories aux rappels français, ' +
+        'et toutes les 6 heures vos codes-barres aux alertes européennes et hors UE : rien n’est envoyé.';
       if (v.lastRun) t += ' Dernière vérification : ' + fmtAgo(v.lastRun) + (v.error ? ' (échec : ' + v.error + ', nouvel essai plus tard)' : '') + '.';
     }
     $('#bgInfo').textContent = t;

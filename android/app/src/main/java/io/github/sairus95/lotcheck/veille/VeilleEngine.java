@@ -50,6 +50,8 @@ public final class VeilleEngine {
     static final String EXTRA = "lotcheck_rappel";
     static final int JOB_ID = 46018;
     static final String API = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/records";
+    /** 1.19.0 : index des codes-barres des alertes européennes et hors UE (publié chaque matin par GitHub). */
+    static final String SHARED = "https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/codes/alertes.json";
     static final String FIELDS = "id,numero_fiche,libelle,date_publication,identification_produits,distributeurs,categorie_produit,"
         + "sous_categorie_produit,motif_rappel,risques_encourus,description_complementaire_risque,preconisations_sanitaires,"
         + "marque_produit,modeles_ou_references";
@@ -132,6 +134,13 @@ public final class VeilleEngine {
                 if (!rules.isEmpty()) cfg.foyer.add(new VeilleRules.Member(m.optString("name", "votre foyer"), rules));
             }
         } catch (Exception e) { Log.w(TAG, "foyer illisible", e); }
+        try { // 1.19.0 : tickets surveillés : [[code, nom du produit reconnu], …]
+            JSONArray a = new JSONArray(p.getString("tickets", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONArray t = a.optJSONArray(i);
+                if (t != null) cfg.ticket(t.optString(0), t.optString(1));
+            }
+        } catch (Exception e) { Log.w(TAG, "tickets illisibles", e); }
         return cfg;
     }
 
@@ -172,6 +181,8 @@ public final class VeilleEngine {
         if (cfg.empty()) { p.edit().putLong("lastRun", now).putString("error", "").apply(); return; }
         long base = Math.max(VeilleRules.parseDate(p.getString("since", "")), p.getLong("last", 0));
         long after = base > 0 ? base - VeilleRules.LATE : 0;
+        // 1.19.0 : alertes européennes et hors UE, même si RappelConso ne répond pas.
+        try { runShared(c, p, cfg, now); } catch (Exception e) { Log.w(TAG, "index Europe / hors UE", e); }
         List<VeilleRules.Recall> recs;
         try {
             recs = parse(fetch(c, after));
@@ -196,6 +207,66 @@ public final class VeilleEngine {
             .apply();
     }
 
+    /**
+     * 1.19.0 : index des codes-barres Europe + hors UE, relu au plus toutes les 6 h et seulement s'il a changé
+     * (ETag), comparé aux produits suivis, scans récents et codes des tickets. Une alerte n'est annoncée qu'une fois
+     * (« notified », partagé avec les rappels français) ; celles déjà vues par l'application (« appShared ») sont ignorées.
+     */
+    static void runShared(Context c, SharedPreferences p, VeilleRules.Config cfg, long now) throws Exception {
+        if (!cfg.hasCodes() || now - p.getLong("sharedAt", 0) < VeilleRules.SHARED_EVERY) return;
+        String[] etag = { p.getString("sharedEtag", "") };
+        int[] code = new int[1];
+        String body = getCached(c, SHARED, etag, code);
+        SharedPreferences.Editor ed = p.edit().putLong("sharedAt", now);
+        if (code[0] == 304 || code[0] != 200) { ed.apply(); if (code[0] != 304) Log.w(TAG, "index HTTP " + code[0]); return; }
+        List<VeilleRules.Recall> items = parseShared(body);
+        Map<String, Long> notified = stamps(p, "notified");
+        Set<String> known = new HashSet<>(notified.keySet());
+        known.addAll(strings(p.getString("appShared", "[]")));
+        List<VeilleRules.Hit> hits = VeilleRules.shared(items, cfg, known);
+        if (!hits.isEmpty() && hasNotifications(c)) notify(c, hits, cfg);
+        if (!hits.isEmpty()) io.github.sairus95.lotcheck.systeme.WidgetProvider.addUnread(c, hits.size(), hits.get(0).recall.title);
+        for (VeilleRules.Hit h : hits) notified.put(h.recall.id, now);
+        ed.putString("sharedEtag", etag[0]).putString("notified", stampsJson(notified, now)).putInt("sharedHits", hits.size()).apply();
+    }
+    /** { items: [[route, zone, pays, titre, [codes]]] } → fiches réduites (source et pays pour la notification). */
+    static List<VeilleRules.Recall> parseShared(String json) throws Exception {
+        JSONArray a = new JSONObject(json).optJSONArray("items");
+        List<VeilleRules.Recall> out = new ArrayList<>();
+        if (a == null) return out;
+        for (int i = 0; i < a.length(); i++) {
+            JSONArray it = a.optJSONArray(i);
+            if (it == null || it.length() < 5) continue;
+            JSONArray g = it.optJSONArray(4);
+            List<String> codes = new ArrayList<>();
+            for (int j = 0; g != null && j < g.length(); j++) { String k = VeilleRules.stripZ(g.optString(j)); if (!k.isEmpty()) codes.add(k); }
+            VeilleRules.Recall r = new VeilleRules.Recall(it.optString(0), it.optString(3), "", "", "", codes);
+            boolean eu = "eu".equals(it.optString(1));
+            r.source = eu ? "Safety Gate / RASFF (Commission européenne)" : "autorités du pays (onglet Monde)";
+            r.pays = it.optString(2);
+            out.add(r);
+        }
+        return out;
+    }
+    /** GET avec If-None-Match : code 304 si rien n'a changé ; etag[0] reçoit le nouvel ETag. */
+    private static String getCached(Context c, String url, String[] etag, int[] code) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(30000);
+            h.setRequestProperty("User-Agent", Overpass.userAgent(c));
+            h.setRequestProperty("Accept", "application/json");
+            if (etag[0] != null && !etag[0].isEmpty()) h.setRequestProperty("If-None-Match", etag[0]);
+            code[0] = h.getResponseCode();
+            if (code[0] != 200) return "";
+            String e = h.getHeaderField("ETag");
+            if (e != null) etag[0] = e;
+            InputStream in = h.getInputStream();
+            return in == null ? "" : Overpass.read(in);
+        } finally {
+            h.disconnect();
+        }
+    }
     /** Fiches publiées après {@code after} (les 100 plus récentes). Repli sans filtre si l'API refuse la requête. */
     static String fetch(Context c, long after) throws Exception {
         StringBuilder u = new StringBuilder(API).append("?order_by=").append(enc("date_publication desc")).append("&limit=100")
@@ -264,7 +335,7 @@ public final class VeilleEngine {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Nouveaux rappels", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Rappels qui concernent vos produits, vos magasins habituels, vos enseignes ou vos catégories, même LotCheck fermé");
+        ch.setDescription("Rappels qui concernent vos produits, vos achats, votre foyer, vos magasins habituels, vos enseignes ou vos catégories, en France, en Europe et dans le monde, même LotCheck fermé");
         nm.createNotificationChannel(ch);
     }
 
@@ -279,7 +350,7 @@ public final class VeilleEngine {
                     NotificationCompat.Builder b = base(c, id, h.recall.id)
                         .setContentTitle(VeilleRules.title(h, cfg))
                         .setContentText(VeilleRules.body(h))
-                        .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.body(h) + "\nSource : RappelConso. Touchez pour voir la fiche."));
+                        .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.body(h) + "\nSource : " + h.recall.source + ". Touchez pour voir la fiche."));
                     nm.notify(id, b.build());
                 }
             } else {
@@ -287,7 +358,7 @@ public final class VeilleEngine {
                 NotificationCompat.Builder b = base(c, id, "")
                     .setContentTitle(VeilleRules.summaryTitle(hits))
                     .setContentText(VeilleRules.summaryBody(hits))
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.summaryBody(hits) + "\nSource : RappelConso. Touchez pour voir vos alertes."));
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(VeilleRules.summaryBody(hits) + "\nTouchez pour voir vos alertes."));
                 nm.notify(id, b.build());
             }
         } catch (SecurityException e) { /* notifications refusées */ }

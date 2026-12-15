@@ -1789,7 +1789,18 @@ var AP = (function () {
      Le téléphone vérifie lui-même, toutes les 30 min environ, les rappels publiés depuis la dernière
      synchronisation. L'application lui confie seulement ce qu'il faut pour comparer : codes-barres suivis,
      enseignes et catégories suivies. Rien ne quitte le téléphone (une requête anonyme à RappelConso). */
-  function veilleConfig(prefs, products, history, sync, latest) {
+  // 1.19.0 : codes-barres probables des tickets encore surveillés (catalogue Open Food Facts) : [[code, produit]].
+  function ticketCodeList(tickets, prefs) {
+    if (prefs && prefs.alertTickets === false) return [];
+    var out = [], seen = {};
+    activeTickets(tickets).forEach(function (t) {
+      (t.codes || []).forEach(function (c) {
+        (c.codes || []).forEach(function (k) { var z = stripZ(k); if (z && !seen[z]) { seen[z] = 1; out.push([z, c.name || c.line || '']); } });
+      });
+    });
+    return out.slice(0, 400);
+  }
+  function veilleConfig(prefs, products, history, sync, latest, tickets, shared) {
     prefs = prefs || {};
     var codes = [], w = watchSets(products, history, prefs);
     (products || []).forEach(function (p) {
@@ -1818,7 +1829,10 @@ var AP = (function () {
       brands: ENSEIGNES.map(function (e) { return [e[0], e[1], e[2].source]; }),
       since: (sync && sync.last) || '',
       // Fiches déjà vues par l'application : jamais annoncées une seconde fois par la veille.
-      seen: (latest || []).map(function (r) { return String(r.id); }).slice(0, 200)
+      seen: (latest || []).map(function (r) { return String(r.id); }).slice(0, 200),
+      // 1.19.0 : tickets (codes probables) et alertes Europe / hors UE déjà vues par l'application.
+      tickets: off ? [] : ticketCodeList(tickets, prefs),
+      shared: (shared || []).map(String).slice(-1600)
     };
   }
 
@@ -2476,7 +2490,7 @@ var AP = (function () {
     lookupOnline: lookupOnline, downloadIndex: downloadIndex, lookupIndex: lookupIndex,
     checkNew: checkNew, reasons: reasons, getJSON: getJSON,
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
-    ticketMatch: ticketMatch, ticketMatches: ticketMatches, parseCatalogue: parseCatalogue, catalogueName: catalogueName,
+    ticketMatch: ticketMatch, ticketMatches: ticketMatches, ticketCodeList: ticketCodeList, parseCatalogue: parseCatalogue, catalogueName: catalogueName,
     catalogueProduct: catalogueProduct, ticketProduct: ticketProduct, ticketCodes: ticketCodes, OFF_DATA_URL: OFF_DATA_URL, OFF_FILE: OFF_FILE, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,

@@ -4,7 +4,8 @@
 # - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du Royaume-Uni (FSA), d'Australie
 #   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin ;
 # - off/catalogue-fr.tsv.gz : produits vendus en France les plus scannés d'Open Food Facts (ODbL), chaque lundi
-#   (ou s'il manque) : nom d'un produit sans connexion, code-barres probable d'une ligne de ticket.
+#   (ou s'il manque) : nom d'un produit sans connexion, code-barres probable d'une ligne de ticket ;
+# - codes/alertes.json : codes-barres des alertes Europe + hors UE (quelques centaines de Ko), pour la veille Android.
 # Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
 # Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
 # (Les rappels de l'ANSM, onglet Santé, ont été retirés de LotCheck en version 1.12.0.)
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, 'v*']
-    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', 'scripts/build-off.py', '.github/workflows/donnees.yml']
+    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', 'scripts/build-off.py', 'scripts/build-codes.js', '.github/workflows/donnees.yml']
 
 permissions:
   contents: write
@@ -44,6 +45,8 @@ jobs:
         run: node scripts/build-eu.js out 52 || echo "::warning::Liste européenne non mise à jour (version précédente conservée)."
       - name: Rappels hors UE (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)
         run: node scripts/build-monde.js out || echo "::warning::Rappels hors UE non mis à jour (version précédente conservée)."
+      - name: Index des codes-barres pour la veille Android (Europe + hors UE)
+        run: node scripts/build-codes.js out || echo "::warning::Index des codes-barres non mis à jour (version précédente conservée)."
       - name: Catalogue Open Food Facts (chaque lundi, ou s'il manque, ou lancement à la main)
         run: |
           if [ -e out/off/catalogue-fr.tsv.gz ] && [ "$(date -u +%u)" != 1 ] && [ "${{ github.event_name }}" != workflow_dispatch ]; then
@@ -73,6 +76,8 @@ jobs:
             Standards Agency, Open Government Licence v3.0), en Australie (Food Standards Australia New Zealand, CC BY 4.0,
             textes extraits des avis) et en Nouvelle-Zélande (Source :
             Ministry for Primary Industries, licence CC BY 4.0, textes extraits des avis).
+          - `codes/alertes.json` : index des codes-barres des alertes européennes et hors UE ci-dessus (même source,
+            même licence), lu par la veille Android de LotCheck application fermée.
           - `off/catalogue-fr.tsv.gz` : produits vendus en France les plus scannés d'Open Food Facts (code, nom, marque,
             quantité), chaque lundi. Open Database License (ODbL) ; © les contributeurs d'Open Food Facts. Fichier
             séparé des rappels : ce n'est pas une source de rappel.

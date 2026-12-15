@@ -21,6 +21,8 @@ import io.github.sairus95.lotcheck.approche.ApprocheRules;
  * Le téléphone interroge lui-même RappelConso environ toutes les 30 minutes et compare les nouvelles
  * fiches à ce que l'application lui a confié : codes-barres suivis, enseignes (magasin choisi, magasins
  * habituels, enseignes cochées) et catégories suivies. Mêmes règles que reasons() dans core.js.
+ * 1.19.0 : aussi les codes-barres probables des tickets (catalogue Open Food Facts) et, toutes les 6 h,
+ * l'index des codes-barres des alertes européennes et hors UE (branche « donnees », codes/alertes.json).
  */
 public final class VeilleRules {
     private VeilleRules() {}
@@ -41,6 +43,10 @@ public final class VeilleRules {
     public static final String PRODUIT = "produit", FOYER = "foyer", ENSEIGNE = "enseigne", CATEGORIE = "categorie";
     /** 1.14.0 : scan récent, code article d'une étiquette à prix variable, nom proche. */
     public static final String SCAN = "scan", VARIABLE = "variable", NOM = "nom";
+    /** 1.19.0 : produit reconnu sur un ticket, alerte européenne, rappel hors UE. */
+    public static final String TICKET = "ticket", EUROPE = "europe", MONDE = "monde";
+    /** Index Europe + hors UE relu au plus toutes les 6 h (quelques centaines de Ko, ETag). */
+    public static final long SHARED_EVERY = 6 * HOUR;
 
     /** Fiche RappelConso réduite à ce que la veille compare. */
     public static final class Recall {
@@ -52,6 +58,8 @@ public final class VeilleRules {
         List<String> tokAll, tokBrand;
         /** Textes normalisés lus par les règles du foyer : fiche sans le titre (« risk ») et avec (« all »). */
         public String risk = "", all = "";
+        /** 1.19.0 : source affichée dans la notification ; pays de l'alerte (Europe, hors UE). */
+        public String source = "RappelConso", pays = "";
         public Recall(String id, String title, String date, String distrib, String cat, List<String> gtins) {
             this.id = id == null ? "" : id;
             this.title = title == null || title.trim().isEmpty() ? "Rappel de produit" : cap(title.trim());
@@ -121,6 +129,8 @@ public final class VeilleRules {
         public final List<Name> names = new ArrayList<>();
         public final Set<String> stop = new HashSet<>(), weak = new HashSet<>();
         public final List<String> shops = new ArrayList<>();
+        /** 1.19.0 : codes-barres probables des tickets surveillés (code sans zéros de tête → nom du produit). */
+        public final Map<String, String> tickets = new java.util.LinkedHashMap<>();
         public Config(List<String> products, List<String> keys, Map<String, String> labels, List<ApprocheRules.Brand> brands, List<String> cats) {
             for (String p : products) { String k = stripZ(p); if (!k.isEmpty()) this.products.add(k); }
             this.keys.addAll(keys);
@@ -128,7 +138,14 @@ public final class VeilleRules {
             this.brands = brands;
             for (String c : cats) { String n = ApprocheRules.norm(c); if (!n.isEmpty()) this.cats.add(n); }
         }
-        public boolean empty() { return products.isEmpty() && scans.isEmpty() && names.isEmpty() && keys.isEmpty() && cats.isEmpty() && foyer.isEmpty(); }
+        public boolean empty() { return products.isEmpty() && scans.isEmpty() && names.isEmpty() && keys.isEmpty() && cats.isEmpty() && foyer.isEmpty() && tickets.isEmpty(); }
+        /** Codes à chercher dans l'index Europe + hors UE : produits suivis, scans récents, tickets. */
+        public boolean hasCodes() { return !products.isEmpty() || !scans.isEmpty() || !tickets.isEmpty(); }
+        public Config ticket(String code, String name) {
+            String k = stripZ(code);
+            if (!k.isEmpty() && !tickets.containsKey(k)) tickets.put(k, name == null ? "" : name);
+            return this;
+        }
         /** Scans récents (hors produits suivis) ; codes article calculés pour les deux listes. */
         public Config scans(List<String> codes) {
             for (String p : codes) { String k = stripZ(p); if (!k.isEmpty() && !products.contains(k)) scans.add(k); }
@@ -313,6 +330,7 @@ public final class VeilleRules {
     public static Hit match(Recall r, Config c) {
         for (String g : r.gtins) if (c.products.contains(stripZ(g))) return new Hit(r, PRODUIT, "");
         for (String g : r.gtins) if (c.scans.contains(stripZ(g))) return new Hit(r, SCAN, "");
+        for (String g : r.gtins) { String n = c.tickets.get(stripZ(g)); if (n != null) return new Hit(r, TICKET, n); }
         if (!c.variables.isEmpty() && soldInShops(r, c)) {
             for (String g : r.gtins) { String v = variableKey(g); if (!v.isEmpty() && c.variables.contains(v)) return new Hit(r, VARIABLE, ""); }
         }
@@ -346,9 +364,27 @@ public final class VeilleRules {
         return out;
     }
 
+    /**
+     * 1.19.0 : alertes européennes et hors UE (index des codes-barres) qui portent un code suivi, scanné ou
+     * reconnu sur un ticket, jamais annoncées. Raison « europe » ou « monde », clé = pays.
+     */
+    public static List<Hit> shared(List<Recall> items, Config c, Set<String> known) {
+        List<Hit> out = new ArrayList<>();
+        Set<String> ids = new LinkedHashSet<>();
+        for (Recall r : items) {
+            if (r.id.isEmpty() || known.contains(r.id) || !ids.add(r.id)) continue;
+            String why = r.id.startsWith("eu-") ? EUROPE : MONDE;
+            for (String g : r.gtins) {
+                String k = stripZ(g);
+                if (c.products.contains(k) || c.scans.contains(k) || c.tickets.containsKey(k)) { out.add(new Hit(r, why, r.pays)); break; }
+            }
+        }
+        return out;
+    }
+
     static int rank(String why) {
-        if (PRODUIT.equals(why) || SCAN.equals(why)) return 0;
-        if (FOYER.equals(why) || VARIABLE.equals(why) || NOM.equals(why)) return 1;
+        if (PRODUIT.equals(why) || SCAN.equals(why) || EUROPE.equals(why) || MONDE.equals(why)) return 0;
+        if (FOYER.equals(why) || VARIABLE.equals(why) || NOM.equals(why) || TICKET.equals(why)) return 1;
         return 2;
     }
 
@@ -361,23 +397,28 @@ public final class VeilleRules {
     /* ---------- Textes (mêmes formules que whyText() dans app.js) ---------- */
 
     public static String title(Hit h, Config c) {
+        if (MONDE.equals(h.why)) return "Un de vos produits est rappelé hors de l’Union européenne";
+        if (EUROPE.equals(h.why)) return "Un de vos produits est signalé dangereux en Europe";
         if (PRODUIT.equals(h.why)) return "Un de vos produits est rappelé";
         if (SCAN.equals(h.why)) return "Un produit que vous avez scanné est rappelé";
         if (FOYER.equals(h.why)) return "Rappel important pour " + h.key;
         if (VARIABLE.equals(h.why)) return "Rappel possible : un de vos produits pesés ou à la coupe";
         if (NOM.equals(h.why)) return "Rappel possible : même nom qu’un de vos produits";
+        if (TICKET.equals(h.why)) return "Un rappel pourrait concerner un de vos achats";
         if (ENSEIGNE.equals(h.why)) return "Nouveau rappel chez " + c.label(h.key);
         return "Nouveau rappel : " + h.recall.cat;
     }
 
     /** Texte de la notification (même formule que hitBody() dans core.js). */
     public static String body(Hit h) {
+        if (TICKET.equals(h.why) && !h.key.isEmpty()) return h.recall.title + " · sur votre ticket : " + h.key;
+        if ((EUROPE.equals(h.why) || MONDE.equals(h.why)) && !h.key.isEmpty()) return h.recall.title + " · " + (MONDE.equals(h.why) ? "rappelé : " : "signalé par : ") + h.key;
         return h.recall.title + (NOM.equals(h.why) && !h.key.isEmpty() ? " · votre produit : " + h.key : "");
     }
 
         public static String summaryTitle(List<Hit> hits) {
         boolean prod = false, foyer = false;
-        for (Hit h : hits) { if (PRODUIT.equals(h.why) || SCAN.equals(h.why)) prod = true; if (FOYER.equals(h.why)) foyer = true; }
+        for (Hit h : hits) { if (PRODUIT.equals(h.why) || SCAN.equals(h.why) || EUROPE.equals(h.why) || MONDE.equals(h.why)) prod = true; if (FOYER.equals(h.why)) foyer = true; }
         return hits.size() + " nouveaux rappels vous concernent" + (prod ? ", dont un de vos produits" : foyer ? ", dont un pour votre foyer" : "");
     }
 

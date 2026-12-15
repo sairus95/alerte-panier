@@ -1,6 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
-*Version 1.19.0 — 15 décembre 2026 (récupération des données renforcée et catalogue Open Food Facts, §6.15)*
+*Version 1.19.0 — 15 décembre 2026 (récupération des données renforcée et catalogue Open Food Facts, §6.15 ; alertes complètes application fermée, §6.16)*
 *Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
 *Version 1.17.1 — 14 décembre 2026 (lecture d'un vrai ticket Carrefour Market : liste des produits bornée par l'en-tête des colonnes et le total, colonne des prix, lettres de même forme, §12.1)*
@@ -444,6 +444,16 @@ Demande de l'utilisateur du 15/12/2026 (« Améliore la récupération des donn�
 
 - Application : `kv` « offcat » (texte, 7 jours, version de l'application), `DecompressionStream('gzip')`. `AP.parseCatalogue` (index des 3 premières lettres et du squelette consonantique pour retrouver les abréviations), `AP.catalogueName` (nom au scan avant l'API, sans connexion), `AP.ticketProduct` / `AP.ticketCodes` (meilleur produit pour une ligne : ligne entière retrouvée ou marque ; aucun code si un produit au nom différent est presque aussi probable ; mêmes noms en plusieurs formats → jusqu'à 5 codes ; quantité du ticket « 400G » / « 70CL » → format correspondant). `t.codes` enregistré avec le ticket : `AP.ticketMatch` signale une fiche qui porte l'un de ces codes (`via: 'code'`, « Produit probable : … · code-barres …, présent dans la fiche »), y compris dans la veille des tickets.
 - Tests : `tests/collecte119.test.js`, `tests/catalogue.test.js`.
+
+### 6.16 Alertes complètes application fermée ✅ (app 1.19.0)
+
+Demande de l'utilisateur du 15/12/2026 (« Des alertes complètes même application fermée sur mon profil »). La veille Android couvrait déjà le profil pour RappelConso (produits suivis, scans récents, codes article, foyer, noms, enseignes, catégories) ; il lui manquait les tickets, l'Europe et le hors UE.
+
+- **Tickets** : `AP.ticketCodeList(tickets, prefs)` → `[[code, produit]]` des tickets encore surveillés (400 au plus, réglage « alertes de tickets » respecté), passés par `veilleConfig` (`tickets`) ; `VeilleRules.Config.ticket`, raison `TICKET` (« Un rappel pourrait concerner un de vos achats », « · sur votre ticket : produit »). Veille relancée après chaque analyse de ticket. Application ouverte : codes des tickets aussi comparés aux listes Europe et Monde.
+- **Europe + hors UE** : `scripts/build-codes.js` publie chaque matin `codes/alertes.json` (`[[adresse de la fiche, zone, pays, titre, [codes]]]`, 2 607 alertes, ~315 Ko au 15/12/2026, contre ~9 Mo pour les listes complètes). `VeilleEngine.runShared` : au plus toutes les 6 h, seulement si l'index a changé (ETag / If-None-Match), seulement s'il y a des codes à chercher ; `VeilleRules.shared` → raisons `EUROPE` / `MONDE`, clé = pays ; notification avec la source (« Safety Gate / RASFF », « autorités du pays ») ; la fiche s'ouvre dans l'application (`eu-…`, `monde-…`). Une panne de l'index n'arrête pas la veille RappelConso.
+- **Une seule annonce** : identifiants annoncés dans « notified » (partagé avec RappelConso, lu par l'application, qui garde l'alerte sans seconde notification) ; alertes déjà vues par l'application (`euAlerted`, `mondeAlerted`) passées dans `shared` → `appShared`.
+- Non couvert application fermée : règles du foyer sur les alertes européennes et hors UE (textes anglais), comparaison des lignes de ticket par le nom (faite à l'ouverture).
+- Tests : `tests/veille-profil.test.js`, JUnit `produitDuTicketReconnuDansUnRappel`, `alertesEuropeEtHorsUE`.
 
 ---
 

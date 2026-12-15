@@ -201,7 +201,8 @@ function fsaLots(o) {
   return lots;
 }
 function compactFsa(o) {
-  const types = [].concat(o.type || []).map(String);
+  // La liste donne des adresses (« …/def/PRIN »), la fiche détaillée des objets ({ "@id": … }) : les deux sont lus.
+  const types = [].concat(o.type || []).map((x) => (x && typeof x === 'object' ? x['@id'] || x.notation || x.label || '' : String(x)));
   const kind = ['AA', 'PRIN', 'FAFA'].find((k) => types.some((t) => t === k || t.endsWith('/' + k) || t.endsWith('#' + k)));
   const prods = (o.productDetails || []).map((p) => [p.productName, p.packSizeDescription].filter(Boolean).join(' ')).filter(Boolean);
   const allerg = [];

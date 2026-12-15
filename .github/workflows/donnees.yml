@@ -33,6 +33,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Reprendre les fichiers déjà publiés
         run: |
           git clone --depth 1 --branch donnees "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" out || mkdir -p out
@@ -46,10 +49,10 @@ jobs:
           if [ -e out/off/catalogue-fr.tsv.gz ] && [ "$(date -u +%u)" != 1 ] && [ "${{ github.event_name }}" != workflow_dispatch ]; then
             echo "Catalogue de la semaine conservé."; exit 0
           fi
-          python3 -m venv /tmp/off && /tmp/off/bin/pip install -q pyarrow==18.1.0 || { echo "::warning::pyarrow indisponible : catalogue précédent conservé."; exit 0; }
+          python -m pip install -q pyarrow==18.1.0 || { echo "::warning::pyarrow indisponible : catalogue précédent conservé."; exit 0; }
           curl -fsSL --retry 3 -A 'LotCheck (+https://github.com/sairus95/alerte-panier)' -o /tmp/food.parquet \
             'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true' \
-            && /tmp/off/bin/python -u scripts/build-off.py /tmp/food.parquet out \
+            && python -u scripts/build-off.py /tmp/food.parquet out \
             || echo "::warning::Catalogue Open Food Facts non mis à jour (version précédente conservée)."
           rm -f /tmp/food.parquet
       - name: Publier sur la branche « donnees »

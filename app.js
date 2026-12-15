@@ -1424,7 +1424,7 @@
     }
     return resBox('bad', 'i-alert', hits.length === 1 ? 'Un rappel pourrait concerner vos achats' : hits.length + ' rappels pourraient concerner vos achats',
       'Vérifiez le lot et la date limite sur l’emballage',
-      demo + part + '<p>Un ticket ne donne ni code-barres ni lot : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
+      demo + part + '<p>Un ticket ne donne ni lot ni date limite (et le code-barres n’est qu’une déduction) : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
       hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b>' +
         (h.via === 'code' ? '<br><span class="muted">Produit probable : ' + esc(h.cname || '') + ' · code-barres ' + esc(h.code) + ', présent dans la fiche</span>' : '') + '</p>' + card(h.r, keys) +
         '<div class="tm-foot"><span class="badge ' + (h.level === 'forte' ? 'fill' : 'red') + '">Correspondance ' + h.level +

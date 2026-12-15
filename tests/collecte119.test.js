@@ -13,7 +13,7 @@ const FSA_LIST = { items: [
   { notation: 'FSA-AA-10-2026', title: 'Old known alert', created: '2026-11-01T10:00:00Z', modified: '2026-11-02T10:00:00Z', type: ['AA'], productDetails: [] }
 ] };
 const FSA_ITEM = { items: { notation: 'FSA-PRIN-57-2026', title: 'Asda recalls Asda Curly Parsley because it may contain small pieces of metal', created: '2026-12-14T10:00:00Z', modified: '2026-12-14T10:00:00Z',
-  type: ['http://data.food.gov.uk/food-alerts/def/PRIN'], reportingBusiness: { commonName: 'Asda' },
+  type: [{ '@id': 'http://data.food.gov.uk/food-alerts/def/PRIN' }], reportingBusiness: { commonName: 'Asda' },
   productDetails: [{ productName: 'Curly Parsley', packSizeDescription: '30g', batchDescription: [{ bestBeforeDescription: '22 December 2026' }] }],
   problem: [{ riskStatement: 'This product may contain small pieces of metal.' }],
   actionTaken: 'Asda is recalling the product. Point of sale notices will be displayed in stores.',
@@ -31,6 +31,8 @@ test('FSA : fiche détaillée lue (format, date limite, consigne, mesures), repr
   assert.strictEqual(a.act, 'If you have bought the product do not eat it. Return it to any Asda store for a full refund.');
   assert.match(a.sold, /^Asda is recalling the product/);
   assert.strictEqual(a.x, 1);
+  assert.strictEqual(a.cl, 'PRIN', 'type lu aussi sous forme d’objet (fiche détaillée)');
+  assert.strictEqual(a.cat, 'Rappel de produit');
   const old = list.find((x) => x.id === 'UK-FSA-AA-10-2026');
   assert.strictEqual(old.act, 'Do not eat.', 'fiche inchangée : reprise de la veille');
   assert.ok(!calls.some((u) => /FSA-AA-10-2026$/.test(u)), 'pas de nouveau téléchargement');

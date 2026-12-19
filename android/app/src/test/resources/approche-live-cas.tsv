@@ -1,0 +1,62 @@
+#now	1797716705992
+#brand	leclerc	E.Leclerc	\bleclerc\b
+#brand	carrefour	Carrefour	\bcarrefour\b
+#brand	intermarche	Intermarché	\bintermarche\b|\bmousquetaires\b
+#brand	auchan	Auchan	\bauchan\b
+#brand	systeme-u	Système U	\b(systeme|super|hyper|magasins?|cooperative|cooperatives) u\b|\bu express\b|\butile\b
+#brand	lidl	Lidl	\blidl\b
+#brand	aldi	Aldi	\baldi\b
+#brand	casino	Casino	\bcasino\b
+#brand	monoprix	Monoprix	\bmonop(rix)?\b
+#brand	franprix	Franprix	\bfranprix\b
+#brand	netto	Netto	\bnetto\b
+#brand	cora	Cora	\bcora\b
+#brand	match	Match	\bmatch\b
+#brand	grand-frais	Grand Frais	\bgrand frais\b
+#brand	picard	Picard	\bpicard\b
+#brand	biocoop	Biocoop	\bbiocoop\b
+#brand	naturalia	Naturalia	\bnaturalia\b
+#brand	la-vie-claire	La Vie Claire	\bla vie claire\b
+#brand	leader-price	Leader Price	\bleader price\b
+#brand	spar	Spar	\bspar\b
+#brand	vival	Vival	\bvival\b
+#brand	coccinelle	Coccinelle	\bcoccinelle\b
+#brand	colruyt	Colruyt	\bcolruyt\b
+#brand	thiriet	Thiriet	\bthiriet\b
+#brand	metro	Metro	\bmetro\b
+#brand	action	Action	\baction\b
+#brand	gifi	Gifi	\bgifi\b
+#brand	la-foir-fouille	La Foir'Fouille	\bfoir ?fouille\b
+#brand	ikea	IKEA	\bikea\b
+#brand	decathlon	Decathlon	\bdecathlon\b
+#brand	leroy-merlin	Leroy Merlin	\bleroy merlin\b
+#brand	castorama	Castorama	\bcastorama\b
+#brand	brico-depot	Brico Dépôt	\bbrico depot\b
+#brand	boulanger	Boulanger	\bboulanger\b
+#brand	darty	Darty	\bdarty\b
+#brand	fnac	Fnac	\bfnac\b
+#brand	king-jouet	King Jouet	\bking jouet\b
+#brand	jouet-club	JouéClub	\bjoue ?club\b
+#brand	maxi-zoo	Maxi Zoo	\bmaxi ?zoo\b
+#brand	norauto	Norauto	\bnorauto\b
+#brand	amazon	Amazon	\bamazon\b
+#brand	cdiscount	Cdiscount	\bcdiscount\b
+Comté AOP	Carrefour Market, Carrefour City	2026-12-17T21:45:05.992Z	2027-01-18T21:45:05.992Z
+Steak haché	Lidl	2026-08-21T21:45:05.992Z	2027-01-08T21:45:05.992Z
+Vieux rappel	Carrefour	2026-06-02T21:45:05.992Z	2026-09-10T21:45:05.992Z
+Saucisson	Tous distributeurs	2026-12-14T21:45:05.992Z	
+Yaourt	Intermarché	2026-11-09T21:45:05.992Z	
+Pain de mie	E.Leclerc, Intermarché	2026-12-09T21:45:05.992Z	2026-12-24T21:45:05.992Z
+Ancien sans fin	Auchan	2026-09-15T21:45:05.992Z	
+Fin incohérente	Auchan	2026-12-09T21:45:05.992Z	2026-11-19T21:45:05.992Z
+Chips		2026-12-16T21:45:05.992Z	
+Jambon	Super U, Hyper U	2026-12-18T21:45:05.992Z	2027-02-17T21:45:05.992Z
+Lait	Carrefour	2026-10-20T21:45:05.992Z	2026-12-21T21:45:05.992Z
+Glace	Monoprix	2026-12-19T21:45:05.992Z	
+#attendu	auchan	Auchan	1	2	Fin incohérente
+#attendu	carrefour	Carrefour	2	2	Comté AOP|Lait
+#attendu	intermarche	Intermarché	2	2	Pain de mie|Yaourt
+#attendu	leclerc	E.Leclerc	1	2	Pain de mie
+#attendu	lidl	Lidl	1	2	Steak haché
+#attendu	monoprix	Monoprix	1	2	Glace
+#attendu	systeme-u	Système U	1	2	Jambon

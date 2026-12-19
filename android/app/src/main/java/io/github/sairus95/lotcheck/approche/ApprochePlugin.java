@@ -77,6 +77,7 @@ public class ApprochePlugin extends Plugin {
         o.put("stores", p.getInt("fenced", 0));
         o.put("storesAt", p.getLong("storesAt", 0));
         o.put("dataAt", p.getLong("dataAt", 0));
+        o.put("liveAt", p.getLong("liveAt", 0)); // 1.19.0 : liste vérifiée par le téléphone
         o.put("error", p.getString("error", ""));
         return o;
     }
@@ -126,9 +127,13 @@ public class ApprochePlugin extends Plugin {
         JSArray brands = call.getArray("brands");
         if (brands != null) e.putString("brands", brands.toString());
         JSObject summary = call.getObject("summary");
-        if (summary != null) e.putString("summary", summary.toString());
         Object dataAt = call.getData().opt("dataAt");
-        if (dataAt instanceof Number) e.putLong("dataAt", ((Number) dataAt).longValue());
+        // 1.19.0 : une liste vérifiée par le téléphone plus récente que celle de l'application est gardée.
+        long sent = dataAt instanceof Number ? ((Number) dataAt).longValue() : 0;
+        if (summary != null && sent >= ApprocheEngine.prefs(c).getLong("liveAt", 0)) {
+            e.putString("summary", summary.toString());
+            if (sent > 0) e.putLong("dataAt", sent);
+        }
         e.apply();
         if (Boolean.FALSE.equals(enabled)) {
             ApprocheEngine.removeAll(c);

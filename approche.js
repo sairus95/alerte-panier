@@ -15,8 +15,10 @@ var Approche = (function () {
 
   // Par enseigne : rappels en cours qui la citent (n, premiers titres) et rappels à distribution
   // large ou non précisée qui ne la citent pas (other) : ils restent signalés, jamais masqués.
+  // 1.19.0 : titres les plus récents d'abord (même ordre que ApprocheRules.summarize, côté téléphone).
   function summary(items) {
-    var live = (items || []).filter(function (r) { return r && !r.ended; });
+    var live = (items || []).filter(function (r) { return r && !r.ended; })
+      .sort(function (a, b) { return (AP.parseDate(b.date) || 0) - (AP.parseDate(a.date) || 0); });
     var out = {};
     AP.ENSEIGNES.forEach(function (e) {
       var mine = [], other = 0;
@@ -162,6 +164,9 @@ var Approche = (function () {
       txt = s.stores ? s.stores + ' magasin' + (s.stores > 1 ? 's' : '') + ' surveillé' + (s.stores > 1 ? 's' : '') + ' autour de vous.'
         : s.storesAt ? 'Aucun magasin proche n’est cité par un rappel en cours.' : 'Recherche des magasins proches en cours…';
       if (s.storesAt) txt += ' Magasins mis à jour ' + ago(s.storesAt) + ', de nouveau dès que vous vous déplacez.';
+      // 1.19.0 : rappels de l'enseigne vérifiés auprès de RappelConso au moment où vous arrivez.
+      txt += ' Les rappels de l’enseigne sont vérifiés auprès de RappelConso à votre arrivée' +
+        (s.liveAt ? ' (dernière vérification ' + ago(s.liveAt) + ').' : '.');
       if (!s.notifications) { txt += ' ⚠️ Notifications désactivées : autorisez-les pour être prévenu.'; acts.push(['settings', 'Autoriser les notifications']); }
       acts.push(['test', 'Tester la notification']);
       acts.push(['refresh', 'Rechercher les magasins']);

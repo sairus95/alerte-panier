@@ -1758,6 +1758,69 @@ var AP = (function () {
     }
     return next();
   }
+  /* ---------- Rappels en cours, liste complète (1.19.0) ----------
+     Les comptes « rappels en cours qui citent l'enseigne » (magasin reconnu, bandeau, carte de fidélité, magasins
+     habituels, alerte à l'approche) ne portaient que sur les 100 dernières fiches. On demande maintenant à RappelConso
+     toutes les fiches encore en cours : fin de procédure à venir, ou publiées depuis moins de 90 jours (même règle que
+     lifecycle). Une seule requête « export » ; repli par pages de 100 si l'export est refusé. */
+  var LIVE_TTL = 30 * 60000, LIVE_MAX_AGE = 24 * 3600000, LIVE_PAGES = 15;
+  function liveDay(t) {
+    var d = new Date(t);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function liveWhere(s, now) {
+    var m = s.map, isDate = function (f) { return f && /date/.test(s.types[f] || ''); }, parts = [];
+    if (isDate(m.fin)) parts.push(m.fin + " >= date'" + liveDay(now) + "'");
+    if (isDate(m.date)) parts.push(m.date + " >= date'" + liveDay(now - ACTIVE_DAYS * 86400000) + "'");
+    return parts.join(' or ');
+  }
+  function liveFields(s) {
+    var out = [];
+    Object.keys(s.map).forEach(function (k) { var f = s.map[k]; if (f && out.indexOf(f) < 0) out.push(f); });
+    return out.join(',');
+  }
+  function exportURL(s, o) {
+    var p = new URLSearchParams();
+    if (o.where) p.set('where', o.where);
+    if (o.select) p.set('select', o.select);
+    if (s.map.date) p.set('order_by', s.map.date + ' desc');
+    p.set('limit', String(o.limit || 2000));
+    return API_BASE + s.ds + '/exports/json?' + p.toString();
+  }
+  // { at, items (en cours seulement), complete, via: 'export' | 'pages' }
+  function fetchLive(s, now) {
+    now = now || Date.now();
+    var where = liveWhere(s, now);
+    function done(rows, complete, via) {
+      return { at: now, items: dedupe(rows.map(function (r) { return toRecall(r, s); })).filter(function (r) { return !r.ended; }), complete: complete, via: via };
+    }
+    function pages() {
+      var rows = [], page = 0;
+      function next() {
+        return query(s, { where: where, limit: 100, offset: 100 * page++ }).then(function (j) {
+          var rs = j.results || [];
+          rows = rows.concat(rs);
+          if (rs.length < 100) return done(rows, true, 'pages');
+          if (page >= LIVE_PAGES) return done(rows, false, 'pages');
+          return next();
+        });
+      }
+      return next();
+    }
+    if (!where) return pages(); // dates non filtrables : les fiches les plus récentes, page par page
+    return getJSON(exportURL(s, { where: where, select: liveFields(s) }), 30000).then(function (rows) {
+      if (!Array.isArray(rows)) throw new Error('export illisible');
+      return done(rows, rows.length < 2000, 'export');
+    }).catch(function () { return pages(); });
+  }
+  // Fiches à compter : la liste complète si elle a moins de 24 h, plus les dernières fiches chargées (les plus fraîches).
+  function liveMerge(live, latest, now) {
+    var base = (latest && latest.items) || [];
+    if (!live || !live.items || (now || Date.now()) - live.at > LIVE_MAX_AGE) return { at: latest && latest.at, items: base, complete: false };
+    return { at: Math.max(live.at, (latest && latest.at) || 0), items: dedupe(base.concat(live.items)), complete: !!live.complete, liveAt: live.at };
+  }
+  function liveStale(live, now, ttl) { return !live || !live.at || (now || Date.now()) - live.at > (ttl || LIVE_TTL); }
+
   /* Surveillance ciblée : on demande directement au jeu « codes » les fiches qui portent un code-barres suivi,
      quelle que soit leur date. Rattrape un rappel publié hors de la fenêtre des dernières lignes, et
      détecte les fiches MODIFIÉES (nouveaux lots) grâce à leur empreinte. */
@@ -2383,6 +2446,7 @@ var AP = (function () {
     splitName: splitName, nameEntry: nameEntry, nameScore: nameScore, nameCandidates: nameCandidates, cleanNames: cleanNames,
     lookupByName: lookupByName, watchSets: watchSets, productHit: productHit, compareScans: compareScans,
     whyText: whyText, hitBody: hitBody, recallTokens: recallTokens,
+    LIVE_TTL: LIVE_TTL, LIVE_MAX_AGE: LIVE_MAX_AGE, liveWhere: liveWhere, exportURL: exportURL, fetchLive: fetchLive, liveMerge: liveMerge, liveStale: liveStale,
     OCR_WIDTH: OCR_WIDTH, otsu: otsu, ocrCrop: ocrCrop, ocrScale: ocrScale, ocrClean: ocrClean, ocrSkew: ocrSkew, ocrRotate: ocrRotate,
     ocrFix: ocrFix, ocrLine: ocrLine, tokTicket: tokTicket
   };

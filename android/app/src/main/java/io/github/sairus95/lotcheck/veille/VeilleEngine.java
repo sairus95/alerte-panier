@@ -165,6 +165,9 @@ public final class VeilleEngine {
     /* ---------- Passage de la veille ---------- */
 
     static void run(Context c) throws Exception {
+        // 1.19.0 : liste des rappels en cours de l'alerte d'approche redemandée toutes les 6 h, même application fermée.
+        try { io.github.sairus95.lotcheck.approche.ApprocheEngine.liveTick(c); }
+        catch (Throwable t) { Log.w(TAG, "liste de l'alerte d'approche", t); }
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis();
         if (!p.getBoolean("enabled", false) || foreground) return;

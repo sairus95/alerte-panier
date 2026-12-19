@@ -65,6 +65,7 @@
     S.prefs = Object.assign({ alertProducts: true, alertTickets: true, alertStores: true, alertCats: true, alertFoyer: true, enseignes: [], cats: [], profiles: [], notif: false }, v[0] || {});
     S.dems = (await kv.get('demarches')) || [];
     S.cards = (await kv.get('cards')) || [];
+    S.live = (await kv.get('liveRecalls')) || null; // 1.19.0 : rappels en cours, liste complète
     S.prefs.cardKeys = AP.cardKeys(S.cards);
     S.tickets = AP.activeTickets(v[6] || []);
     if (v[6] && S.tickets.length !== v[6].length) kv.set('tickets', S.tickets); // tickets de plus de 90 jours effacés
@@ -92,7 +93,7 @@
     registerSW();
     if (S.mode === 'live' || S.mode === 'offline') { loadEU(false); loadMonde(false); }
     if (window.Approche) Approche.init({
-      prefs: () => S.prefs, save: saveP, latest: () => S.latest, toast, banner,
+      prefs: () => S.prefs, save: saveP, latest: liveLatest, toast, banner,
       chooseStore: (s) => { S.prefs.store = { name: s.name, key: s.key, addr: s.addr || '' }; storesChanged(); },
       go: (v) => { location.hash = v; },
       askNotifications: async () => { if (!S.prefs.notif) { $('#notif').checked = true; await toggleNotif(true); } }
@@ -114,6 +115,8 @@
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync();
       loadCats(); loadWeek();
+      // Liste complète des rappels en cours : à 30 min près si l'on suit un magasin ou l'alerte d'approche, sinon 6 h.
+      refreshLive(S.prefs.approche || S.prefs.store || AP.hereStore(S.prefs) || (S.prefs.habituels || []).length || S.cards.length ? AP.LIVE_TTL : 6 * 3600000);
     } catch (e) {
       console.warn('RappelConso indisponible', e);
       if (S.latest && S.latest.items && S.latest.items.length) {
@@ -204,6 +207,7 @@
 
   /* ---------- Liste ---------- */
   async function loadList(reset) {
+    if (S.storeOn) { storeFilter(); return; }
     if (S.weekOn) { weekFilter(); return; }
     if (S.mode !== 'live') { localFilter(); return; }
     if (S.loading && !reset) return;
@@ -228,6 +232,7 @@
     } finally { if (token === S.reqId) S.loading = false; }
   }
   function localFilter() {
+    if (S.storeOn) { storeFilter(); return; }
     if (S.weekOn) { weekFilter(); return; }
     filterFrom(S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []));
   }
@@ -278,8 +283,56 @@
     } finally { S.weekLoading = false; }
   }
   function weekFilter() { filterFrom(weekItems()); }
+
+  /* ---------- Rappels en cours, liste complète (1.19.0) ----------
+     Les comptes par enseigne (magasin reconnu, bandeau, carte, magasins habituels, alerte à l'approche) portent sur
+     TOUTES les fiches en cours (AP.fetchLive), redemandées à RappelConso en entrant dans un magasin si elles ont plus
+     de 30 min. « Voir les rappels » depuis le bandeau liste toute cette liste, l'enseigne en tête : rien n'est masqué. */
+  let liveC = null;
+  function liveLatest() {
+    if (S.mode === 'demo') return { at: Date.now(), items: S.demo || [], complete: true };
+    const k = (S.live && S.live.at) + ':' + (S.latest && S.latest.at);
+    if (!liveC || liveC.k !== k) liveC = { k, v: AP.liveMerge(S.live, S.latest) };
+    return liveC.v;
+  }
+  const liveItems = () => liveLatest().items || [];
+  async function refreshLive(ttl) {
+    if (S.mode !== 'live' || !S.schema || S.liveBusy || !AP.liveStale(S.live, Date.now(), ttl)) return false;
+    S.liveBusy = true;
+    if (S.storeOn) renderList();
+    try {
+      const l = await AP.fetchLive(S.schema);
+      l.items.forEach(reg);
+      S.live = l; liveC = null;
+      kv.set('liveRecalls', l);
+      renderStores(); renderHabituels(); renderStoreCard(); renderCards();
+      if (S.storeOn) storeFilter();
+      if (window.Approche) Approche.sync();
+      return true;
+    } catch (e) { return false; /* hors connexion : on garde la dernière liste */ }
+    finally { S.liveBusy = false; if (S.storeOn) renderList(); }
+  }
+  function storeFilter() {
+    filterFrom(liveItems().slice().sort((a, b) => (AP.parseDate(b.date) || 0) - (AP.parseDate(a.date) || 0)));
+  }
+  function showStore(key) {
+    S.storeOn = key || null;
+    if (key && S.weekOn) { S.weekOn = false; $('#heroWeek').setAttribute('aria-pressed', 'false'); }
+    if (key && S.zone !== 'fr') setZone('fr'); else loadList(true);
+    if (key) refreshLive();
+  }
+  function storeBar() {
+    if (!S.storeOn) return '';
+    const l = liveLatest(), n = AP.storeSummary(l.items, { key: S.storeOn }).count, label = AP.enseigneLabel(S.storeOn);
+    const when = l.liveAt ? new Date(l.liveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
+    return '<div class="weekbar"><p><b>Rappels en cours · ' + esc(label) + ' en tête</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne, puis tous les autres' +
+      (S.liveBusy ? ' (vérification de la liste complète…)' : l.liveAt ? ' (liste complète vérifiée à ' + when + (l.complete ? '' : ', 2 000 fiches au plus') + ')' : ' (dernières fiches chargées)') + '</p>' +
+      '<button class="linkbtn" type="button" data-store-off>Voir tous les rappels</button></div>';
+  }
+  const listBar = () => storeBar() || weekBar();
   function showWeek(on) {
     S.weekOn = on;
+    if (on) S.storeOn = null;
     $('#heroWeek').setAttribute('aria-pressed', String(on));
     if (on && S.zone !== 'fr') { setZone('fr'); }
     else loadList(true);
@@ -306,7 +359,7 @@
     const keys = AP.storeKeys(S.prefs), box = $('#list');
     let items = S.list;
     if (!items.length) {
-      box.innerHTML = weekBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>';
+      box.innerHTML = listBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>';
       $('#more').hidden = true; return;
     }
     let top = '';
@@ -325,11 +378,11 @@
       const grp = (t, arr, sub, empty) => (!arr.length && !empty) ? '' :
         '<h2 class="group">' + esc(t) + ' <small>' + arr.length + (sub ? ' · ' + esc(sub) : '') + '</small></h2>' +
         (arr.length ? arr.map((r) => card(r, keys)).join('') : '<p class="muted">' + esc(empty) + '</p>');
-      box.innerHTML = weekBar() + top + grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
+      box.innerHTML = listBar() + top + grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
         grp('Distribution large ou non précisée', g[1], 'peut concerner votre magasin') +
         grp('Autres rappels', g[0]);
-    } else box.innerHTML = weekBar() + top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
-    $('#more').hidden = S.weekOn || S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
+    } else box.innerHTML = listBar() + top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
+    $('#more').hidden = S.storeOn || S.weekOn || S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
   }
   function renderHero() {
     const items = (S.latest && S.latest.items) || [];
@@ -1432,7 +1485,7 @@
     const n = S.cards.length;
     $('#sumCards').textContent = n ? n + ' carte' + (n > 1 ? 's' : '') + ' · à présenter en caisse' : 'Rangez vos cartes pour les présenter en caisse';
     $('#cardList').innerHTML = S.cards.map((c) => {
-      const b = AP.cardBanner(c, S.latest);
+      const b = AP.cardBanner(c, liveLatest());
       return '<button class="fcard" type="button" data-card="' + esc(c.id) + '" style="background:' + esc(c.color) + '">' +
         (b.state === 'count' ? '<span class="badge" aria-label="' + b.count + ' rappels en cours">' + b.count + '</span>' : '') +
         '<b>' + esc(c.name) + '</b><small>' + esc(tail(c.number)) + '</small></button>';
@@ -1519,7 +1572,7 @@
     box.innerHTML = '<p class="muted">Ce type de code ne peut pas être redessiné à l’écran. Donnez le numéro ci-dessous au caissier.</p>';
   }
   function bannerHtml(c) {
-    const b = AP.cardBanner(c, S.latest);
+    const b = AP.cardBanner(c, liveLatest());
     const src = b.at ? '<br><small>Rappels au ' + esc(new Date(b.at).toLocaleDateString('fr-FR')) + ' · Source : RappelConso</small>' : '';
     const broad = b.broad ? '<br>Et ' + b.broad + ' rappel' + (b.broad > 1 ? 's' : '') + ' vendu' + (b.broad > 1 ? 's' : '') + ' partout ou sans magasin précisé, à vérifier aussi.' : '';
     const go = '<br><button class="btn sm primary" type="button" id="cvGo">Voir les rappels</button>';
@@ -1903,9 +1956,9 @@
   }
   const SHOP_LABEL = { supermarket: 'Supermarché', hypermarket: 'Hypermarché', convenience: 'Supérette', organic: 'Bio' };
   function renderStores() {
-    const items = (S.latest && S.latest.items) || [], cur = S.prefs.store;
+    const items = liveItems(), cur = S.prefs.store;
     $('#stores').innerHTML = S.stores.map((s, i) => {
-      const n = items.filter((r) => AP.soldAt(r, s.key)).length;
+      const n = AP.storeSummary(items, s).count;
       const on = cur && cur.name === s.name && cur.key === s.key;
       const hab = AP.isHabituel(S.prefs.habituels, s);
       return '<div class="store' + (on ? ' on' : '') + '"><div><b>' + esc(s.name) + '</b><small>' + esc([SHOP_LABEL[s.shop], fmtDist(s.dist), s.addr].filter(Boolean).join(' · ')) + '</small>' +
@@ -1916,7 +1969,7 @@
   }
   // Mes magasins habituels : rappels en cours de leur enseigne, retrait.
   function renderHabituels() {
-    const list = S.prefs.habituels || [], items = (S.latest && S.latest.items) || [];
+    const list = S.prefs.habituels || [], items = liveItems();
     $('#habs').innerHTML = list.length ? list.map((s, i) => {
       const n = AP.storeSummary(items, s).count;
       return '<div class="store"><div><b>★ ' + esc(s.name) + '</b><small>' + esc([SHOP_LABEL[s.shop], s.addr || AP.enseigneLabel(s.key)].filter(Boolean).join(' · ')) + '</small>' +
@@ -2023,10 +2076,17 @@
     Object.keys(visits).forEach((k) => { if (now - visits[k] > 30 * 86400000) delete visits[k]; });
     S.prefs.visits = visits;
     saveP(); renderStoreBar(); renderCurrent(); renderList();
-    const sum = AP.storeSummary((S.latest && S.latest.items) || [], st);
+    const sum = AP.storeSummary(liveItems(), st);
+    // Liste complète redemandée à RappelConso si elle a plus de 30 min : le bandeau est mis à jour à l'arrivée.
+    refreshLive().then((fresh) => {
+      const h = AP.hereStore(S.prefs);
+      if (!fresh || !h || h.id !== st.id || !due) return;
+      const now2 = AP.storeSummary(liveItems(), st);
+      if (now2.count !== sum.count || !$('#hereBar').hidden) renderHere(now2);
+    });
     if (!due) return;
     renderHere(sum);
-    if (!sum.count) toast('Vous êtes chez ' + st.name + ' : aucun rappel récent ne cite cette enseigne.');
+    if (!sum.count) toast('Vous êtes chez ' + st.name + ' : aucun rappel en cours ne cite cette enseigne' + (liveLatest().liveAt ? '.' : ' parmi les dernières fiches (vérification en cours).'));
   }
   function leaveStore() {
     if (!S.prefs.here) return;
@@ -2041,7 +2101,7 @@
       (sum.count > 1 ? 'citent' : 'cite') + ' cette enseigne : ' + esc(sum.items.slice(0, 2).map((r) => r.title).join(', ')) + (sum.count > 2 ? '…' : '.') + ' Vérifiez vos achats.</span>' +
       '<button class="btn sm primary" type="button" id="hereGo">Voir les rappels</button>' + (cardFor(h.key) ? '<button class="btn sm ghost" type="button" data-card="' + esc(cardFor(h.key).id) + '">Ma carte</button>' : '') + '<button class="btn sm ghost" type="button" id="hereX">OK</button>';
     box.hidden = false;
-    $('#hereGo').onclick = () => { box.hidden = true; if (S.zone && S.zone !== 'fr') setZone('fr'); location.hash = 'rappels'; window.scrollTo(0, 0); };
+    $('#hereGo').onclick = () => { box.hidden = true; location.hash = 'rappels'; showStore(h.key); window.scrollTo(0, 0); };
     $('#hereX').onclick = () => { box.hidden = true; };
   }
   function renderAutoStore() {
@@ -2467,7 +2527,7 @@
     $$('.tabs a').forEach((a) => { if (a.dataset.v === v || (v === 'ticket' && a.dataset.v === 'scanner')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (v === 'produits') renderProducts();
     if (v === 'ticket') renderTickets();
-    if (v === 'magasins') { renderCurrent(); renderStores(); }
+    if (v === 'magasins') { renderCurrent(); renderStores(); refreshLive(); }
     window.scrollTo(0, 0);
   }
   function route() {
@@ -2495,12 +2555,13 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-store-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
       else if (t.id === 'heroWeek') showWeek(!S.weekOn);
       else if (d.weekOff !== undefined) showWeek(false);
+      else if (d.storeOff !== undefined) showStore(null);
       else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
       else if (d.close !== undefined) closeSheet();
       else if (d.zone) setZone(d.zone);

@@ -147,4 +147,48 @@ public class ApprocheRulesTest {
         assertTrue(ApprocheRules.bigText(many, 0, TimeZone.getDefault()).contains("• et 2 autres"));
         assertEquals("Magasin à proximité", ApprocheRules.title(new ApprocheRules.Store("y", " ", "lidl", "", 0, 0)));
     }
+
+    /* ---------- 1.19.0 : rappels en cours vérifiés à l'arrivée ---------- */
+
+    /** Même résumé par enseigne qu'approche.js (approche-live-cas.tsv, écrit par tests/temps-reel.test.js). */
+    @Test public void resumeCommeEnJavaScript() throws Exception {
+        long now = 0;
+        List<ApprocheRules.Brand> brands = new ArrayList<>();
+        List<ApprocheRules.Rec> recs = new ArrayList<>();
+        Map<String, String> want = new HashMap<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(
+                ApprocheRulesTest.class.getClassLoader().getResourceAsStream("approche-live-cas.tsv"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", -1);
+                if (p[0].equals("#now")) now = Long.parseLong(p[1]);
+                else if (p[0].equals("#brand")) brands.add(new ApprocheRules.Brand(p[1], p[2], p[3]));
+                else if (p[0].equals("#attendu")) want.put(p[1], p[2] + "|" + p[3] + "|" + p[4] + "|" + p[5]);
+                else if (p.length == 4) recs.add(new ApprocheRules.Rec(p[0], p[1],
+                    io.github.sairus95.lotcheck.veille.VeilleRules.parseDate(p[2]), io.github.sairus95.lotcheck.veille.VeilleRules.parseDate(p[3])));
+            }
+        }
+        assertTrue(recs.size() >= 10 && brands.size() > 20 && want.size() >= 5);
+        Map<String, ApprocheRules.Summary> got = ApprocheRules.summarize(recs, brands, now, TimeZone.getDefault());
+        assertEquals(want.keySet(), got.keySet());
+        for (Map.Entry<String, ApprocheRules.Summary> e : got.entrySet()) {
+            ApprocheRules.Summary m = e.getValue();
+            StringBuilder t = new StringBuilder();
+            for (String x : m.titles) t.append(t.length() > 0 ? "|" : "").append(x);
+            assertEquals(e.getKey(), want.get(e.getKey()), m.label + "|" + m.n + "|" + m.other + "|" + t);
+        }
+    }
+
+    @Test public void requeteEtFinDeProcedure() {
+        TimeZone tz = TimeZone.getTimeZone("Europe/Paris");
+        java.util.Calendar c = java.util.Calendar.getInstance(tz);
+        c.clear(); c.set(2026, 11, 19, 22, 30);
+        long now = c.getTimeInMillis();
+        assertEquals("date_de_fin_de_la_procedure_de_rappel >= date'2026-12-19' or date_publication >= date'2026-09-20'", ApprocheRules.liveWhere(now, tz));
+        long d = ApprocheRules.DAY;
+        assertTrue(!ApprocheRules.ended(new ApprocheRules.Rec("a", "", now - 120 * d, now + 5 * d), now, tz));  // procédure en cours
+        assertTrue(ApprocheRules.ended(new ApprocheRules.Rec("b", "", now - 120 * d, now - 5 * d), now, tz));   // terminée
+        assertTrue(ApprocheRules.ended(new ApprocheRules.Rec("c", "", now - 95 * d, 0), now, tz));             // sans fin, 95 jours
+        assertTrue(!ApprocheRules.ended(new ApprocheRules.Rec("d", "", now - 10 * d, now - 30 * d), now, tz)); // fin incohérente
+    }
 }

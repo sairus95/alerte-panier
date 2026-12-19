@@ -115,6 +115,81 @@ public final class ApprocheEngine {
         return out;
     }
 
+    /* ---------- Rappels en cours vérifiés à l'arrivée (1.19.0) ----------
+     * Le résumé par enseigne venait de la dernière ouverture de l'application (parfois vieux de plusieurs jours).
+     * Maintenant le téléphone redemande à RappelConso toutes les fiches en cours (une requête « export », anonyme) :
+     * à l'arrivée dans un magasin si la liste a plus de 30 min, et toutes les 6 h avec la veille. */
+    static final String LIVE_API = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/rappelconso-v2-gtin-espaces/exports/json";
+    static final String LIVE_FIELDS = "numero_fiche,libelle,modeles_ou_references,marque_produit,distributeurs,date_publication,date_de_fin_de_la_procedure_de_rappel";
+    static final int LIVE_BUDGET_MS = 8000;
+
+    /** Nouvelle liste des rappels en cours : résumé enregistré (summary, dataAt, liveAt). Faux si le réseau n'a pas répondu. */
+    static synchronized boolean liveRefresh(Context c) {
+        long now = System.currentTimeMillis();
+        try {
+            String where = ApprocheRules.liveWhere(now, TimeZone.getDefault());
+            String base = LIVE_API + "?where=" + enc(where) + "&order_by=" + enc("date_publication desc") + "&limit=2000";
+            String body;
+            try { body = httpGet(c, base + "&select=" + enc(LIVE_FIELDS)); }
+            catch (java.io.IOException e) { body = httpGet(c, base); } // champ renommé : sans sélection
+            JSONArray a = new JSONArray(body);
+            List<ApprocheRules.Rec> recs = new ArrayList<>();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null) continue;
+                String title = o.optString("libelle", "").trim();
+                if (title.isEmpty()) title = (o.optString("modeles_ou_references", "").replace("¤", " · ") + " — " + o.optString("marque_produit", "")).trim();
+                recs.add(new ApprocheRules.Rec(title, o.optString("distributeurs", ""),
+                    io.github.sairus95.lotcheck.veille.VeilleRules.parseDate(o.optString("date_publication", "")),
+                    io.github.sairus95.lotcheck.veille.VeilleRules.parseDate(o.optString("date_de_fin_de_la_procedure_de_rappel", ""))));
+            }
+            Map<String, ApprocheRules.Summary> sum = ApprocheRules.summarize(recs, brands(c), now, TimeZone.getDefault());
+            JSONObject out = new JSONObject();
+            for (Map.Entry<String, ApprocheRules.Summary> e : sum.entrySet()) {
+                ApprocheRules.Summary m = e.getValue();
+                out.put(e.getKey(), new JSONObject().put("label", m.label).put("n", m.n).put("other", m.other).put("titles", new JSONArray(m.titles)));
+            }
+            prefs(c).edit().putString("summary", out.toString()).putLong("dataAt", now).putLong("liveAt", now).putString("liveError", "").apply();
+            return true;
+        } catch (Exception e) {
+            prefs(c).edit().putString("liveError", e.getMessage() == null ? "réseau" : e.getMessage()).apply();
+            Log.w(TAG, "liste des rappels en cours indisponible", e);
+            return false;
+        }
+    }
+
+    /** Liste redemandée par la veille si elle a plus de 6 h ; zones réinscrites (de nouvelles enseignes peuvent avoir des rappels). */
+    public static void liveTick(Context c) {
+        if (!prefs(c).getBoolean("enabled", false) || brands(c).isEmpty()) return;
+        if (System.currentTimeMillis() - prefs(c).getLong("liveAt", 0) < ApprocheRules.LIVE_EVERY) return;
+        if (liveRefresh(c)) apply(c);
+    }
+
+    private static String enc(String s) throws java.io.UnsupportedEncodingException { return java.net.URLEncoder.encode(s, "UTF-8"); }
+
+    /** GET avec un budget total de 8 s (le système laisse peu de temps à un événement de zone). */
+    static String httpGet(Context c, String url) throws java.io.IOException {
+        long end = System.currentTimeMillis() + LIVE_BUDGET_MS;
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        try {
+            h.setConnectTimeout(4000);
+            h.setReadTimeout(4000);
+            h.setRequestProperty("User-Agent", io.github.sairus95.lotcheck.systeme.Overpass.userAgent(c));
+            h.setRequestProperty("Accept", "application/json");
+            int code = h.getResponseCode();
+            if (code != 200) throw new java.io.IOException("HTTP " + code);
+            java.io.InputStream in = h.getInputStream();
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                b.write(buf, 0, n);
+                if (System.currentTimeMillis() > end) throw new java.io.IOException("trop lent");
+            }
+            return b.toString("UTF-8");
+        } finally { h.disconnect(); }
+    }
+
     static Map<String, ApprocheRules.Summary> summary(Context c) {
         Map<String, ApprocheRules.Summary> out = new HashMap<>();
         try {
@@ -335,11 +410,20 @@ public final class ApprocheEngine {
 
     static String approach(Context c, ApprocheRules.Store s, boolean dwell, float speed, boolean force) {
         SharedPreferences p = prefs(c);
-        ApprocheRules.Summary m = summary(c).get(s.key);
-        long now = System.currentTimeMillis(), dataAt = p.getLong("dataAt", 0);
+        long now = System.currentTimeMillis();
         Map<String, Long> lastStore = longMap(p.getString("lastStore", "{}"));
         Map<String, Long> lastBrand = longMap(p.getString("lastBrand", "{}"));
         List<Long> sent = longList(p.getString("sent", "[]"));
+        // 1.19.0 : si rien d'autre n'empêche l'alerte (vitesse, délais, quota), liste des rappels en cours vérifiée
+        // maintenant auprès de RappelConso quand elle a plus de 30 min. Sans réseau : la dernière liste enregistrée.
+        if (!force && now - p.getLong("liveAt", 0) > ApprocheRules.LIVE_FRESH) {
+            ApprocheRules.Summary probe = new ApprocheRules.Summary(s.key, 1, 0, null);
+            String pre = ApprocheRules.decide(s, probe, now, now, dwell, speed, lastStore, lastBrand, sent);
+            if (!ApprocheRules.OK.equals(pre)) return pre;
+            liveRefresh(c);
+        }
+        ApprocheRules.Summary m = summary(c).get(s.key);
+        long dataAt = p.getLong("dataAt", 0);
         String why = force ? (m == null || m.n <= 0 ? "aucun-rappel" : ApprocheRules.OK)
             : ApprocheRules.decide(s, m, now, dataAt, dwell, speed, lastStore, lastBrand, sent);
         if (!ApprocheRules.OK.equals(why)) return why;

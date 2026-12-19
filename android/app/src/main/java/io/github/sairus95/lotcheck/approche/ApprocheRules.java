@@ -200,4 +200,72 @@ public final class ApprocheRules {
     static String cut(String s, int n) {
         return s.length() <= n ? s : s.substring(0, n - 1).trim() + "…";
     }
+
+    /* ---------- Rappels en cours vérifiés à l'arrivée (1.19.0) ----------
+     * Mêmes règles que core.js : lifecycle() (fin de procédure, sinon 90 jours), soldAt(), isBroad(), et summary()
+     * d'approche.js (titres les plus récents d'abord). */
+    public static final int ACTIVE_DAYS = 90;
+    /** Liste vérifiée il y a plus de 30 min : redemandée à RappelConso à l'arrivée dans un magasin. */
+    public static final long LIVE_FRESH = 30 * 60_000L;
+    /** Liste redemandée par la veille (application fermée) toutes les 6 h au plus. */
+    public static final long LIVE_EVERY = 6 * HOUR;
+    public static final int TITLES = 3;
+
+    /** Fiche réduite à ce qui sert au résumé par enseigne. Dates en millisecondes (0 si absente). */
+    public static final class Rec {
+        public final String title, distrib;
+        public final long pub, fin;
+        public Rec(String title, String distrib, long pub, long fin) {
+            this.title = title == null ? "" : title; this.distrib = distrib == null ? "" : distrib; this.pub = pub; this.fin = fin;
+        }
+    }
+
+    static long dayStart(long t, java.util.TimeZone tz) {
+        java.util.Calendar c = java.util.Calendar.getInstance(tz, java.util.Locale.ROOT);
+        c.setTimeInMillis(t);
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0); c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0); c.set(java.util.Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    /** Même règle que lifecycle() : une fin antérieure à la publication n'est pas fiable. */
+    public static boolean ended(Rec r, long now, java.util.TimeZone tz) {
+        long today = dayStart(now, tz);
+        if (r.fin > 0 && (r.pub <= 0 || r.fin >= dayStart(r.pub, tz))) return r.fin < today;
+        return r.pub > 0 && today - r.pub > ACTIVE_DAYS * DAY;
+    }
+
+    /** Filtre de la requête : fin de procédure à venir, ou fiche publiée depuis moins de 90 jours (liveWhere de core.js). */
+    public static String liveWhere(long now, java.util.TimeZone tz) {
+        return "date_de_fin_de_la_procedure_de_rappel >= date'" + isoDay(now, tz) + "' or date_publication >= date'"
+            + isoDay(now - ACTIVE_DAYS * DAY, tz) + "'";
+    }
+
+    static String isoDay(long t, java.util.TimeZone tz) {
+        java.util.Calendar c = java.util.Calendar.getInstance(tz, java.util.Locale.ROOT);
+        c.setTimeInMillis(t);
+        return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH));
+    }
+
+    /** Résumé par enseigne, comme summary() d'approche.js : seules les enseignes citées par un rappel en cours. */
+    public static java.util.Map<String, Summary> summarize(List<Rec> recs, List<Brand> brands, long now, java.util.TimeZone tz) {
+        List<Rec> live = new ArrayList<>();
+        for (Rec r : recs) if (!ended(r, now, tz)) live.add(r);
+        Collections.sort(live, new Comparator<Rec>() {
+            @Override public int compare(Rec a, Rec b) { return Long.compare(b.pub, a.pub); }
+        });
+        java.util.Map<String, Summary> out = new java.util.LinkedHashMap<>();
+        for (Brand b : brands) {
+            List<String> titles = new ArrayList<>();
+            int n = 0, other = 0;
+            for (Rec r : live) {
+                if (b.re.matcher(" " + norm(r.distrib) + " ").find()) {
+                    n++;
+                    if (titles.size() < TITLES) titles.add(r.title);
+                } else if (io.github.sairus95.lotcheck.veille.VeilleRules.isBroad(r.distrib)) other++;
+            }
+            if (n > 0) out.put(b.key, new Summary(b.label, n, other, titles));
+        }
+        return out;
+    }
 }

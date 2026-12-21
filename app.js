@@ -638,8 +638,24 @@
       (!d.done && d.fin ? ' · rappel jusqu’au ' + esc(fmtDate(d.fin) || d.fin) : '') + '</small></div></div>').join('')
       : '<p class="muted">Ouvrez un rappel qui vous concerne et choisissez « À faire » dans son guide du remboursement pour le suivre ici.</p>';
   }
+  /* Produits visés par le rappel, en clair : une carte par lot et date. Au-delà de 4, le reste est replié, jamais retiré. */
+  function identBox(r) {
+    const items = AP.identItems(r.ident), shown = items.filter((x) => x.lot || x.date);
+    const fake = items.reduce((a, x) => a.concat(x.codes.filter((c) => !c.ok).map((c) => c.c)), []).filter((c, i, a) => a.indexOf(c) === i);
+    const line = (k, v) => '<div><dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd></div>';
+    const card = (x) => {
+      const ok = x.codes.filter((c) => c.ok).map((c) => c.c);
+      return '<dl class="ident">' + line('Numéro de lot', x.lot || 'Non indiqué sur la fiche') + (x.date ? line(x.dateLabel, x.date) : shown.some((y) => y.date) ? line('Date', 'Non indiquée sur la fiche') : '') +
+        (items.length > 1 && ok.length ? line(ok.length > 1 ? 'Codes-barres' : 'Code-barres', ok.join(', ')) : '') + '</dl>';
+    };
+    const cards = shown.length ? items.map(card) : [];
+    return '<div class="callout"><b>Votre produit est-il visé ?</b>' + esc(AP.identIntro(items)) + cards.slice(0, 4).join('') +
+      (cards.length > 4 ? '<details class="ident-more"><summary>Voir les ' + (cards.length - 4) + ' autres</summary>' + cards.slice(4).join('') + '</details>' : '') +
+      (r.gtins.length ? '<div>Code' + (r.gtins.length > 1 ? 's' : '') + '-barres à comparer :</div>' + eanList(r.gtins.map((g) => AP.gtinShow ? AP.gtinShow(g) : g), r.title) : '') +
+      (fake.length ? '<p class="ident-note">' + (r.gtins.length ? '' : 'Pas de code-barres utilisable : comparez la marque, le nom et les photos. ') +
+        'La fiche cite ' + (r.gtins.length ? 'aussi ' : '') + (fake.length > 1 ? 'des numéros qui ne sont pas des codes-barres valides' : 'un numéro qui n’est pas un code-barres valide') + ' : ' + esc(fake.join(', ')) + '.</p>' : '') + '</div>';
+  }
   function detail(r) {
-    const lines = r.ident ? AP.identLines(r.ident).join('\n') : (r.models || '');
     const rows = [['Que faire ?', r.conduite], ['Motif du rappel', r.motif], ['Risques encourus', r.risques],
       ['Description du risque', r.descRisque], ['Préconisations sanitaires', r.precos], ['Compensation', r.compensation],
       ['Distributeurs', r.distrib], ['Zone de vente', r.zone], ['Commercialisation', r.com], ['Modèles ou références', r.models],
@@ -656,9 +672,7 @@
       '<p class="meta">' + esc([r.brand, r.date ? 'publié le ' + fmtDate(r.date) : ''].filter(Boolean).join(' · ')) + '</p>' +
       (imgs.length ? '<div class="gal">' + imgs.map((u) => '<img src="' + esc(u) + '" alt="Photo du produit rappelé" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>' : '') +
       (r.partial ? '<p class="callout">Résultat de la base hors ligne : reconnectez-vous ou ouvrez la fiche officielle pour le détail (lots, motif, conduite à tenir).</p>' :
-        '<div class="callout"><b>Vérifiez votre produit</b>Un rappel ne concerne parfois que certains lots ou certaines dates. Comparez avec votre emballage :' +
-        (lines ? '<pre>' + esc(lines) + '</pre>' : '') +
-        (r.gtins.length ? '<div>Codes-barres :</div>' + eanList(r.gtins.map((g) => AP.gtinShow ? AP.gtinShow(g) : g), r.title) : '') + '</div>' + lotBox(r)) +
+        identBox(r) + lotBox(r)) +
       foyerBox(r) + risqueBox(r) + (r.partial ? '' : guideBox(r)) +
       (rows.length ? '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(String(x[1]).replace(/\s*\|\s*/g, '\n')) + '</dd></div>').join('') + '</dl>' : '') +
       (dl ? '<p><a href="' + esc(dl) + '" target="_blank" rel="noopener">Liste complète des distributeurs</a></p>' : '') +
@@ -932,7 +946,7 @@
           '<p>Une fiche peut être complétée plus tard avec de nouveaux lots' + (g ? ' : suivez ce produit pour être alerté.' : '.') + '</p>' +
           '<p class="muted">Cela ne garantit pas que le produit est sans danger.</p>' + bad + keep + stamp);
       case 'sanslot':
-        return resBox('bad', 'i-alert', 'La fiche ne précise pas de lot', 'Considérez que tous les produits de ce rappel sont concernés',
+        return resBox('bad', 'i-alert', x.lot && x.entries.some((e) => e.lots.length || e.ranges.length || e.prefixes.length) ? 'Un des produits de la fiche n’a pas de lot précisé' : 'La fiche ne précise pas de lot', 'Considérez que votre produit est concerné',
           '<p>Que faire : ' + todo + '</p>' + comp + stamp);
       default:
         return resBox('warn', 'i-alert', x.need === 'date' ? 'Indiquez la date limite' : x.need === 'lot' ? 'Indiquez le numéro de lot' : 'Indiquez le lot ou la date limite',

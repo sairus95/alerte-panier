@@ -252,10 +252,26 @@ var AP = (function () {
   /* « identification des produits » : produits séparés par « | », sous-champs par « $ » dans l'ordre
      GTIN $ lot $ type de date $ date 1 $ date 2 (vérifié sur une fiche réelle : « 3760289220694$ken134f$non concerné$$ »).
      Le code-barres est le PREMIER sous-champ : on ne prend que lui, jamais un numéro de lot. */
+  /* Découpe en produits. L'API rend ce champ sous forme de liste ; jusqu'à la 1.20.0 elle était recollée avec « , »
+     et le code du 2e produit passait pour la 2e date du 1er (« 02/12/2026 au , 1111651111113 »). Les fiches déjà
+     enregistrées ainsi sont redécoupées : un produit compte 5 sous-champs, la virgule est donc cherchée seulement
+     là où la 2e date touche le code suivant (jamais dans une liste de lots). */
+  function identSegs(ident) {
+    var out = [];
+    String(ident || '').split('|').forEach(function (seg) {
+      var p = seg.split('$'), m;
+      while (p.length >= 5 && (m = p[4].match(/^([^,]*),\s*(\d{0,14})\s*$/)) && (m[2] || p.length > 5)) {
+        out.push(p.slice(0, 4).concat(m[1]).join('$'));
+        p = [m[2]].concat(p.slice(5));
+      }
+      out.push(p.join('$'));
+    });
+    return out.map(function (x) { return x.trim(); }).filter(function (x) { return x.replace(/[$\s]/g, ''); });
+  }
   function identGtins(ident) {
     var out = [], src = String(ident || '');
     if (src.indexOf('$') >= 0) {
-      src.split('|').forEach(function (seg) {
+      identSegs(src).forEach(function (seg) {
         var p = seg.split('$')[0].replace(/\s/g, '');
         if (/^\d{8,14}$/.test(p) && validGTIN(p.padStart(14, '0'))) out.push(p);
       });
@@ -280,12 +296,14 @@ var AP = (function () {
     if (fin && (!pubDay || fin >= pubDay)) return { ended: fin < today, finUnknown: false };
     return { ended: !!(pub && today - pub > ACTIVE_DAYS * 86400000), finUnknown: true };
   }
+  var LISTS = { ident: 1, models: 1, pack: 1, motif: 1, risques: 1, conduite: 1, compensation: 1 };
   function toRecall(r, s) {
     var m = s.map;
     function txt(k) {
       var v = m[k] != null ? r[m[k]] : undefined;
       if (v == null) return '';
-      if (Array.isArray(v)) return v.join(', ');
+      // Une valeur par élément : « | » pour les champs découpés ensuite, « , » pour les textes simples.
+      if (Array.isArray(v)) return v.join(LISTS[k] ? '|' : ', ');
       if (typeof v === 'object') return JSON.stringify(v);
       return String(v).trim();
     }
@@ -323,16 +341,54 @@ var AP = (function () {
     });
     return Array.from(by.values());
   }
-  // Lignes lisibles de l'identification des produits (« Code 3760289220694 · Lot ken134f · DLC 15/01/2027 »).
+  var NO_LOT = /^((pas|aucun|sans|absence)( de| d)?( numeros?( de)?| n)? ?(lots?|series?)?( (indique|precise|communique|mentionne|renseigne)s?)?|non (concerne|communique|precise|renseigne|applicable|indique|connu|disponible)e?s?|neant|n a|na|nc|x+|0+|inconnu)$/;
+  /* Produits rappelés, prêts à afficher : [{ codes: [{ c, ok }], lot, dateLabel, date }].
+     lot vide : la fiche n'en donne pas (« pas de lot », « non concerné »…). ok faux : le numéro publié n'est pas un
+     vrai code-barres. Les produits de même lot et de même date sont regroupés. Rien n'est retiré. */
+  function identItems(ident) {
+    var out = [], by = {};
+    identSegs(ident).forEach(function (seg) {
+      var p = seg.split('$').map(function (x) { return x.trim(); }), code = '', lot = '', label = '', date = '';
+      if (/^\d{6,14}$/.test(p[0].replace(/\s/g, ''))) code = p.shift().replace(/\s/g, '');
+      else if (p.length >= 4) { lot = p.shift(); }
+      if (p.length >= 3) {
+        var typ = norm(p[1]), ds = [p[2], p[3]].map(function (d) { return frDate(d) || d || ''; })
+          .filter(function (d, i, a) { return /[a-z0-9]/i.test(d) && a.indexOf(d) === i; });
+        lot = [lot, NO_LOT.test(norm(p[0])) ? '' : p[0]].concat(p.slice(4)).filter(Boolean).join(' · ');
+        if (ds.length) {
+          label = /\b(limite de consommation|dlc)\b/.test(typ) ? 'Date limite de consommation (DLC)'
+            : /\b(durabilite|ddm|dluo|preference)\b/.test(typ) ? 'À consommer de préférence avant (DDM)'
+            : typ && !NO_LOT.test(typ) ? cap(p[1]) : 'Date';
+          date = ds.length === 2 ? 'du ' + ds[0] + ' au ' + ds[1] : ds[0];
+        }
+      } else lot = p.filter(function (x) { return x && !NO_LOT.test(norm(x)); }).join(' · ');
+      lot = lot.replace(/^(numéros? de )?lots?\s*(n°|:)?\s*(?=\S*\d)/i, '');
+      var k = [lot, label, date].join('$'), it = by[k];
+      if (!it) { it = by[k] = { codes: [], lot: lot, dateLabel: label, date: date }; out.push(it); }
+      if (code && !it.codes.some(function (c) { return stripZ(c.c) === stripZ(code); })) {
+        var ok = gtinKind(code) !== 'invalide';
+        it.codes.push({ c: ok ? gtinShow(code) : code, ok: ok });
+      }
+    });
+    return out;
+  }
+  // Phrase d'introduction : dit ce qu'il faut regarder sur l'emballage, selon ce que la fiche précise.
+  function identIntro(items) {
+    var lot = items.filter(function (x) { return x.lot; }).length, date = items.filter(function (x) { return x.date; }).length;
+    var none = items.some(function (x) { return !x.lot && !x.date; });
+    if (!lot && !date) return 'La fiche officielle ne donne ni numéro de lot ni date. Considérez que tous les exemplaires de ce produit sont concernés.';
+    return (!lot ? 'La fiche officielle ne donne pas de numéro de lot. Regardez la date sur votre emballage.'
+      : !date ? 'Regardez le numéro de lot sur votre emballage et comparez-le à la fiche officielle.'
+      : 'Regardez le numéro de lot et la date sur votre emballage et comparez-les à la fiche officielle.') +
+      (none ? ' Un produit listé sans lot ni date est à considérer comme concerné.' : '');
+  }
+  // Une ligne par groupe de produits, pour le partage (« Lot L2412A · Date limite de consommation (DLC) 15/01/2027 »).
   function identLines(ident) {
-    return String(ident || '').split(/\s*\|\s*/).filter(Boolean).map(function (seg) {
-      var p = seg.split('$').map(function (x) { return x.trim(); });
-      if (p.length < 4) return p.filter(Boolean).join(' · ');
-      var typ = /non concern/i.test(p[2] || '') ? '' : cap(p[2]);
-      var ds = [p[3], p[4]].map(function (d) { return frDate(d) || d; }).filter(Boolean);
-      return [p[0] ? 'Code ' + p[0] : '', p[1] ? 'Lot ' + p[1] : '',
-        ds.length ? (typ || 'Date') + ' ' + ds.join(ds.length === 2 ? ' au ' : '') : ''].filter(Boolean).join(' · ');
-    }).filter(Boolean);
+    return identItems(ident).map(function (x) {
+      var codes = x.codes.filter(function (c) { return c.ok; }).map(function (c) { return c.c; });
+      return [x.lot ? 'Lot ' + x.lot : 'Sans numéro de lot', x.date ? x.dateLabel + ' ' + x.date : '',
+        codes.length ? 'Code' + (codes.length > 1 ? 's' : '') + '-barres ' + codes.slice(0, 3).join(', ') + (codes.length > 3 ? '…' : '') : ''].filter(Boolean).join(' · ');
+    });
   }
 
   /* ---------- Enseignes ---------- */
@@ -1214,7 +1270,7 @@ var AP = (function () {
   function lotEntries(r) {
     var src = String((r && r.ident) || '').trim();
     if (!src) return [];
-    return src.split(/\s*\|\s*/).filter(Boolean).map(function (seg) {
+    return identSegs(src).map(function (seg) {
       var e = { raw: seg, gtin: '', lots: [], ranges: [], prefixes: [], all: false, dates: [], dateRanges: [], dateType: '' };
       var parts = seg.split('$').map(function (p) { return p.trim(); });
       if (parts.length >= 4) {
@@ -1222,7 +1278,8 @@ var AP = (function () {
            (même au format 2027-01-15T00:00:00+00:00) ne peut plus être prise pour un numéro de lot. */
         var g = parts[0].replace(/\s/g, '');
         if (/^\d{8,14}$/.test(g) && validGTIN(g.padStart(14, '0'))) e.gtin = g;
-        else if (parts[0]) addLotText(parts[0], e);
+        // Un numéro à cette place est un code-barres, même mal recopié sur la fiche : jamais un lot.
+        else if (parts[0] && !/^\d+$/.test(g)) addLotText(parts[0], e);
         // Une heure de fabrication (« L2412A 14:32 ») n'est pas un numéro de lot.
         if (parts[1]) addLotText(parts[1].replace(/\b\d{1,2}[:h]\d{2}\b/g, ' '), e);
         var tn = norm(parts[2]);
@@ -1307,6 +1364,12 @@ var AP = (function () {
         res.verdict = strong && pick.date !== 'diff' ? 'concerne' : 'probable';
         return res;
       }
+      // Un autre produit de la fiche n'a pas de lot : c'est sa date qui décide, jamais « lot absent » d'office.
+      var bare = entries.filter(function (e) { return !lotInfo(e); });
+      var bareDate = bare.filter(function (e) { return e.dates.length || e.dateRanges.length; });
+      if (date && bareDate.some(function (e) { return dateHit(date, e) === 'ok'; })) { res.verdict = 'concerne'; res.how = 'date'; res.dateCheck = 'ok'; return res; }
+      if (bare.length > bareDate.length) { res.verdict = 'sanslot'; return res; }
+      if (!date && bareDate.length) { res.verdict = 'incomplet'; res.need = 'date'; return res; }
       // Lot absent de la liste : la date peut quand même concorder (lot mal recopié ?).
       res.dateCheck = date && withLot.some(function (e) { return dateHit(date, e) === 'ok'; }) ? 'ok' : '';
       res.verdict = res.dateCheck === 'ok' ? 'probable' : 'absent';
@@ -1317,7 +1380,8 @@ var AP = (function () {
     if (date && withDate.length) {
       var ok = withDate.some(function (e) { return dateHit(date, e) === 'ok'; });
       res.dateCheck = ok ? 'ok' : 'diff'; res.how = 'date';
-      res.verdict = ok ? (withLot.length ? 'probable' : 'concerne') : (withLot.length && !lot ? 'incomplet' : 'absent');
+      var sure = withDate.some(function (e) { return !lotInfo(e) && dateHit(date, e) === 'ok'; });
+      res.verdict = ok ? (sure ? 'concerne' : 'probable') : (withLot.length && !lot ? 'incomplet' : 'absent');
       if (res.verdict === 'incomplet') res.need = 'lot';
       return res;
     }
@@ -2417,7 +2481,7 @@ var AP = (function () {
     API_BASE: API_BASE, DATASETS: DATASETS, CODE_DATASETS: CODE_DATASETS, ACTIVE_DAYS: ACTIVE_DAYS,
     norm: norm, stripZ: stripZ, kv: kv, loadSchema: loadSchema, mapFields: mapFields,
     query: query, q: q, toRecall: toRecall, dedupe: dedupe, validGTIN: validGTIN, parseDate: parseDate, frDate: frDate,
-    gtinKind: gtinKind, gtinShow: gtinShow, identGtins: identGtins, identLines: identLines, lifecycle: lifecycle,
+    gtinKind: gtinKind, gtinShow: gtinShow, identGtins: identGtins, identSegs: identSegs, identItems: identItems, identIntro: identIntro, identLines: identLines, lifecycle: lifecycle,
     fetchRecent: fetchRecent, fetchWeek: fetchWeek, weekOf: weekOf, inWeek: inWeek, weekStart: weekStart, watchProducts: watchProducts, compareWatched: compareWatched, fingerprint: fingerprint,
     applyUpdates: applyUpdates,
     ENSEIGNES: ENSEIGNES, enseigneKey: enseigneKey, enseigneLabel: enseigneLabel, soldAt: soldAt,

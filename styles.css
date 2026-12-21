@@ -257,6 +257,13 @@ button.hero-num{border:0;font:inherit;cursor:pointer;-webkit-tap-highlight-color
 .gal img{flex:none;width:72%;max-width:320px;aspect-ratio:1;object-fit:cover;border-radius:14px;scroll-snap-align:start;background:var(--soft)}
 .callout{margin:14px 0;padding:14px;border-radius:14px;background:var(--yellow);color:#16171b}
 .callout b{display:block;margin-bottom:4px}
+.callout .ident{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fff;color:#16171b;display:grid;gap:8px}
+.callout .ident dt{font-size:13px;color:#4a4c55}
+.callout .ident dd{margin:0;font-weight:700;font-size:17px;overflow-wrap:anywhere;white-space:pre-line}
+.callout .eans,.callout .ident+div{margin-top:10px}
+.callout .ident-more{margin-top:10px}
+.callout .ident-more summary{font-weight:700;cursor:pointer;padding:8px 0}
+.callout .ident-note{margin:10px 0 0;font-size:14px;overflow-wrap:anywhere}
 .callout pre{margin:6px 0 0;white-space:pre-wrap;font:inherit;font-size:15px}
 .dl{display:grid;gap:0;margin:10px 0}
 .dl div{padding:12px 0;border-bottom:1px solid var(--line)}

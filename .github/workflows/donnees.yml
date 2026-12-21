@@ -1,11 +1,11 @@
-# Données partagées de LotCheck, publiées sur la branche « donnees » (un seul commit, remplacé à chaque passage).
+# Données partagées d’Alerte Panier, publiées sur la branche « donnees » (un seul commit, remplacé à chaque passage).
 # L'application les lit sur raw.githubusercontent.com : cela fonctionne même sans GitHub Pages.
 # - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin ;
 # - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du Royaume-Uni (FSA), d'Australie
 #   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin.
 # Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
 # Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
-# (Les rappels de l'ANSM, onglet Santé, ont été retirés de LotCheck en version 1.12.0.)
+# (Les rappels de l'ANSM, onglet Santé, ont été retirés d’Alerte Panier en version 1.12.0.)
 name: Données partagées
 
 on:
@@ -46,7 +46,7 @@ jobs:
           rm -rf ansm
           [ -e eu/alertes.json ] || [ -e monde/alertes.json ] || { echo "::error::Aucune donnée à publier."; exit 1; }
           cat > README.md <<'TXT'
-          # Données de LotCheck
+          # Données d’Alerte Panier
 
           Branche mise à jour automatiquement par le workflow « Données partagées ». Ne pas modifier à la main.
 

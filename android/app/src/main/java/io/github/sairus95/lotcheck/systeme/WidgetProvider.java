@@ -62,7 +62,7 @@ public class WidgetProvider extends AppWidgetProvider {
         v.setTextViewText(R.id.w_unread, unread == 0 ? "Aucune nouvelle alerte"
             : unread == 1 ? "1 alerte non lue" : unread + " alertes non lues");
         String t = p.getString("title", "");
-        v.setTextViewText(R.id.w_title, t.isEmpty() ? "Ouvrez LotCheck pour charger les rappels." : t);
+        v.setTextViewText(R.id.w_title, t.isEmpty() ? "Ouvrez Alerte Panier pour charger les rappels." : t);
         StringBuilder b = new StringBuilder();
         if (mine >= 0) b.append(mine == 0 ? "Aucun rappel en cours dans mes magasins" : mine + " rappel" + (mine > 1 ? "s" : "") + " en cours dans mes magasins");
         if (foyer > 0) { if (b.length() > 0) b.append(" · "); b.append(foyer).append(" pour mon foyer"); }

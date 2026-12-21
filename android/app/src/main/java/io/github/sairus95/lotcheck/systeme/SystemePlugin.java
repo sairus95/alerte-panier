@@ -247,7 +247,7 @@ public class SystemePlugin extends Plugin {
             Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + c.getPackageName()));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             try { c.startActivity(i); } catch (Exception e) { /* réglage introuvable */ }
-            call.reject("Autorisez LotCheck à installer des applications, puis revenez et touchez de nouveau « Mettre à jour ».", "PERMISSION");
+            call.reject("Autorisez Alerte Panier à installer des applications, puis revenez et touchez de nouveau « Mettre à jour ».", "PERMISSION");
             return;
         }
         new Thread(() -> {
@@ -280,7 +280,7 @@ public class SystemePlugin extends Plugin {
         catch (Exception e) { call.reject("Aucun navigateur pour ouvrir ce lien"); }
     }
 
-    /** Rapport du dernier arrêt de LotCheck : { text } (vide s'il n'y en a pas), et l'en-tête de l'appareil. */
+    /** Rapport du dernier arrêt d’Alerte Panier : { text } (vide s'il n'y en a pas), et l'en-tête de l'appareil. */
     @PluginMethod
     public void lastCrash(PluginCall call) {
         JSObject o = new JSObject();

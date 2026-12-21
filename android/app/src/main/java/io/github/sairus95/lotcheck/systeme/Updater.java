@@ -18,7 +18,7 @@ import java.net.URL;
 
 /**
  * Mise à jour en un geste : télécharge l'APK de la release GitHub dans le cache de l'application,
- * vérifie qu'il s'agit bien de LotCheck en version plus récente, puis ouvre l'installateur d'Android
+ * vérifie qu'il s'agit bien d’Alerte Panier en version plus récente, puis ouvre l'installateur d'Android
  * (qui demande toujours une confirmation hors Play Store, et exige la même clé de signature).
  */
 public final class Updater {
@@ -39,7 +39,7 @@ public final class Updater {
         return url != null && url.startsWith(PREFIX) && url.endsWith(".apk") && !url.contains("..");
     }
 
-    /** Autorisation « Installer des applications inconnues » accordée à LotCheck (Android 8+). */
+    /** Autorisation « Installer des applications inconnues » accordée à Alerte Panier (Android 8+). */
     public static boolean canInstall(Context c) {
         return Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls();
     }
@@ -65,7 +65,7 @@ public final class Updater {
         if (got == null || !c.getPackageName().equals(got.packageName)) {
             //noinspection ResultOfMethodCallIgnored
             apk.delete();
-            throw new Refused("Le fichier téléchargé n'est pas LotCheck", "FILE");
+            throw new Refused("Le fichier téléchargé n'est pas Alerte Panier", "FILE");
         }
         PackageInfo cur = pm.getPackageInfo(c.getPackageName(), 0);
         if (versionCode(got) <= versionCode(cur)) throw new Refused("Cette version est déjà installée", "SAME");

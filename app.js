@@ -1,4 +1,4 @@
-/* LotCheck — interface. Dépend de core.js (AP) et de lib/html5-qrcode.min.js. */
+/* Alerte Panier — interface. Dépend de core.js (AP) et de lib/html5-qrcode.min.js. */
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -839,7 +839,7 @@
   function renderMonde() {
     const box = $('#list');
     const links = (S.monde && S.monde.liens) || [];
-    const linksHtml = '<div class="callout"><b>Autres pays</b>La Suisse, la Belgique, le portail mondial de l’OCDE et, pour les produits non alimentaires, l’Australie (ACCC) ne permettent pas à LotCheck de reprendre leurs rappels : consultez leurs sites. ' +
+    const linksHtml = '<div class="callout"><b>Autres pays</b>La Suisse, la Belgique, le portail mondial de l’OCDE et, pour les produits non alimentaires, l’Australie (ACCC) ne permettent pas à Alerte Panier de reprendre leurs rappels : consultez leurs sites. ' +
       (links.length ? links : [{ nom: 'Suisse', autorite: 'Recallswiss', u: 'https://www.recallswiss.admin.ch/' }, { nom: 'Belgique', autorite: 'AFSCA', u: 'https://favv-afsca.be/fr/produits' }, { nom: 'Australie (produits non alimentaires)', autorite: 'ACCC — Product Safety Australia', u: 'https://www.productsafety.gov.au/recalls' }, { nom: 'Monde', autorite: 'OCDE GlobalRecalls', u: 'https://globalrecalls.oecd.org/' }])
         .map((l) => '<a href="' + esc(safeUrl(l.u) || '#') + '" target="_blank" rel="noopener">' + esc(l.nom + ' — ' + l.autorite) + '</a>').join(' · ') + '</div>';
     if (!S.monde) {
@@ -1093,7 +1093,7 @@
       '<div class="sh-body"><h2 id="sheetTitle">' + esc(title || 'Code-barres du produit') + '</h2>' +
       '<div class="ean-big">' + svg + '<p class="code">' + esc(AP.barcodeText(code)) + '</p></div>' +
       '<p class="muted">Montrez ce code à la caisse ou au service client : il reproduit le numéro du produit. Montez la luminosité de l’écran s’il est mal lu.</p>' +
-      '<p class="fine">Dessiné par LotCheck à partir du numéro. Pour un remboursement, le magasin peut demander le produit ou son emballage.</p></div>';
+      '<p class="fine">Dessiné par Alerte Panier à partir du numéro. Pour un remboursement, le magasin peut demander le produit ou son emballage.</p></div>';
     $('#sheetWrap').hidden = false; document.body.style.overflow = 'hidden';
     const c = $('#sheet [data-close]'); if (c) c.focus();
   }
@@ -1546,7 +1546,7 @@
   async function photoCard() {
     if (SYS && SYS.captureTicket) {
       try { const r = await SYS.captureTicket(); const blob = await (await fetch(r.dataUrl)).blob(); scanCardImage(new File([blob], 'carte.jpg', { type: 'image/jpeg' })); }
-      catch (e) { if (!e || e.code !== 'CANCEL') toast(e && e.code === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour LotCheck dans les réglages Android.' : 'Photo impossible : ' + errMsg(e)); }
+      catch (e) { if (!e || e.code !== 'CANCEL') toast(e && e.code === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour Alerte Panier dans les réglages Android.' : 'Photo impossible : ' + errMsg(e)); }
       return;
     }
     $('#cfPhoto').click();
@@ -1577,7 +1577,7 @@
     const broad = b.broad ? '<br>Et ' + b.broad + ' rappel' + (b.broad > 1 ? 's' : '') + ' vendu' + (b.broad > 1 ? 's' : '') + ' partout ou sans magasin précisé, à vérifier aussi.' : '';
     const go = '<br><button class="btn sm primary" type="button" id="cvGo">Voir les rappels</button>';
     if (b.state === 'nodata') return { cls: '', html: 'Liste des rappels pas encore chargée : connectez-vous pour la mettre à jour.' };
-    if (b.state === 'stale') return { cls: '', html: 'Liste des rappels à mettre à jour (plus de 30 jours) : ouvrez LotCheck avec une connexion.' + src };
+    if (b.state === 'stale') return { cls: '', html: 'Liste des rappels à mettre à jour (plus de 30 jours) : ouvrez Alerte Panier avec une connexion.' + src };
     if (b.state === 'count') return { cls: 'cv-alert', html: '<b>' + b.count + ' rappel' + (b.count > 1 ? 's' : '') + ' en cours ' + (b.count > 1 ? 'citent ' : 'cite ') + esc(b.label) + '</b> : ' +
       esc(b.items.map((r) => r.title).join(' ; ')) + (b.count > b.items.length ? '…' : '.') + broad + go + src };
     if (!b.known) return { cls: '', html: 'Cette enseigne n’est pas reconnue dans les fiches de rappel : consultez la liste complète.' + broad + go + src };
@@ -1634,7 +1634,7 @@
       if (!S.cards.length) { toast('Aucune carte à exporter.'); return; }
       const text = AP.cardsExport(S.cards);
       try {
-        if (SYS && SYS.share) { await SYS.share({ title: 'Mes cartes LotCheck', text }); return; }
+        if (SYS && SYS.share) { await SYS.share({ title: 'Mes cartes Alerte Panier', text }); return; }
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = 'cartes-lotcheck.json'; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       } catch (e) { toast('Export impossible : ' + errMsg(e)); }
@@ -1664,7 +1664,7 @@
     } catch (e) {
       const c = e && e.code;
       if (c === 'CANCEL') return;
-      toast(c === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour LotCheck dans les réglages Android.'
+      toast(c === 'DENIED' ? 'Appareil photo refusé : autorisez-le pour Alerte Panier dans les réglages Android.'
         : c === 'NOCAM' ? 'Aucune application d’appareil photo : choisissez une image du ticket.' : 'Photo impossible : ' + errMsg(e));
     }
   }
@@ -1863,7 +1863,7 @@
       try { const p = await SYS.getPosition(); return { lat: p.lat, lon: p.lon }; }
       catch (e) {
         const c = e && e.code;
-        const err = new Error(c === 'DENIED' ? 'Localisation refusée. Autorisez la position pour LotCheck dans les réglages Android.'
+        const err = new Error(c === 'DENIED' ? 'Localisation refusée. Autorisez la position pour Alerte Panier dans les réglages Android.'
           : c === 'OFF' ? 'La localisation du téléphone est désactivée. Activez-la puis réessayez.'
             : 'Position introuvable (' + errMsg(e) + '). Réessayez à l’extérieur ou près d’une fenêtre.');
         err.code = c; throw err;
@@ -1977,7 +1977,7 @@
         '<button class="btn sm ghost" type="button" data-habdel="' + i + '" aria-label="Retirer ' + esc(s.name) + ' de mes magasins habituels">Retirer</button></div>';
     }).join('') : '<p class="muted">Aucun pour l’instant. Cherchez les supermarchés autour de vous, puis touchez « ☆ Habituel » (' + AP.MAX_HABITUELS + ' magasins au plus).</p>';
     $('#habInfo').textContent = list.length
-      ? 'Leurs rappels passent en tête de liste et vous êtes alerté de chaque nouveau rappel qui cite leur enseigne' + (VEILLE ? ', même LotCheck fermé.' : '.') + ' Rien n’est masqué.'
+      ? 'Leurs rappels passent en tête de liste et vous êtes alerté de chaque nouveau rappel qui cite leur enseigne' + (VEILLE ? ', même Alerte Panier fermé.' : '.') + ' Rien n’est masqué.'
       : '';
   }
   function toggleHab(s) {
@@ -2003,7 +2003,7 @@
   function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStoreCard(); renderStores(); renderHabituels(); renderList(); }
 
   /* ---------- Magasin où l'on se trouve : reconnu application ouverte ----------
-     Option « Reconnaître le magasin où je suis ». Tant que LotCheck est affiché, la position est suivie sur le
+     Option « Reconnaître le magasin où je suis ». Tant qu’Alerte Panier est affiché, la position est suivie sur le
      téléphone (arrêtée dès qu'il passe en arrière-plan). Présence confirmée 45 s près d'un magasin : ses rappels
      passent en tête (rien n'est masqué) et un bandeau prévient, une fois par magasin toutes les 6 h. La position
      n'est ni enregistrée ni envoyée, sauf arrondie à ~100 m à OpenStreetMap, au plus tous les 300 m parcourus. */
@@ -2107,8 +2107,8 @@
   function renderAutoStore() {
     $('#autoStore').checked = !!S.prefs.autoStore;
     $('#autoStoreInfo').textContent = S.prefs.autoStore
-      ? 'Activé. Quand LotCheck est affiché, il reconnaît le magasin où vous êtes après une quarantaine de secondes, met ses rappels en tête et vous prévient par un bandeau.'
-      : 'Ouvrez LotCheck en arrivant au magasin : il reconnaît le magasin tout seul et affiche ses rappels en premier. La position reste sur le téléphone.';
+      ? 'Activé. Quand Alerte Panier est affiché, il reconnaît le magasin où vous êtes après une quarantaine de secondes, met ses rappels en tête et vous prévient par un bandeau.'
+      : 'Ouvrez Alerte Panier en arrivant au magasin : il reconnaît le magasin tout seul et affiche ses rappels en premier. La position reste sur le téléphone.';
   }
   async function toggleAutoStore(on) {
     if (!on) { S.prefs.autoStore = false; stopStoreWatch(); S.track = null; leaveStore(); saveP(); renderAutoStore(); return; }
@@ -2139,10 +2139,10 @@
     const v = S.veille || {};
     let t;
     if (!S.prefs.notif) t = 'Activez d’abord les notifications ci-dessus.';
-    else if (S.prefs.bgCheck === false) t = 'Désactivé : les nouveaux rappels sont vérifiés seulement quand LotCheck est ouvert.';
-    else if (v.notifications === false) t = 'Les notifications de LotCheck sont bloquées dans les réglages Android.';
+    else if (S.prefs.bgCheck === false) t = 'Désactivé : les nouveaux rappels sont vérifiés seulement quand Alerte Panier est ouvert.';
+    else if (v.notifications === false) t = 'Les notifications d’Alerte Panier sont bloquées dans les réglages Android.';
     else {
-      t = 'Le téléphone vérifie les nouveaux rappels environ toutes les 30 minutes, même LotCheck fermé (Android peut espacer en économie d’énergie). ' +
+      t = 'Le téléphone vérifie les nouveaux rappels environ toutes les 30 minutes, même Alerte Panier fermé (Android peut espacer en économie d’énergie). ' +
         'Il compare lui-même vos produits suivis, vos magasins habituels, vos enseignes et vos catégories : rien n’est envoyé.';
       if (v.lastRun) t += ' Dernière vérification : ' + fmtAgo(v.lastRun) + (v.error ? ' (échec : ' + v.error + ', nouvel essai plus tard)' : '') + '.';
     }
@@ -2218,13 +2218,13 @@
     $('#aStore').checked = S.prefs.alertStores !== false;
     $('#aCat').checked = S.prefs.alertCats !== false;
     renderFollowCats(); renderIndexInfo(); renderVeille(); renderSums();
-    if (VEILLE) $('#notifInfo').textContent = 'Les nouveaux rappels sont vérifiés à l’ouverture de LotCheck, toutes les 15 minutes tant qu’il est ouvert, et en arrière-plan si l’option ci-dessous est activée.';
+    if (VEILLE) $('#notifInfo').textContent = 'Les nouveaux rappels sont vérifiés à l’ouverture d’Alerte Panier, toutes les 15 minutes tant qu’il est ouvert, et en arrière-plan si l’option ci-dessous est activée.';
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     if (!standalone && !IN_FRAME && !NATIVE) {
       $('#installSet').hidden = false;
       $('#installTxt').textContent = ios ? 'Sur iPhone : touchez le bouton Partager de Safari, puis « Sur l’écran d’accueil ». Les notifications fonctionnent ensuite (iOS 16.4 ou plus).'
-        : 'Ajoutez LotCheck à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
+        : 'Ajoutez Alerte Panier à votre écran d’accueil pour l’ouvrir comme une application et recevoir les alertes.';
     }
   }
   // Ligne d'état sous le titre des rubriques de Réglages : on voit l'essentiel sans tout ouvrir.
@@ -2253,7 +2253,7 @@
     if (LN) {
       let st = 'denied';
       try { st = (await LN.requestPermissions()).display; } catch (e) { /* refusé */ }
-      if (st !== 'granted') { $('#notif').checked = false; S.prefs.notif = false; saveP(); toast('Notifications refusées. Autorisez-les dans les réglages Android de LotCheck.'); return; }
+      if (st !== 'granted') { $('#notif').checked = false; S.prefs.notif = false; saveP(); toast('Notifications refusées. Autorisez-les dans les réglages Android d’Alerte Panier.'); return; }
       S.prefs.notif = true; saveP(); toast('Notifications activées.'); return;
     }
     if (!('Notification' in window)) { $('#notif').checked = false; toast('Notifications non disponibles ici. Sur iPhone, installez d’abord l’application.'); return; }
@@ -2308,14 +2308,14 @@
     if (SYS && SYS.lastCrash) { try { const r = await SYS.lastCrash(); dev = r.device || ''; if (!crash) crash = r.text || ''; } catch (e) { /* ancienne APK */ } }
     let errs = [];
     try { errs = JSON.parse(localStorage.getItem('lotcheck-erreurs') || '[]'); } catch (e) { /* vide */ }
-    return ['Rapport LotCheck ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : ''), dev || navigator.userAgent,
+    return ['Rapport Alerte Panier ' + LOCAL.version + (LOCAL.build ? ' (build ' + LOCAL.build + ')' : ''), dev || navigator.userAgent,
       crash ? '--- Dernier arrêt ---\n' + crash : 'Aucun arrêt enregistré.',
       errs.length ? '--- Dernières erreurs ---\n' + errs.join('\n') : 'Aucune erreur enregistrée.'].join('\n\n');
   }
   async function sendReport(text) {
     try {
-      if (SYS && SYS.share) { await SYS.share({ title: 'Rapport de problème LotCheck', text }); return true; }
-      if (navigator.share) { await navigator.share({ title: 'Rapport LotCheck', text }); return true; }
+      if (SYS && SYS.share) { await SYS.share({ title: 'Rapport de problème Alerte Panier', text }); return true; }
+      if (navigator.share) { await navigator.share({ title: 'Rapport Alerte Panier', text }); return true; }
       await navigator.clipboard.writeText(text); toast('Rapport copié : collez-le dans votre message.'); return true;
     } catch (e) { toast('Envoi impossible : ' + errMsg(e)); return false; }
   }
@@ -2325,7 +2325,7 @@
     try { r = await SYS.lastCrash(); } catch (e) { return; }
     if (!r || !r.text) return;
     const b = $('#crashBanner');
-    b.innerHTML = '<b>LotCheck s’est arrêté la dernière fois</b><br>Envoyez le rapport pour nous aider à corriger le problème (aucune donnée personnelle : version, modèle du téléphone, erreur).<br>' +
+    b.innerHTML = '<b>Alerte Panier s’est arrêté la dernière fois</b><br>Envoyez le rapport pour nous aider à corriger le problème (aucune donnée personnelle : version, modèle du téléphone, erreur).<br>' +
       '<button class="btn sm primary" type="button" id="crashSend">Envoyer le rapport</button><button class="btn sm ghost" type="button" id="crashClose">Fermer</button>';
     b.hidden = false;
     const close = () => { b.hidden = true; SYS.clearCrash().catch(() => {}); };
@@ -2356,7 +2356,7 @@
     b.classList.toggle('new', !!u);
     $('#topUpdTxt').textContent = u ? 'Mettre à jour ' + u.version : 'Mise à jour';
     if ($('#sumUpd')) renderSums();
-    b.setAttribute('aria-label', u ? 'Installer LotCheck ' + u.version : 'Rechercher une mise à jour de LotCheck');
+    b.setAttribute('aria-label', u ? 'Installer Alerte Panier ' + u.version : 'Rechercher une mise à jour d’Alerte Panier');
   }
   async function topClick() {
     const b = $('#topUpd');
@@ -2370,7 +2370,7 @@
   function updateBanner(u) {
     const b = $('#updBanner');
     if (!u) { b.hidden = true; b.innerHTML = ''; return; }
-    b.innerHTML = '<b>' + (u.web ? 'Nouvelle version de LotCheck' : 'LotCheck ' + esc(u.version) + ' est disponible') + '</b><br>' +
+    b.innerHTML = '<b>' + (u.web ? 'Nouvelle version d’Alerte Panier' : 'Alerte Panier ' + esc(u.version) + ' est disponible') + '</b><br>' +
       '<span id="updState">' + (u.web ? 'Une nouvelle version a été chargée.' : 'Un geste suffit : téléchargement puis installation. Vos produits, tickets et réglages sont conservés.') + '</span><br>' +
       '<button class="btn sm primary" type="button" id="updGo">' + (u.web ? 'Recharger maintenant' : 'Mettre à jour' + esc(fmtSize(u.size))) + '</button>' +
       '<button class="btn sm ghost" type="button" id="updLater">Plus tard</button>';
@@ -2390,29 +2390,29 @@
   async function installUpdate(u) {
     if (installing) return;
     if (!SYS || !SYS.installApk) {
-      try { if (SYS) await SYS.openUrl({ url: u.url }); else window.open(u.url, '_blank', 'noopener'); toast('Téléchargement lancé. Ouvrez le fichier LotCheck, puis confirmez l’installation.'); }
+      try { if (SYS) await SYS.openUrl({ url: u.url }); else window.open(u.url, '_blank', 'noopener'); toast('Téléchargement lancé. Ouvrez le fichier Alerte Panier, puis confirmez l’installation.'); }
       catch (e) { toast('Ouverture impossible : ' + errMsg(e)); }
       return;
     }
     installing = true;
     const btns = ['#updBtn', '#updGo'].map((x) => $(x)).filter(Boolean);
     btns.forEach((b) => { b.disabled = true; });
-    updProgress('Téléchargement de LotCheck ' + u.version + '…');
+    updProgress('Téléchargement d’Alerte Panier ' + u.version + '…');
     try {
       const r = await SYS.installApk({ url: u.url });
       updProgress('Téléchargé. Touchez « Mettre à jour » (ou « Installer ») dans la fenêtre d’Android pour terminer.');
-      toast('LotCheck ' + (r.version || u.version) + ' est prêt : confirmez l’installation.');
+      toast('Alerte Panier ' + (r.version || u.version) + ' est prêt : confirmez l’installation.');
     } catch (e) {
       const c = e && e.code;
-      updProgress(c === 'PERMISSION' ? 'Dans le réglage qui vient de s’ouvrir, activez « Autoriser depuis cette source » pour LotCheck, revenez ici et touchez de nouveau « Mettre à jour ».'
+      updProgress(c === 'PERMISSION' ? 'Dans le réglage qui vient de s’ouvrir, activez « Autoriser depuis cette source » pour Alerte Panier, revenez ici et touchez de nouveau « Mettre à jour ».'
         : c === 'SAME' ? 'Cette version est déjà installée.'
-          : 'Mise à jour impossible : ' + errMsg(e) + '. Réessayez, ou téléchargez-la depuis la page GitHub de LotCheck.');
+          : 'Mise à jour impossible : ' + errMsg(e) + '. Réessayez, ou téléchargez-la depuis la page GitHub d’Alerte Panier.');
     } finally {
       installing = false;
       btns.forEach((b) => { b.disabled = false; });
     }
   }
-  // manual : bouton « Mettre à jour LotCheck » : recherche immédiate, puis installation si une version existe.
+  // manual : bouton « Mettre à jour Alerte Panier » : recherche immédiate, puis installation si une version existe.
   async function checkUpdate(manual, fromTop) {
     if (!NATIVE) {
       if (manual) {
@@ -2441,9 +2441,9 @@
         const tag = u.version + '+' + u.build;
         if (!manual && LN && S.prefs.notif && st.notified !== tag) {
           st.notified = tag;
-          LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour de LotCheck', body: 'La version ' + u.version + ' est disponible. Ouvrez LotCheck et touchez « Mettre à jour ».' }] }).catch(() => {});
+          LN.schedule({ notifications: [{ id: 990001, title: 'Mise à jour d’Alerte Panier', body: 'La version ' + u.version + ' est disponible. Ouvrez Alerte Panier et touchez « Mettre à jour ».' }] }).catch(() => {});
         }
-      } else if (manual) { updProgress('LotCheck est à jour (' + LOCAL.version + ').'); if (fromTop) toast('LotCheck est à jour (version ' + LOCAL.version + ').'); }
+      } else if (manual) { updProgress('Alerte Panier est à jour (' + LOCAL.version + ').'); if (fromTop) toast('Alerte Panier est à jour (version ' + LOCAL.version + ').'); }
       await kv.set('update', st);
       renderUpdate(st);
     } catch (e) {

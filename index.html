@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c8231b">
 <meta name="description" content="Scannez vos produits et suivez les rappels officiels publiés sur RappelConso.">
-<title>LotCheck</title>
+<title>Alerte Panier</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -38,12 +38,12 @@
 </svg>
 
 <header class="top">
-  <a class="brand" href="#rappels" aria-label="LotCheck, accueil">
-    <svg class="logo"><use href="#i-logo"/></svg><span>LotCheck</span>
+  <a class="brand" href="#rappels" aria-label="Alerte Panier, accueil">
+    <svg class="logo"><use href="#i-logo"/></svg><span>Alerte Panier</span>
   </a>
   <div class="topr">
     <span id="net" class="net" role="status"></span>
-    <button id="topUpd" class="topupd" type="button" aria-label="Mettre à jour LotCheck"><svg><use href="#i-update"/></svg><span id="topUpdTxt">Mise à jour</span></button>
+    <button id="topUpd" class="topupd" type="button" aria-label="Mettre à jour Alerte Panier"><svg><use href="#i-update"/></svg><span id="topUpdTxt">Mise à jour</span></button>
   </div>
 </header>
 <div id="banner" class="banner" hidden></div>
@@ -144,7 +144,7 @@
       <input id="tkCam" type="file" accept="image/*" capture="environment" hidden>
       <input id="tkFile" type="file" accept="image/*" hidden>
     </div>
-    <p class="muted tk-tip">Ticket bien à plat, toute la largeur dans la photo, sans reflet. LotCheck recadre le ticket, retire les ombres et redresse le texte. Pour un très long ticket, faites plusieurs photos : les produits s'ajoutent à la liste. Vous pouvez corriger les lignes lues avant la comparaison.</p>
+    <p class="muted tk-tip">Ticket bien à plat, toute la largeur dans la photo, sans reflet. Alerte Panier recadre le ticket, retire les ombres et redresse le texte. Pour un très long ticket, faites plusieurs photos : les produits s'ajoutent à la liste. Vous pouvez corriger les lignes lues avant la comparaison.</p>
     <button class="btn ghost wide" id="tkDemo" type="button" hidden>Essayer avec un ticket d'exemple</button>
     <form class="tk-form" id="tkForm">
       <div class="tk-meta">
@@ -199,7 +199,7 @@
           </div>
         </form>
         <label class="switch"><input type="checkbox" id="cardsInStores" checked><span>Mettre en avant les rappels des enseignes de mes cartes</span></label>
-        <p class="fine">Les numéros restent sur ce téléphone : ni envoyés, ni sauvegardés par Android. Pensez à les exporter avant de changer de téléphone. LotCheck n'affiche que le code de la carte : pas de cagnotte ni d'offres.</p>
+        <p class="fine">Les numéros restent sur ce téléphone : ni envoyés, ni sauvegardés par Android. Pensez à les exporter avant de changer de téléphone. Alerte Panier n'affiche que le code de la carte : pas de cagnotte ni d'offres.</p>
         <div class="row2">
           <button class="btn ghost" id="cardExport" type="button">Exporter</button>
           <label class="btn ghost" for="cardImport">Importer</label>
@@ -222,7 +222,7 @@
 
     <div class="card-set">
       <h2 class="h2">Être prévenu en magasin</h2>
-      <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand LotCheck est ouvert</span></label>
+      <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand Alerte Panier est ouvert</span></label>
       <p class="muted" id="autoStoreInfo"></p>
       <div id="apCard" hidden>
         <label class="switch"><input type="checkbox" id="apOn"><span>Me prévenir à l'approche d'un magasin concerné par un rappel, même application fermée</span></label>
@@ -231,7 +231,7 @@
       </div>
       <details class="more">
         <summary>Comment ma position est utilisée</summary>
-        <p class="fine">Reconnaissance du magasin : la position est suivie sur ce téléphone seulement pendant que LotCheck est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
+        <p class="fine">Reconnaissance du magasin : la position est suivie sur ce téléphone seulement pendant qu’Alerte Panier est affiché, puis oubliée. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour connaître les magasins proches, au plus tous les 300 m parcourus. Un bandeau par magasin toutes les 6 h au plus ; rien si vous passez devant sans vous arrêter.</p>
         <p class="fine">Alerte à l'approche : la position est traitée sur ce téléphone. Seule une position arrondie à environ 100 m est envoyée à OpenStreetMap pour trouver les magasins, quand vous vous déplacez de plus de 2 km. Une alerte par magasin toutes les 6 h au plus, 6 par jour au plus, et rien si vous passez devant en voiture. Les rappels vendus partout restent signalés : rien n'est masqué.</p>
       </details>
     </div>
@@ -269,7 +269,7 @@
       <summary><svg class="ico"><use href="#i-bell"/></svg><span><b>Alertes</b><small id="sumAlerts"></small></span></summary>
       <div class="sect-body">
         <label class="switch"><input type="checkbox" id="notif"><span>Notifications sur ce téléphone</span></label>
-        <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand LotCheck est fermé (environ toutes les 30 minutes)</span></label>
+        <label class="switch" id="bgWrap" hidden><input type="checkbox" id="bgCheck" checked><span>Vérifier aussi quand Alerte Panier est fermé (environ toutes les 30 minutes)</span></label>
         <p class="fine" id="bgInfo" hidden></p>
         <p class="sub">Me prévenir quand un rappel concerne…</p>
         <label class="switch"><input type="checkbox" id="aProd" checked><span>un de mes produits (suivis, scannés récemment, pesés ou sans code-barres)</span></label>
@@ -327,7 +327,7 @@
       <summary><svg class="ico"><use href="#i-update"/></svg><span><b>Mises à jour et problèmes</b><small id="sumUpd"></small></span></summary>
       <div class="sect-body">
         <p class="muted" id="updTxt"></p>
-        <button class="btn primary wide" id="updBtn" type="button">Mettre à jour LotCheck</button>
+        <button class="btn primary wide" id="updBtn" type="button">Mettre à jour Alerte Panier</button>
         <p class="fine" id="updProg" role="status" hidden></p>
         <label class="switch"><input type="checkbox" id="autoUpd" checked><span>Mise à jour automatique : chercher les nouvelles versions et me les proposer</span></label>
         <button class="btn ghost wide" id="bugBtn" type="button">Signaler un problème (envoyer un rapport)</button>

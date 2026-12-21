@@ -8,7 +8,7 @@ import android.net.Uri;
 import io.github.sairus95.lotcheck.MainActivity;
 
 /**
- * Raccourcis vers un écran de LotCheck (widgets, raccourcis de l'icône) : lotcheck://ticket, lotcheck://scanner.
+ * Raccourcis vers un écran d’Alerte Panier (widgets, raccourcis de l'icône) : lotcheck://ticket, lotcheck://scanner.
  * Règles pures (sans Android) dans RaccourcisRules, testées en JUnit.
  */
 public final class Raccourcis {
@@ -25,7 +25,7 @@ public final class Raccourcis {
         return PendingIntent.getActivity(c, code, intent(c, action), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    /** Action demandée par l'intention qui a ouvert LotCheck ("ticket", "scanner"), ou null. */
+    /** Action demandée par l'intention qui a ouvert Alerte Panier ("ticket", "scanner"), ou null. */
     public static String actionOf(Intent i) {
         if (i == null || i.getData() == null) return null;
         return RaccourcisRules.action(i.getData().toString());

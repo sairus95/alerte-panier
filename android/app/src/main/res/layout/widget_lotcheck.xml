@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget LotCheck : alertes non lues, rappels de mes magasins et de mon foyer, dernier rappel. -->
+<!-- Widget Alerte Panier : alertes non lues, rappels de mes magasins et de mon foyer, dernier rappel. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_root"
     android:layout_width="match_parent"
@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="LotCheck · rappels"
+        android:text="Alerte Panier · rappels"
         android:textColor="#FFFFFFFF"
         android:textSize="12sp"
         android:textStyle="bold" />

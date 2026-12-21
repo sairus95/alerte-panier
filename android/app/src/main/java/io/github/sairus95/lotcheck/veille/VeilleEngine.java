@@ -74,7 +74,7 @@ public final class VeilleEngine {
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setPersisted(true)
             .build();
-        // Une tâche refusée ne doit jamais arrêter LotCheck (ex. permission manquante, limite de tâches).
+        // Une tâche refusée ne doit jamais arrêter Alerte Panier (ex. permission manquante, limite de tâches).
         try { js.schedule(job); }
         catch (Exception e) { Log.w(TAG, "veille non planifiée", e); prefs(c).edit().putString("error", "tâche refusée : " + e.getMessage()).apply(); }
     }
@@ -267,7 +267,7 @@ public final class VeilleEngine {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || nm.getNotificationChannel(CHANNEL) != null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "Nouveaux rappels", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Rappels qui concernent vos produits, vos magasins habituels, vos enseignes ou vos catégories, même LotCheck fermé");
+        ch.setDescription("Rappels qui concernent vos produits, vos magasins habituels, vos enseignes ou vos catégories, même Alerte Panier fermé");
         nm.createNotificationChannel(ch);
     }
 

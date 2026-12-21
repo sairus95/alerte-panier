@@ -313,7 +313,7 @@ public final class ApprocheEngine {
             .setBackoffCriteria(15 * 60 * 1000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             .setExtras(x)
             .build();
-        // Une tâche refusée ne doit jamais arrêter LotCheck (ex. permission manquante, limite de tâches).
+        // Une tâche refusée ne doit jamais arrêter Alerte Panier (ex. permission manquante, limite de tâches).
         try { js.schedule(job); }
         catch (Exception e) { Log.w(TAG, "recherche des magasins non planifiée", e); prefs(c).edit().putString("error", "tâche refusée : " + e.getMessage()).apply(); }
     }

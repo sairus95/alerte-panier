@@ -91,7 +91,7 @@ public class ApprochePlugin extends Plugin {
         requestPermissionForAlias("location", call, "permDone");
     }
 
-    /** « Autoriser tout le temps » : sur Android 11 et plus, le système ouvre la page des autorisations de LotCheck. */
+    /** « Autoriser tout le temps » : sur Android 11 et plus, le système ouvre la page des autorisations d’Alerte Panier. */
     @PluginMethod
     public void requestBackground(PluginCall call) {
         Context c = getContext();

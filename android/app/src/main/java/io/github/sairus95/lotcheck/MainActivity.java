@@ -20,14 +20,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         CrashReport.install(getApplication()); // au cas où l'application serait lancée sans LotCheckApp
-        // Plugins propres à LotCheck, inscrits avant le démarrage de Capacitor.
+        // Plugins propres à Alerte Panier, inscrits avant le démarrage de Capacitor.
         registerPlugin(ApprochePlugin.class);
         registerPlugin(SystemePlugin.class);
         registerPlugin(VeillePlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge != null) bridge.addWebViewListener(new WebViewListener() {
             /**
-             * Moteur d'affichage arrêté (manque de mémoire ou plantage) : sans ce traitement, Android ferme LotCheck.
+             * Moteur d'affichage arrêté (manque de mémoire ou plantage) : sans ce traitement, Android ferme Alerte Panier.
              * On note la cause, puis on relance l'écran ; si cela se reproduit dans la minute, on laisse Android fermer.
              */
             @Override

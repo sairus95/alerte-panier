@@ -1,4 +1,6 @@
-# LotCheck — règles de travail pour Claude
+# Alerte Panier (ex-LotCheck) — règles de travail pour Claude
+
+**Nom affiché : « Alerte Panier »** depuis la 1.20.0 (demande de l'utilisateur du 21/12/2026), dans tout texte visible (écrans, notifications, widgets, fichier `AlertePanier-<version>.apk`), avec l'élision « d'Alerte Panier ». **Ne pas renommer les noms techniques** : identifiant Android `io.github.sairus95.lotcheck`, plugins `LotCheck*`, liens `lotcheck://`, cache `lotcheck-v…`, clés locales `lotcheck-…` ; ils gardent la mise à jour par-dessus et les données. Vérifié par `tests/nom.test.js`.
 
 Ce dépôt est **la seule source de vérité** de LotCheck. Plusieurs conversations du projet claude.ai font évoluer l'application, et elles ne partagent pas leurs fichiers : une évolution qui n'est pas sur `main` n'existe pas pour les autres conversations, ni pour l'APK, ni pour le site.
 

@@ -11,7 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         String a = intent == null ? null : intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
             Context c = context.getApplicationContext();
-            // Chaque relance isolée : une erreur ne doit ni arrêter LotCheck ni empêcher l'autre.
+            // Chaque relance isolée : une erreur ne doit ni arrêter Alerte Panier ni empêcher l'autre.
             try { ApprocheEngine.apply(c); }
             catch (Throwable t) { io.github.sairus95.lotcheck.systeme.CrashReport.write(c, "Erreur évitée (redémarrage, zones)", io.github.sairus95.lotcheck.systeme.CrashReport.stack(t)); }
             try { io.github.sairus95.lotcheck.veille.VeilleEngine.schedule(c); } // veille des rappels

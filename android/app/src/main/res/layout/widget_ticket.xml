@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget « Scanner un ticket » : un toucher ouvre l'appareil photo de LotCheck. -->
+<!-- Widget « Scanner un ticket » : un toucher ouvre l'appareil photo d’Alerte Panier. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wt_root"
     android:layout_width="match_parent"
@@ -29,7 +29,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="LotCheck · rappels"
+            android:text="Alerte Panier · rappels"
             android:textColor="#CCFFFFFF"
             android:textSize="11sp"
             android:maxLines="1" />

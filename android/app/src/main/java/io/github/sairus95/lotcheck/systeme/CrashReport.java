@@ -15,7 +15,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Rapport du dernier arrêt de LotCheck (plantage Java, ou moteur d'affichage arrêté), gardé sur le téléphone.
+ * Rapport du dernier arrêt d’Alerte Panier (plantage Java, ou moteur d'affichage arrêté), gardé sur le téléphone.
  * L'application le propose au lancement suivant : l'utilisateur peut le partager (aucune donnée personnelle :
  * version, modèle, Android, trace de l'erreur).
  */
@@ -66,7 +66,7 @@ public final class CrashReport {
                 if (w != null) web = w.packageName + " " + w.versionName;
             } catch (Throwable t) { /* inconnue */ }
         }
-        return "LotCheck " + v + " (build " + code + ")\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
+        return "Alerte Panier " + v + " (build " + code + ")\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), "
             + Build.MANUFACTURER + " " + Build.MODEL + "\nWebView : " + web + "\n";
     }
 

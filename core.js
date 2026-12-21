@@ -1,4 +1,4 @@
-/* LotCheck — logique partagée entre l'application et le service worker.
+/* Alerte Panier — logique partagée entre l'application et le service worker.
    Source des données : RappelConso V2 (DGCCRF / DGAL / DGEC / DGPR), data.economie.gouv.fr */
 var AP = (function () {
   'use strict';
@@ -1579,7 +1579,7 @@ var AP = (function () {
       r.motif ? 'Motif : ' + String(r.motif).split(/\s*\|\s*/).join(', ') : '',
       cond ? 'À faire : ' + cond : 'À faire : ne pas consommer ni utiliser ce produit.',
       'Fiche officielle RappelConso : ' + (url || r.fiche || 'https://rappel.conso.gouv.fr/'),
-      '(Envoyé avec LotCheck)'].filter(Boolean).join('\n');
+      '(Envoyé avec Alerte Panier)'].filter(Boolean).join('\n');
   }
   // Enseignes mises en avant et suivies : magasin choisi, magasins habituels, enseignes cochées, et le magasin où
   // l'on se trouve (détection application ouverte) en premier tant que la détection est récente.
@@ -2321,14 +2321,14 @@ var AP = (function () {
     return { state: mine.count ? 'count' : 'none', count: mine.count, items: mine.items.slice(0, 3), broad: broad, label: key ? enseigneLabel(key) : (card && card.name) || '', at: at || 0, known: !!key };
   }
   function cardsExport(cards, now) {
-    return JSON.stringify({ app: 'LotCheck', type: 'cartes', v: 1, exported: new Date(now || Date.now()).toISOString(),
+    return JSON.stringify({ app: 'Alerte Panier', type: 'cartes', v: 1, exported: new Date(now || Date.now()).toISOString(),
       cards: (cards || []).map(function (c) { return { name: c.name, key: c.key, number: c.number, format: c.format, color: c.color }; }) }, null, 1);
   }
   // Fichier d'export → cartes valides (les autres ignorées), ou { error }.
   function cardsImport(text, existing, now) {
     var j;
     try { j = JSON.parse(text); } catch (e) { return { error: 'Fichier illisible.' }; }
-    if (!j || j.type !== 'cartes' || !Array.isArray(j.cards)) return { error: 'Ce fichier n’est pas un export de cartes LotCheck.' };
+    if (!j || j.type !== 'cartes' || !Array.isArray(j.cards)) return { error: 'Ce fichier n’est pas un export de cartes Alerte Panier.' };
     var list = (existing || []).slice(), added = 0, skipped = 0;
     j.cards.forEach(function (o, i) {
       var c = makeCard(Object.assign({}, o, { id: null }), (now || Date.now()) + i);

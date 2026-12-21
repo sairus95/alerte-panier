@@ -1,6 +1,6 @@
 {
   "appId": "io.github.sairus95.lotcheck",
-  "appName": "LotCheck",
+  "appName": "Alerte Panier",
   "webDir": "www",
   "android": {
     "backgroundColor": "#c8231b"

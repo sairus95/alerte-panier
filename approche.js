@@ -1,4 +1,4 @@
-/* LotCheck — alerte à l'approche d'un magasin, même application fermée (APK Android).
+/* Alerte Panier — alerte à l'approche d'un magasin, même application fermée (APK Android).
    Dépend de core.js (AP). Le téléphone surveille les magasins proches (géorepérage natif,
    plugin LotCheckApproche) ; ce fichier lui transmet, à chaque synchronisation, le nombre
    de rappels en cours par enseigne, et gère le réglage dans l'écran Magasin. */
@@ -97,7 +97,7 @@ var Approche = (function () {
         var s = await P.getStatus();
         if (!s.available) { deps.toast('Les services Google Play sont nécessaires pour cette alerte.'); $('#apOn').checked = false; return; }
         if (!s.location) s = await P.requestLocation();
-        if (!s.location) { deps.toast('Position refusée. Autorisez la position précise dans les réglages Android de LotCheck.'); $('#apOn').checked = false; render(s); return; }
+        if (!s.location) { deps.toast('Position refusée. Autorisez la position précise dans les réglages Android d’Alerte Panier.'); $('#apOn').checked = false; render(s); return; }
         if (!s.notifications && deps.askNotifications) await deps.askNotifications();
         prefs.approche = true; deps.save();
         await sync();
@@ -159,7 +159,7 @@ var Approche = (function () {
     else if (!s.location) { txt = 'Position refusée : autorisez la position précise.'; acts.push(['settings', 'Ouvrir les réglages']); }
     else if (!s.background) {
       txt = 'Dernière étape : dans Autorisations → Position, choisissez « Toujours autoriser ». Sans cela, rien ne se passe application fermée.';
-      acts.push(['always', 'Autoriser « Toujours »']); acts.push(['settings', 'Réglages de LotCheck']);
+      acts.push(['always', 'Autoriser « Toujours »']); acts.push(['settings', 'Réglages d’Alerte Panier']);
     } else {
       txt = s.stores ? s.stores + ' magasin' + (s.stores > 1 ? 's' : '') + ' surveillé' + (s.stores > 1 ? 's' : '') + ' autour de vous.'
         : s.storesAt ? 'Aucun magasin proche n’est cité par un rappel en cours.' : 'Recherche des magasins proches en cours…';

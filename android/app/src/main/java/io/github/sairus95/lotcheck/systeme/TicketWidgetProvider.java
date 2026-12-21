@@ -7,7 +7,7 @@ import android.widget.RemoteViews;
 
 import io.github.sairus95.lotcheck.R;
 
-/** Widget « Scanner un ticket » : un toucher ouvre LotCheck directement sur l'appareil photo du ticket de caisse. */
+/** Widget « Scanner un ticket » : un toucher ouvre Alerte Panier directement sur l'appareil photo du ticket de caisse. */
 public class TicketWidgetProvider extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {

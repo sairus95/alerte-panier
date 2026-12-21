@@ -1,5 +1,7 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.20 — 21 décembre 2026 : l'application s'appelle de nouveau **Alerte Panier** (nom affiché, fichier APK `AlertePanier-<version>.apk`, notifications, widgets), à la demande de l'utilisateur. Les noms techniques « LotCheck » restent (identifiant Android `io.github.sairus95.lotcheck`, plugins `LotCheckSysteme` / `LotCheckApproche` / `LotCheckVeille`, liens `lotcheck://`, base `alerte-panier`), pour que la mise à jour s'installe par-dessus sans perte de données. Dans la suite du document, « LotCheck » désigne la même application.*
+
 *Version 1.19 — 19 décembre 2026 (rappels du magasin à jour selon le lieu : liste complète des rappels en cours, alerte d'approche vérifiée à l'arrivée, §6.3.4)*
 *Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*

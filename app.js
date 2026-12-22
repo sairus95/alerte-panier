@@ -111,7 +111,7 @@
       setNet('live'); banner('');
       S.list = r.recs.slice(); S.total = r.total; S.offset = Math.min(100, r.total || 0);
       if (S.q || S.cat) loadList(true); else renderList();
-      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); renderMag(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync();
       loadCats(); loadWeek();
@@ -157,7 +157,7 @@
         const fresh = r.recs.filter((x) => !have.has(x.id));
         if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
       }
-      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); notifyHits(r.hits);
+      renderHero(); renderAlerts(); renderProducts(); renderCards(); renderHabituels(); renderMag(); notifyHits(r.hits);
       if (window.Approche) Approche.sync();
       veilleSync(); widgetSync(); loadWeek();
     } catch (e) { /* nouvel essai au prochain passage */ }
@@ -305,7 +305,7 @@
       l.items.forEach(reg);
       S.live = l; liveC = null;
       kv.set('liveRecalls', l);
-      renderStores(); renderHabituels(); renderStoreCard(); renderCards();
+      renderStores(); renderHabituels(); renderStoreCard(); renderCards(); renderMag();
       if (S.storeOn) storeFilter();
       if (window.Approche) Approche.sync();
       return true;
@@ -316,23 +316,23 @@
     filterFrom(liveItems().slice().sort((a, b) => (AP.parseDate(b.date) || 0) - (AP.parseDate(a.date) || 0)));
   }
   function showStore(key) {
-    S.storeOn = key || null;
+    S.storeOn = key || null; renderMag();
     if (key && S.weekOn) { S.weekOn = false; $('#heroWeek').setAttribute('aria-pressed', 'false'); }
     if (key && S.zone !== 'fr') setZone('fr'); else loadList(true);
     if (key) refreshLive();
   }
   function storeBar() {
     if (!S.storeOn) return '';
-    const l = liveLatest(), n = AP.storeSummary(l.items, { key: S.storeOn }).count, label = AP.enseigneLabel(S.storeOn);
+    const l = liveLatest(), n = AP.storeSummary(l.items.filter((r) => !S.cat || r.cat === S.cat), { key: S.storeOn }).count, label = AP.enseigneLabel(S.storeOn);
     const when = l.liveAt ? new Date(l.liveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-    return '<div class="weekbar"><p><b>Rappels en cours · ' + esc(label) + ' en tête</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne, puis tous les autres' +
+    return '<div class="weekbar"><p><b>Rappels en cours · ' + esc(label) + ' en tête</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne' + (S.cat ? ' dans « ' + esc(S.cat) + ' »' : '') + ', puis tous les autres' +
       (S.liveBusy ? ' (vérification de la liste complète…)' : l.liveAt ? ' (liste complète vérifiée à ' + when + (l.complete ? '' : ', 2 000 fiches au plus') + ')' : ' (dernières fiches chargées)') + '</p>' +
       '<button class="linkbtn" type="button" data-store-off>Voir tous les rappels</button></div>';
   }
   const listBar = () => storeBar() || weekBar();
   function showWeek(on) {
     S.weekOn = on;
-    if (on) S.storeOn = null;
+    if (on) { S.storeOn = null; renderMag(); }
     $('#heroWeek').setAttribute('aria-pressed', String(on));
     if (on && S.zone !== 'fr') { setZone('fr'); }
     else loadList(true);
@@ -356,13 +356,18 @@
   function renderList() {
     if (S.zone === 'eu') { renderEU(); return; }
     if (S.zone === 'monde') { renderMonde(); return; }
-    const keys = AP.storeKeys(S.prefs), box = $('#list');
-    let items = S.list;
+    // Magasin touché dans la rangée « Magasin » : lui seul en tête, même s'il n'est pas dans mes magasins.
+    const keys = S.storeOn ? [S.storeOn] : AP.storeKeys(S.prefs), box = $('#list');
+    let items = S.list, chosen = [];
     if (!items.length) {
       box.innerHTML = listBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>';
       $('#more').hidden = true; return;
     }
     let top = '';
+    if (S.storeOn) { // choix explicite : le magasin passe avant le foyer (pastille « Pour … » gardée sur ses fiches)
+      chosen = items.filter((r) => AP.soldAt(r, S.storeOn));
+      items = items.filter((r) => !AP.soldAt(r, S.storeOn));
+    }
     if ((S.prefs.profiles || []).length) {
       const fo = items.filter((r) => !r.ended && AP.foyerRank(r, S.prefs.profiles) === 2);
       if (fo.length) {
@@ -378,7 +383,8 @@
       const grp = (t, arr, sub, empty) => (!arr.length && !empty) ? '' :
         '<h2 class="group">' + esc(t) + ' <small>' + arr.length + (sub ? ' · ' + esc(sub) : '') + '</small></h2>' +
         (arr.length ? arr.map((r) => card(r, keys)).join('') : '<p class="muted">' + esc(empty) + '</p>');
-      box.innerHTML = listBar() + top + grp('Vendus chez ' + label, g[2], '', 'Aucun rappel de cette liste ne cite votre enseigne.') +
+      const sold = grp('Vendus chez ' + label, S.storeOn ? chosen : g[2], '', S.storeOn ? 'Aucun rappel de cette liste ne cite ' + label + '. Voyez aussi la distribution large ci-dessous.' : 'Aucun rappel de cette liste ne cite votre enseigne.');
+      box.innerHTML = listBar() + (S.storeOn ? sold + top : top + sold) +
         grp('Distribution large ou non précisée', g[1], 'peut concerner votre magasin') +
         grp('Autres rappels', g[0]);
     } else box.innerHTML = listBar() + top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
@@ -453,8 +459,22 @@
       bar.hidden = false;
     } else { bar.hidden = true; bar.innerHTML = ''; }
   }
+  /* Rangée « Magasin » de l'onglet France (1.21.0) : un toucher met les rappels de l'enseigne en tête (showStore),
+     sans changer les magasins enregistrés. Tous les autres rappels en cours suivent : rien n'est masqué. */
+  function renderMag() {
+    const bar = $('#magBar');
+    if (S.zone !== 'fr' || !liveItems().length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    const mine = AP.storeKeys(S.prefs), k = [S.live && S.live.at, S.latest && S.latest.at, S.cat, S.mode, mine.join()].join('|');
+    if (!magC || magC.k !== k) magC = { k, v: AP.storeChoices(liveItems(), mine, S.cat) };
+    const list = magC.v.slice();
+    if (S.storeOn && !list.some((m) => m[0] === S.storeOn)) list.unshift([S.storeOn, AP.enseigneLabel(S.storeOn), AP.storeSummary(liveItems(), { key: S.storeOn }).count]);
+    bar.innerHTML = '<span class="chip-lbl">Magasin</span>' + paysChip('data-mag', '', 'Tous', null, !S.storeOn) +
+      list.map((m) => paysChip('data-mag', m[0], (mine.indexOf(m[0]) >= 0 ? '★ ' : '') + m[1], m[2], S.storeOn === m[0])).join('');
+    bar.hidden = false;
+  }
+  let magC = null;
   function renderCats() {
-    renderPays();
+    renderPays(); renderMag();
     if (S.zone === 'monde') {
       $('#cats').innerHTML = ''; $('#cats').hidden = true;
       renderFollowCats(); return;
@@ -2000,7 +2020,7 @@
         : S.ensAll ? '<button class="chip more" type="button" data-ens-all>Moins d’enseignes</button>' : '');
   }
   const ENS_FIRST = 12; // supermarchés les plus courants, affichés d'emblée
-  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStoreCard(); renderStores(); renderHabituels(); renderList(); }
+  function storesChanged() { saveP(); renderStoreBar(); renderCurrent(); renderStoreCard(); renderStores(); renderHabituels(); renderMag(); renderList(); }
 
   /* ---------- Magasin où l'on se trouve : reconnu application ouverte ----------
      Option « Reconnaître le magasin où je suis ». Tant qu’Alerte Panier est affiché, la position est suivie sur le
@@ -2555,13 +2575,14 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-store-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-store-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
       else if (t.id === 'heroWeek') showWeek(!S.weekOn);
       else if (d.weekOff !== undefined) showWeek(false);
       else if (d.storeOff !== undefined) showStore(null);
+      else if (d.mag !== undefined) showStore(d.mag === S.storeOn ? null : d.mag);
       else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
       else if (d.close !== undefined) closeSheet();
       else if (d.zone) setZone(d.zone);

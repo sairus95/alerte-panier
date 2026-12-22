@@ -366,8 +366,9 @@ var AP = (function () {
     for (var i = 0; i < ENSEIGNES.length; i++) if (ENSEIGNES[i][0] === key) return ENSEIGNES[i][1];
     return key && key.indexOf('x:') === 0 ? key.slice(2).replace(/\b\w/g, function (c) { return c.toUpperCase(); }) : key;
   }
-  function soldAt(r, key) {
-    var n = ' ' + norm(r.distrib) + ' ';
+  function soldAt(r, key) { return soldIn(' ' + norm(r.distrib) + ' ', key); }
+  // n : distributeurs déjà normalisés, entourés d'espaces (évite de les relire pour chaque enseigne).
+  function soldIn(n, key) {
     if (key.indexOf('x:') === 0) return n.indexOf(' ' + key.slice(2) + ' ') >= 0;
     for (var i = 0; i < ENSEIGNES.length; i++) if (ENSEIGNES[i][0] === key) return ENSEIGNES[i][2].test(n);
     return false;
@@ -1623,6 +1624,18 @@ var AP = (function () {
     return { count: items.length, items: items };
   }
 
+  /* Rangée « Magasin » de l'onglet France (1.21.0) : [clé, nom, nombre de rappels en cours qui citent l'enseigne].
+     Mes enseignes d'abord, puis de la plus citée à la moins citée ; celles sans rappel restent proposées, en dernier.
+     Le nombre suit la catégorie choisie. Sert à mettre en avant, jamais à masquer. */
+  function storeChoices(recs, mine, cat) {
+    var live = dedupe(recs || []).filter(function (r) { return !r.ended && (!cat || r.cat === cat); })
+      .map(function (r) { return ' ' + norm(r.distrib) + ' '; });
+    var first = (mine || []).filter(function (k, i, a) { return k && a.indexOf(k) === i; });
+    var rows = first.concat(ENSEIGNES.map(function (e) { return e[0]; }).filter(function (k) { return first.indexOf(k) < 0; }))
+      .map(function (k) { return [k, enseigneLabel(k), live.filter(function (n) { return soldIn(n, k); }).length]; });
+    return rows.slice(0, first.length).concat(rows.slice(first.length).sort(function (a, b) { return b[2] - a[2] || a[1].localeCompare(b[1], 'fr'); }));
+  }
+
   /* ---------- Magasin où l'on se trouve, application ouverte ----------
      Positions suivies sur le téléphone. Présence confirmée 45 s près d'un magasin : passer devant en voiture ne
      déclenche rien. On reste « dans » le magasin jusqu'à 150 m (rayons du fond), 300 m sans autre magasin
@@ -2430,7 +2443,7 @@ var AP = (function () {
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,
     MAX_CARDS: MAX_CARDS, CARD_FORMATS: CARD_FORMATS, CARD_COLORS: CARD_COLORS, cardFormatOf: cardFormatOf, cardFormatGuess: cardFormatGuess,
     cardFormatFits: cardFormatFits, makeCard: makeCard, putCard: putCard, cardKeys: cardKeys, cardBanner: cardBanner, cardsExport: cardsExport, cardsImport: cardsImport,
-    MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary,
+    MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary, storeChoices: storeChoices,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,
     MAX_PROFILES: MAX_PROFILES, KINDS: KINDS, ALLERGENES: ALLERGENES, foyerRules: foyerRules, foyerTexts: foyerTexts,

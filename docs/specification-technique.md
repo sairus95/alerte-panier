@@ -2,6 +2,7 @@
 
 *Version 1.20 — 21 décembre 2026 : l'application s'appelle de nouveau **Alerte Panier** (nom affiché, fichier APK `AlertePanier-<version>.apk`, notifications, widgets), à la demande de l'utilisateur. Les noms techniques « LotCheck » restent (identifiant Android `io.github.sairus95.lotcheck`, plugins `LotCheckSysteme` / `LotCheckApproche` / `LotCheckVeille`, liens `lotcheck://`, base `alerte-panier`), pour que la mise à jour s'installe par-dessus sans perte de données. Dans la suite du document, « LotCheck » désigne la même application.*
 
+*Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
 *Version 1.19 — 19 décembre 2026 (rappels du magasin à jour selon le lieu : liste complète des rappels en cours, alerte d'approche vérifiée à l'arrivée, §6.3.4)*
 *Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
@@ -276,6 +277,16 @@ Demandé par l'utilisateur le 19/12/2026 (« améliorer la détection des produi
 4. **Alerte d'approche (Android)** : le récepteur des zones passe sur un fil à part (`goAsync`). Si la vitesse, les délais et le quota permettent l'alerte et que la liste a plus de 30 min (`ApprocheRules.LIVE_FRESH`), `ApprocheEngine.liveRefresh` redemande l'export (8 s au plus, User-Agent LotCheck), recalcule le résumé de toutes les enseignes (`ApprocheRules.summarize` : `ended` = `lifecycle`, motifs d'enseigne, `VeilleRules.isBroad`) et l'enregistre (`summary`, `dataAt`, `liveAt`) ; sans réseau, ancien résumé. La veille (`VeilleEngine.run`) appelle `ApprocheEngine.liveTick` : liste redemandée toutes les 6 h, zones réinscrites. `configure` ne remplace pas une liste du téléphone plus récente que celle de l'application. Réglage : « Les rappels de l'enseigne sont vérifiés auprès de RappelConso à votre arrivée (dernière vérification …) ».
 5. **Tests** : `tests/temps-reel.test.js` (requête, export et repli, fusion, résumé trié, branchements) écrit `approche-live-cas.tsv`, relu par `ApprocheRulesTest.resumeCommeEnJavaScript` ; `ApprocheRulesTest.requeteEtFinDeProcedure`. Essai dans Chromium avec RappelConso, OpenStreetMap et la position simulés : bandeau après 60 s de présence, 12 rappels de l'enseigne au lieu de 2, vue « enseigne en tête » 12 + 138, une seule requête export.
 6. **Limites** : l'export n'a pas pu être essayé sur le vrai service depuis la session (accès refusé) : le repli par pages le remplace s'il est refusé. Android peut retarder l'événement de zone ; sans réseau à l'arrivée, l'alerte reprend la dernière liste. Volume : de l'ordre de 1 à 2 Mo par vérification, au plus toutes les 30 min.
+
+#### 6.3.5 Filtre par magasin dans la liste ✅ (app 1.21.0)
+
+Demandé par l'utilisateur le 22/12/2026 (« Tu peux rajouter un filtre par magasin »).
+
+1. **Rangée « Magasin »** (`#magBar`, onglet France, au-dessus des catégories) : « Tous », puis `AP.storeChoices` : enseignes de l'utilisateur (★, `AP.storeKeys`), puis les autres de la plus citée à la moins citée, avec le nombre de rappels en cours (liste complète, §6.3.4). Le nombre suit la catégorie. Les enseignes sans rappel restent proposées, à la fin.
+2. **Un toucher** (`showStore`) : « Vendus chez Lidl » en tête, puis foyer, distribution large, autres rappels. **Rien n'est masqué.** Un second toucher, « Tous » ou « Voir tous les rappels » revient à la liste habituelle. Recherche et catégories se combinent.
+3. Choix temporaire : ne modifie ni les magasins enregistrés, ni les alertes.
+4. **Limite** : l'enseigne est lue dans le texte « distributeurs » des fiches, parfois incomplet ; le filtre porte sur l'enseigne, pas sur un magasin précis. Europe et Monde : pas de rangée (ces sources ne donnent pas les enseignes de façon exploitable).
+5. **Tests** : `tests/filtre-magasin.test.js`.
 
 ### 6.4 Notifications
 

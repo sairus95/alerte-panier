@@ -152,7 +152,8 @@
       const r = await AP.checkNew();
       S.lastCheck = Date.now(); S.latest = { at: Date.now(), total: r.total, items: r.recs }; S.alerts = r.alerts;
       r.recs.forEach(reg); adopt(r);
-      if (!S.q && !S.cat) {
+      if (S.weekOn || S.storeOn) localFilter();
+      else if (!S.q && !S.cat) {
         const have = new Set(S.list.map((x) => x.id));
         const fresh = r.recs.filter((x) => !have.has(x.id));
         if (fresh.length) { S.list = fresh.concat(S.list); S.offset += fresh.length; renderList(); }
@@ -207,8 +208,8 @@
 
   /* ---------- Liste ---------- */
   async function loadList(reset) {
-    if (S.storeOn) { storeFilter(); return; }
     if (S.weekOn) { weekFilter(); return; }
+    if (S.storeOn) { storeFilter(); return; }
     if (S.mode !== 'live') { localFilter(); return; }
     if (S.loading && !reset) return;
     const token = ++S.reqId; S.loading = true;
@@ -216,7 +217,10 @@
     try {
       const m = S.schema.map, w = [];
       if (S.q) w.push(AP.q(S.q));
-      if (S.cat && m.cat) w.push(m.cat + '=' + AP.q(S.cat));
+      if (S.cat && m.cat) { // valeur publiée en minuscules ; les catégories déduites des fiches ont une majuscule
+        const vals = [S.cat, S.cat.toLowerCase()].filter((v, i, a) => a.indexOf(v) === i);
+        w.push('(' + vals.map((v) => m.cat + '=' + AP.q(v)).join(' or ') + ')');
+      }
       const j = await AP.query(S.schema, { where: w.join(' and '), limit: 100, offset: S.offset });
       if (token !== S.reqId) return;
       const recs = AP.dedupe((j.results || []).map((r) => AP.toRecall(r, S.schema)));
@@ -232,14 +236,12 @@
     } finally { if (token === S.reqId) S.loading = false; }
   }
   function localFilter() {
-    if (S.storeOn) { storeFilter(); return; }
     if (S.weekOn) { weekFilter(); return; }
+    if (S.storeOn) { storeFilter(); return; }
     filterFrom(S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []));
   }
   function filterFrom(src) {
-    const n = AP.norm(S.q);
-    S.list = src.filter((r) => (!S.cat || r.cat === S.cat) &&
-      (!n || AP.norm([r.title, r.brand, r.models, r.ident, r.motif, r.distrib, r.gtins.join(' ')].join(' ')).indexOf(n) >= 0));
+    S.list = src.filter((r) => AP.matchRecall(r, S.q, S.cat));
     S.total = S.list.length; S.offset = S.list.length;
     renderList();
   }
@@ -306,7 +308,7 @@
       S.live = l; liveC = null;
       kv.set('liveRecalls', l);
       renderStores(); renderHabituels(); renderStoreCard(); renderCards(); renderMag();
-      if (S.storeOn) storeFilter();
+      if (S.storeOn && !S.weekOn && S.zone === 'fr') storeFilter();
       if (window.Approche) Approche.sync();
       return true;
     } catch (e) { return false; /* hors connexion : on garde la dernière liste */ }
@@ -315,24 +317,37 @@
   function storeFilter() {
     filterFrom(liveItems().slice().sort((a, b) => (AP.parseDate(b.date) || 0) - (AP.parseDate(a.date) || 0)));
   }
+  // S.storeOn : null, ou les enseignes choisies. S'additionne avec les 7 derniers jours, la catégorie et la recherche.
+  const atChosen = (r) => (S.storeOn || []).some((k) => AP.soldAt(r, k));
+  function toggleMag(k) {
+    const on = (S.storeOn || []).slice(), i = on.indexOf(k);
+    if (i >= 0) on.splice(i, 1); else if (k) on.push(k);
+    showStore(k ? on : null);
+  }
+  // Retire tous les filtres d'un coup (magasins, 7 derniers jours, catégorie, recherche).
+  function clearFilters() {
+    S.storeOn = null; S.weekOn = false; S.cat = ''; S.q = '';
+    $('#q').value = ''; $('#qClear').hidden = true; $('#heroWeek').setAttribute('aria-pressed', 'false');
+    renderCats(); loadList(true);
+  }
   function showStore(key) {
-    S.storeOn = key || null; renderMag();
-    if (key && S.weekOn) { S.weekOn = false; $('#heroWeek').setAttribute('aria-pressed', 'false'); }
+    S.storeOn = key && key.length ? [].concat(key) : null; renderMag();
     if (key && S.zone !== 'fr') setZone('fr'); else loadList(true);
     if (key) refreshLive();
   }
   function storeBar() {
     if (!S.storeOn) return '';
-    const l = liveLatest(), n = AP.storeSummary(l.items.filter((r) => !S.cat || r.cat === S.cat), { key: S.storeOn }).count, label = AP.enseigneLabel(S.storeOn);
+    const l = liveLatest(), n = S.list.filter(atChosen).length, label = S.storeOn.map(AP.enseigneLabel).join(' + ');
+    const extra = [S.weekOn ? '7 derniers jours' : '', S.cat ? AP.cap(S.cat) : '', S.q ? '« ' + S.q + ' »' : ''].filter(Boolean);
     const when = l.liveAt ? new Date(l.liveAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-    return '<div class="weekbar"><p><b>Rappels en cours · ' + esc(label) + ' en tête</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') + ' cette enseigne' + (S.cat ? ' dans « ' + esc(S.cat) + ' »' : '') + ', puis tous les autres' +
-      (S.liveBusy ? ' (vérification de la liste complète…)' : l.liveAt ? ' (liste complète vérifiée à ' + when + (l.complete ? '' : ', 2 000 fiches au plus') + ')' : ' (dernières fiches chargées)') + '</p>' +
-      '<button class="linkbtn" type="button" data-store-off>Voir tous les rappels</button></div>';
+    return '<div class="weekbar"><p><b>' + (S.weekOn ? 'Rappels récents' : 'Rappels en cours') + ' · ' + esc([label].concat(extra).join(' + ')) + '</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') + (S.storeOn.length > 1 ? ' ces enseignes' : ' cette enseigne') + (S.list.length > n ? ', en tête, puis ' + (S.list.length - n) + ' autre' + (S.list.length - n > 1 ? 's' : '') : '') +
+      (S.weekOn ? '' : S.liveBusy ? ' (vérification de la liste complète…)' : l.liveAt ? ' (liste complète vérifiée à ' + when + (l.complete ? '' : ', 2 000 fiches au plus') + ')' : ' (dernières fiches chargées)') + '</p>' +
+      '<button class="linkbtn" type="button" data-clear>Voir tous les rappels</button></div>';
   }
   const listBar = () => storeBar() || weekBar();
   function showWeek(on) {
     S.weekOn = on;
-    if (on) { S.storeOn = null; renderMag(); }
+    renderMag();
     $('#heroWeek').setAttribute('aria-pressed', String(on));
     if (on && S.zone !== 'fr') { setZone('fr'); }
     else loadList(true);
@@ -348,7 +363,7 @@
     if (!S.weekOn) return '';
     const all = weekItems().length, n = S.list.length, filt = S.q || S.cat;
     return '<div class="weekbar"><p><b>Publiés ces 7 derniers jours</b> · ' +
-      (filt ? n + ' sur ' + all : all) + ' rappel' + (all > 1 ? 's' : '') +
+      (S.cat ? esc(AP.cap(S.cat)) + ' · ' : '') + (filt ? n + ' sur ' + all : all) + ' rappel' + (all > 1 ? 's' : '') +
       (S.week && !S.week.complete ? ' (les 1 000 plus récents)' : '') +
       (!S.week && S.mode === 'live' ? ' (chargement de la liste complète…)' : '') + '</p>' +
       '<button class="linkbtn" type="button" data-week-off>Voir tous les rappels</button></div>';
@@ -356,17 +371,19 @@
   function renderList() {
     if (S.zone === 'eu') { renderEU(); return; }
     if (S.zone === 'monde') { renderMonde(); return; }
-    // Magasin touché dans la rangée « Magasin » : lui seul en tête, même s'il n'est pas dans mes magasins.
-    const keys = S.storeOn ? [S.storeOn] : AP.storeKeys(S.prefs), box = $('#list');
+    renderMag();
+    // Magasins touchés dans la rangée « Magasin » : lui seul en tête, même s'il n'est pas dans mes magasins.
+    const keys = S.storeOn || AP.storeKeys(S.prefs), box = $('#list');
     let items = S.list, chosen = [];
     if (!items.length) {
-      box.innerHTML = listBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>';
+      box.innerHTML = listBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>' +
+        (S.q || S.cat || S.storeOn || S.weekOn ? '<button class="btn ghost wide" type="button" data-clear>Retirer tous les filtres</button>' : '');
       $('#more').hidden = true; return;
     }
     let top = '';
     if (S.storeOn) { // choix explicite : le magasin passe avant le foyer (pastille « Pour … » gardée sur ses fiches)
-      chosen = items.filter((r) => AP.soldAt(r, S.storeOn));
-      items = items.filter((r) => !AP.soldAt(r, S.storeOn));
+      chosen = items.filter(atChosen);
+      items = items.filter((r) => !atChosen(r));
     }
     if ((S.prefs.profiles || []).length) {
       const fo = items.filter((r) => !r.ended && AP.foyerRank(r, S.prefs.profiles) === 2);
@@ -463,13 +480,14 @@
      sans changer les magasins enregistrés. Tous les autres rappels en cours suivent : rien n'est masqué. */
   function renderMag() {
     const bar = $('#magBar');
-    if (S.zone !== 'fr' || !liveItems().length) { bar.hidden = true; bar.innerHTML = ''; return; }
-    const mine = AP.storeKeys(S.prefs), k = [S.live && S.live.at, S.latest && S.latest.at, S.cat, S.mode, mine.join()].join('|');
-    if (!magC || magC.k !== k) magC = { k, v: AP.storeChoices(liveItems(), mine, S.cat) };
+    const base = S.weekOn ? weekItems() : liveItems();
+    if (S.zone !== 'fr' || !base.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    const mine = AP.storeKeys(S.prefs), k = [S.live && S.live.at, S.latest && S.latest.at, S.week && S.week.at, base.length, S.weekOn, S.q, S.cat, S.mode, mine.join()].join('|');
+    if (!magC || magC.k !== k) magC = { k, v: AP.storeChoices(base.filter((r) => AP.matchRecall(r, S.q, S.cat)), mine) };
     const list = magC.v.slice();
-    if (S.storeOn && !list.some((m) => m[0] === S.storeOn)) list.unshift([S.storeOn, AP.enseigneLabel(S.storeOn), AP.storeSummary(liveItems(), { key: S.storeOn }).count]);
+    (S.storeOn || []).forEach((k) => { if (!list.some((m) => m[0] === k)) list.unshift([k, AP.enseigneLabel(k), S.list.filter((r) => AP.soldAt(r, k)).length]); });
     bar.innerHTML = '<span class="chip-lbl">Magasin</span>' + paysChip('data-mag', '', 'Tous', null, !S.storeOn) +
-      list.map((m) => paysChip('data-mag', m[0], (mine.indexOf(m[0]) >= 0 ? '★ ' : '') + m[1], m[2], S.storeOn === m[0])).join('');
+      list.map((m) => paysChip('data-mag', m[0], (mine.indexOf(m[0]) >= 0 ? '★ ' : '') + m[1], m[2], !!S.storeOn && S.storeOn.indexOf(m[0]) >= 0)).join('');
     bar.hidden = false;
   }
   let magC = null;
@@ -484,13 +502,13 @@
       $('#cats').innerHTML = ['', ...AP.euCats(S.eu)].map((c) => '<button class="chip" type="button" data-eucat="' + esc(c) + '" aria-pressed="' + (S.euCat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
       renderFollowCats(); return;
     }
-    $('#cats').innerHTML = ['', ...S.cats].map((c) => '<button class="chip" type="button" data-cat="' + esc(c) + '" aria-pressed="' + (S.cat === c) + '">' + esc(c || 'Tout') + '</button>').join('');
+    $('#cats').innerHTML = ['', ...S.cats].map((c) => '<button class="chip" type="button" data-cat="' + esc(c) + '" aria-pressed="' + (c ? AP.sameCat(S.cat, c) : !S.cat) + '">' + esc(AP.cap(c) || 'Tout') + '</button>').join('');
     renderFollowCats();
   }
   function renderFollowCats() {
     const cats = S.cats.length ? S.cats : S.prefs.cats;
     $('#followCats').innerHTML = cats.length
-      ? cats.map((c) => '<button class="chip" type="button" data-follow-cat="' + esc(c) + '" aria-pressed="' + (S.prefs.cats.indexOf(c) >= 0) + '">' + esc(c) + '</button>').join('')
+      ? cats.map((c) => '<button class="chip" type="button" data-follow-cat="' + esc(c) + '" aria-pressed="' + S.prefs.cats.some((x) => AP.sameCat(x, c)) + '">' + esc(AP.cap(c)) + '</button>').join('')
       : '<span class="muted">Disponibles après le premier chargement des rappels.</span>';
   }
 
@@ -2589,14 +2607,14 @@
     });
     document.addEventListener('click', (e) => {
       if (ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-store-off],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
       else if (t.id === 'heroWeek') showWeek(!S.weekOn);
       else if (d.weekOff !== undefined) showWeek(false);
-      else if (d.storeOff !== undefined) showStore(null);
-      else if (d.mag !== undefined) showStore(d.mag === S.storeOn ? null : d.mag);
+      else if (d.clear !== undefined) clearFilters();
+      else if (d.mag !== undefined) toggleMag(d.mag);
       else if (t.id === 'unstore') { S.prefs.store = null; storesChanged(); }
       else if (d.close !== undefined) closeSheet();
       else if (d.zone) setZone(d.zone);
@@ -2610,7 +2628,7 @@
       else if (d.id) open(d.id);
       else if (d.cat !== undefined) { S.cat = d.cat; renderCats(); loadList(true); }
       else if (d.followCat) {
-        const i = S.prefs.cats.indexOf(d.followCat);
+        const i = S.prefs.cats.findIndex((x) => AP.sameCat(x, d.followCat));
         if (i >= 0) S.prefs.cats.splice(i, 1); else S.prefs.cats.push(d.followCat);
         saveP(); renderFollowCats();
       }

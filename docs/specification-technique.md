@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.21.1 — 22 décembre 2026 (filtres additionnés : catégories comparées sans majuscules, plusieurs magasins, 7 derniers jours, §6.3.5)*
 *Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
 *Version 1.20.1 — 21 décembre 2026 (textes de rappel en clair, fiches à plusieurs produits lues séparément, §6.5 ter)*
 *Version 1.20 — 21 décembre 2026 : l'application s'appelle de nouveau **Alerte Panier** (nom affiché, fichier APK `AlertePanier-<version>.apk`, notifications, widgets), à la demande de l'utilisateur. Les noms techniques « LotCheck » restent (identifiant Android `io.github.sairus95.lotcheck`, plugins `LotCheckSysteme` / `LotCheckApproche` / `LotCheckVeille`, liens `lotcheck://`, base `alerte-panier`), pour que la mise à jour s'installe par-dessus sans perte de données. Dans la suite du document, « LotCheck » désigne la même application.*
@@ -288,6 +289,9 @@ Demandé par l'utilisateur le 22/12/2026 (« Tu peux rajouter un filtre par maga
 3. Choix temporaire : ne modifie ni les magasins enregistrés, ni les alertes.
 4. **Limite** : l'enseigne est lue dans le texte « distributeurs » des fiches, parfois incomplet ; le filtre porte sur l'enseigne, pas sur un magasin précis. Europe et Monde : pas de rangée (ces sources ne donnent pas les enseignes de façon exploitable).
 5. **Tests** : `tests/filtre-magasin.test.js`.
+6. **Filtres additionnés (1.21.1)**, après un retour de l'utilisateur (« Quand j'additionne les filtres ça fonctionne pas ») :
+   - Cause : `categorie_produit` est publié en minuscules (« alimentation »), la fiche porte « Alimentation » (`cap`). Égalité stricte → liste vide dès qu'une catégorie s'ajoutait au magasin ou aux 7 derniers jours, et aucune alerte « catégorie suivie » dans l'application (la veille Android normalisait déjà). `AP.sameCat` partout ; les exemples fictifs, déjà en majuscules, masquaient l'erreur : **tester les filtres avec des lignes au format publié**.
+   - Plusieurs magasins à la fois (`S.storeOn` = liste de clés, `toggleMag`) ; magasin et 7 derniers jours ne s'excluent plus ; recherche : tous les mots, dans n'importe quel ordre (`AP.matchRecall`) ; nombres de la rangée calculés avec tous les filtres ; « Retirer tous les filtres » si la liste est vide.
 
 ### 6.4 Notifications
 

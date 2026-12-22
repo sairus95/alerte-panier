@@ -21,6 +21,17 @@ var AP = (function () {
     return String(s == null ? '' : s).toLowerCase().normalize('NFD')
       .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   }
+  /* Catégories : RappelConso publie « alimentation », les fiches affichées portent « Alimentation ». Toujours comparer
+     sans majuscules ni accents (1.21.1 : sinon magasin + catégorie ne trouvait rien, ni les alertes par catégorie). */
+  function sameCat(a, b) { return !!norm(a) && norm(a) === norm(b); }
+  // Filtres additionnés (recherche + catégorie) : tous les mots doivent figurer dans la fiche, dans n'importe quel ordre.
+  function matchRecall(r, text, cat) {
+    if (cat && !sameCat(cat, r.cat)) return false;
+    var words = norm(text).split(' ').filter(Boolean);
+    if (!words.length) return true;
+    var hay = norm([r.title, r.brand, r.models, r.ident, r.motif, r.risques, r.cat, r.subcat, r.distrib, (r.gtins || []).join(' ')].join(' '));
+    return words.every(function (w) { return hay.indexOf(w) >= 0; });
+  }
   function snake(s) { return norm(s).replace(/ /g, '_'); }
   function stripZ(code) { return String(code || '').replace(/\D/g, '').replace(/^0+/, ''); }
 
@@ -1422,7 +1433,7 @@ var AP = (function () {
     if (prefs.alertTickets !== false && (tickets || []).some(function (t) { return ticketMatch(t, r); })) why.push('ticket');
     var keys = storeKeys(prefs);
     if (prefs.alertStores !== false && keys.some(function (k) { return soldAt(r, k); })) why.push('enseigne');
-    if (prefs.alertCats !== false && (prefs.cats || []).indexOf(r.cat) >= 0) why.push('categorie');
+    if (prefs.alertCats !== false && (prefs.cats || []).some(function (c) { return sameCat(c, r.cat); })) why.push('categorie');
     if (prefs.alertFoyer !== false && foyerRank(r, prefs.profiles) === 2) why.push('foyer');
     return why;
   }
@@ -1692,7 +1703,7 @@ var AP = (function () {
      Mes enseignes d'abord, puis de la plus citée à la moins citée ; celles sans rappel restent proposées, en dernier.
      Le nombre suit la catégorie choisie. Sert à mettre en avant, jamais à masquer. */
   function storeChoices(recs, mine, cat) {
-    var live = dedupe(recs || []).filter(function (r) { return !r.ended && (!cat || r.cat === cat); })
+    var live = dedupe(recs || []).filter(function (r) { return !r.ended && (!cat || sameCat(cat, r.cat)); })
       .map(function (r) { return ' ' + norm(r.distrib) + ' '; });
     var first = (mine || []).filter(function (k, i, a) { return k && a.indexOf(k) === i; });
     var rows = first.concat(ENSEIGNES.map(function (e) { return e[0]; }).filter(function (k) { return first.indexOf(k) < 0; }))
@@ -2507,7 +2518,7 @@ var AP = (function () {
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,
     MAX_CARDS: MAX_CARDS, CARD_FORMATS: CARD_FORMATS, CARD_COLORS: CARD_COLORS, cardFormatOf: cardFormatOf, cardFormatGuess: cardFormatGuess,
     cardFormatFits: cardFormatFits, makeCard: makeCard, putCard: putCard, cardKeys: cardKeys, cardBanner: cardBanner, cardsExport: cardsExport, cardsImport: cardsImport,
-    MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary, storeChoices: storeChoices,
+    MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary, storeChoices: storeChoices, sameCat: sameCat, matchRecall: matchRecall, cap: cap,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,
     MAX_PROFILES: MAX_PROFILES, KINDS: KINDS, ALLERGENES: ALLERGENES, foyerRules: foyerRules, foyerTexts: foyerTexts,

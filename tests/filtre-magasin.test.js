@@ -34,10 +34,27 @@ test('le nombre suit la catégorie ; une enseigne hors liste reste proposée', (
 test('interface : rangée dans la barre de recherche, choix temporaire, rien de masqué', () => {
   const html = read('index.html'), app = read('app.js');
   assert.ok(html.indexOf('id="magBar"') > 0 && html.indexOf('id="magBar"') < html.indexOf('id="cats"'));
-  assert.match(app, /d\.mag !== undefined\) showStore\(d\.mag === S\.storeOn \? null : d\.mag\)/);
+  assert.match(app, /d\.mag !== undefined\) toggleMag\(d\.mag\)/);
   const body = app.slice(app.indexOf('function showStore('), app.indexOf('function storeBar('));
   assert.ok(!/S\.prefs|saveP/.test(body), 'les magasins enregistrés ne changent pas');
   assert.match(app, /function storeFilter\(\) \{\n\s+filterFrom\(liveItems\(\)/);
   assert.match(app, /grp\('Distribution large ou non précisée', g\[1\]/);
   assert.match(app, /grp\('Autres rappels', g\[0\]\)/);
+});
+
+// 1.21.1 : RappelConso publie « alimentation », la fiche affiche « Alimentation » : le filtre ne trouvait rien.
+test('filtres additionnés : catégorie telle que publiée, mots dans n’importe quel ordre', () => {
+  const AP = load(), r = Object.assign(R('fromage de chèvre', 'Lidl, Carrefour', 'Alimentation'), { brand: 'Exemple' });
+  assert.ok(AP.matchRecall(r, '', 'alimentation'));
+  assert.ok(AP.matchRecall(r, 'carrefour chevre', 'alimentation'));
+  assert.ok(!AP.matchRecall(r, 'chevre auchan', 'alimentation'));
+  assert.ok(!AP.matchRecall(r, 'chevre', 'hygiène-beauté'));
+  assert.ok(!AP.sameCat('', ''));
+  assert.deepStrictEqual(plain(AP.storeChoices(RECS, [], 'alimentation'))[0], ['lidl', 'Lidl', 2]);
+});
+
+test('aucune comparaison de catégorie sensible aux majuscules', () => {
+  assert.ok(!/r\.cat === |cats[^\n]*indexOf\(r\.cat\)/.test(read('app.js') + read('core.js')));
+  const app = read('app.js'), body = app.slice(app.indexOf('function showStore('), app.indexOf('function storeBar('));
+  assert.ok(!/weekOn = false/.test(body), 'magasin et 7 derniers jours se combinent');
 });

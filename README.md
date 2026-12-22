@@ -256,6 +256,8 @@ Un rappel ne concerne souvent que certains lots ou certaines dates.
 3. `AP.lotEntries` découpe le champ « identification des produits » de la fiche (GTIN $ lot $ date, produits séparés par `|`) : lots simples ou multiples, plages, préfixes, « tous les lots », dates au jour ou au mois, plages de dates.
 4. `AP.lotCheck` rend un verdict prudent : **concerné**, **peut-être concerné** (lot à un caractère près, O/0, I/1…), **lot absent de la fiche**, **fiche sans lot précis** ou **incomplet**. Jamais « produit sûr ».
 
+**Textes en clair (1.20.1)** : la fiche affiche une carte par lot et date (« Numéro de lot : Non indiqué sur la fiche », « Date limite de consommation (DLC) : 02/12/2026 ») et une phrase qui dit quoi regarder (`AP.identItems`, `AP.identIntro`). Les numéros qui ne sont pas de vrais codes-barres sont signalés à part. Fiches à plusieurs produits : chaque produit est lu séparément (`AP.identSegs`) ; avant, le code du 2e produit s'affichait comme une date et n'était pas reconnu. Un produit sans lot est jugé sur sa date, jamais « lot absent » d'office.
+
 Le format réel du champ reste à vérifier sur de vraies fiches RappelConso (voir la spécification, §11).
 
 ## Lecture des tickets de caisse

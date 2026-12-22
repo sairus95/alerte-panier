@@ -139,9 +139,9 @@ test('statut : fin incohérente ou absente → 90 jours après publication', () 
 test('identification des produits lisible', () => {
   const AP = load();
   assert.deepStrictEqual(plain(AP.identLines(REAL.identification_produits)),
-    ['Code 3760289220694 · Lot ken134f', 'Code 3760289220748 · Lot ken134f']);
+    ['Lot ken134f · Codes-barres 3760289220694, 3760289220748']);
   assert.deepStrictEqual(plain(AP.identLines('3017620422003$L2412A$date limite de consommation$2027-01-15T00:00:00+00:00$')),
-    ['Code 3017620422003 · Lot L2412A · Date limite de consommation 15/01/2027']);
+    ['Lot L2412A · Date limite de consommation (DLC) 15/01/2027 · Code-barres 3017620422003']);
 });
 
 test('lots lus par position : une date ISO ou une heure ne devient pas un lot', () => {

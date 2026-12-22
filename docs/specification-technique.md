@@ -1,8 +1,9 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
+*Version 1.20.1 — 21 décembre 2026 (textes de rappel en clair, fiches à plusieurs produits lues séparément, §6.5 ter)*
 *Version 1.20 — 21 décembre 2026 : l'application s'appelle de nouveau **Alerte Panier** (nom affiché, fichier APK `AlertePanier-<version>.apk`, notifications, widgets), à la demande de l'utilisateur. Les noms techniques « LotCheck » restent (identifiant Android `io.github.sairus95.lotcheck`, plugins `LotCheckSysteme` / `LotCheckApproche` / `LotCheckVeille`, liens `lotcheck://`, base `alerte-panier`), pour que la mise à jour s'installe par-dessus sans perte de données. Dans la suite du document, « LotCheck » désigne la même application.*
 
-*Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
 *Version 1.19 — 19 décembre 2026 (rappels du magasin à jour selon le lieu : liste complète des rappels en cours, alerte d'approche vérifiée à l'arrivée, §6.3.4)*
 *Version 1.18.1 — 14 décembre 2026 (listes Europe et Monde retéléchargées après une mise à jour de l'application, bouton « Actualiser », §6.14)*
 *Version 1.18 — 14 décembre 2026 (onglet Monde : Australie et Nouvelle-Zélande, §6.14)*
@@ -329,6 +330,15 @@ Objectif : passer de « ce code-barres est rappelé » à « **mon** produit est
 
 À faire ensuite :
 - Rattacher le lot à un achat de ticket (pour le guide du remboursement, §12.3).
+
+### 6.5 ter Textes de rappel en clair ✅ (app 1.20.1)
+
+Demande de l'utilisateur du 21/12/2026, sur une fiche affichée « Code 0201336000000 · Lot pas de lot · Date limite de consommation 02/12/2026 au , 1111651111113 ».
+
+1. **Cause** (déduite du texte affiché) : `identification_produits` arrive sous forme de **liste** ; l'application la recollait avec « , » au lieu de « | » (la veille Android utilisait déjà « | »). Le code du 2e produit passait pour la 2e date du 1er, et ses codes-barres et lots n'étaient pas lus. `toRecall` recolle les champs multiples avec « | » ; `AP.identSegs` redécoupe aussi les fiches déjà enregistrées, sans couper une liste de lots à virgules.
+2. **Affichage** (`identBox`, `AP.identItems`, `AP.identIntro`) : phrase selon ce que la fiche précise (lot, date, les deux, rien) ; une carte par lot et date, produits identiques regroupés, 4 visibles et le reste repliable (rien n'est retiré) ; « pas de lot », « non concerné »… → « Non indiqué sur la fiche » ; numéros à clé fausse signalés comme n'étant pas des codes-barres valides. Même texte dans le partage (`AP.identLines`).
+3. **Vérification du lot** : un code-barres mal recopié n'est plus pris pour un lot ; sur une fiche mixte, un produit sans lot est jugé sur sa date (concerné) ou la date est demandée, jamais « lot absent » d'office.
+4. **Tests** : `tests/textes-rappel.test.js`, essai dans Chrome (390 px, clair et sombre). Non vérifié sur la fiche réelle (API refusée depuis la session).
 
 ### 6.5 bis Rapport de problème ✅ (APK 1.10.1)
 

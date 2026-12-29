@@ -3,7 +3,9 @@
    avec les éléments de l'application. */
 var Tuto = (function () {
   'use strict';
-  let X = null, $ = null, at = 0, first = false;
+  let X = null, $ = null, at = 0, first = false, seq = [];
+  // Augmenter VERSION et donner « v » au chapitre ajouté : ceux qui ont déjà vu le tutoriel ne voient que les nouveaux.
+  const VERSION = 2;
   const ico = (n) => '<svg class="ico"><use href="#i-' + n + '"/></svg>';
   const badge = (c, t) => '<span class="badge ' + c + '">' + t + '</span>';
   const card = (title, meta, badges) => '<div class="card hot"><div><span class="tag">Alimentation</span><h3>' + title + '</h3><p class="meta">' + meta + '</p><div class="badges">' + badges + '</div></div></div>';
@@ -38,10 +40,16 @@ var Tuto = (function () {
         ['Vous êtes prévenu avant la date', '(application Android), et le dimanche pour faire le point.'],
         ['« Terminé »', 'retire le produit de la liste, mais les rappels restent surveillés 90 jours.']] },
     { id: 'foyer', t: 'Foyer et proches', i: 'check', h: 'Protégez ceux qui comptent', go: ['Ajouter une personne', 'foyer'],
-      m: () => row('Léa', 'Bébé · allergies : lait · intolérances : gluten') + row('Maman', 'Proche, vit ailleurs · personne âgée') + '<div class="badges">' + badge('fill', 'Pour Léa') + badge('fill', 'Pour Maman') + '</div>',
-      p: [['Un membre, ses allergies, ses intolérances :', 'les rappels qui le concernent passent en premier. Aussi pour un bébé, une grossesse, une personne âgée ou un animal.'],
+      m: () => row('Léa', 'Bébé') + row('Maman', 'Proche, vit ailleurs · personne âgée') + '<div class="badges">' + badge('fill', 'Pour Léa') + badge('fill', 'Pour Maman') + '</div>',
+      p: [['Bébé, grossesse, personne âgée, animal :', 'les rappels qui les concernent passent en premier.'],
         ['Un proche vit ailleurs ?', 'Notez ses produits ou ses tickets : l’alerte arrive chez vous, avec un message prêt à lui envoyer.'],
         ['Informations de santé :', 'gardées sur ce téléphone. Elles ne remplacent pas l’avis d’un médecin.']] },
+    { id: 'intolerances', v: 2, t: 'Allergies et intolérances', i: 'alert', h: 'Allergies et intolérances de chacun', go: ['Remplir mon foyer', 'foyer'],
+      m: () => row('Nina', 'Allergies : œufs · intolérances : lactose, gluten · à éviter : kiwi') + '<div class="chips">' + chip('Lactose', 1) + chip('Gluten', 1) + chip('Histamine') + '</div>',
+      p: [['Dans Réglages → Mon foyer,', 'ajoutez chaque membre, vous compris, et touchez ses allergies et ses intolérances.'],
+        ['Un ingrédient absent de la liste ?', 'Écrivez-le dans « Autre », par exemple « kiwi, tomate ». « Modifier » complète une fiche à tout moment.'],
+        ['Un rappel cite cet ingrédient ?', 'Il passe en tête avec la raison, et une alerte vous prévient.'],
+        ['Lisez toujours l’étiquette :', 'l’application lit les fiches de rappel, pas la composition des produits.']] },
     { id: 'magasin', t: 'Magasins et cartes', i: 'shop', h: 'En magasin, au bon moment', go: ['Choisir mes magasins', 'magasins'],
       m: () => row('★ Carrefour Market', '3 rappels en cours citent cette enseigne') + '<div class="tu-card"><b>Ma carte</b><span class="tu-bars"></span></div>',
       p: [['Magasins habituels et enseignes :', 'leurs rappels s’affichent en tête et vous alertent.'],
@@ -61,40 +69,42 @@ var Tuto = (function () {
   ];
 
   function draw() {
-    const c = CH[at], last = at === CH.length - 1;
-    $('#tutoStep').textContent = 'Tutoriel · ' + (at + 1) + ' sur ' + CH.length;
-    $('#tutoBar').style.width = Math.round((at + 1) / CH.length * 100) + '%';
+    const c = CH[seq[at]], n = seq.length, last = at === n - 1, news = n < CH.length;
+    $('#tutoStep').textContent = (news ? 'Nouveauté' + (n > 1 ? 's' : '') : 'Tutoriel') + (n > 1 ? ' · ' + (at + 1) + ' sur ' + n : '');
+    $('#tutoBar').style.width = Math.round((at + 1) / n * 100) + '%';
     $('#tutoBody').innerHTML = '<div class="tu-pic" aria-hidden="true">' + c.m() + '</div><h2 id="tutoTitle" tabindex="-1">' + c.h + '</h2><ul class="tu-pts">' +
       c.p.map((x) => '<li><b>' + x[0] + '</b> ' + x[1] + '</li>').join('') + '</ul>' +
       (c.go ? '<button class="linkbtn tu-go" type="button" data-tuto-go="' + c.go[1] + '">' + c.go[0] + ' maintenant</button>' : '');
     $('#tutoBack').hidden = at === 0;
     $('#tutoSkip').textContent = first ? 'Passer' : 'Fermer';
     $('#tutoSkip').hidden = last;
-    $('#tutoNext').textContent = last ? (first ? 'Commencer' : 'Terminer') : 'Suivant';
+    $('#tutoNext').textContent = last ? (first && !news ? 'Commencer' : 'Terminer') : 'Suivant';
     $('#tuto').scrollTop = 0;
     $('#tutoTitle').focus({ preventScroll: true });
   }
-  function open(i) { at = Math.max(0, Math.min(CH.length - 1, i || 0)); $('#tuto').hidden = false; document.body.style.overflow = 'hidden'; draw(); }
+  // list : chapitres à montrer (tous par défaut).
+  function open(i, list) { seq = list || CH.map((c, k) => k); at = Math.max(0, Math.min(seq.length - 1, i || 0)); $('#tuto').hidden = false; document.body.style.overflow = 'hidden'; draw(); }
   const hide = () => { $('#tuto').hidden = true; document.body.style.overflow = ''; };
   // go : fonction à essayer tout de suite ; sinon, au premier démarrage, la configuration en 3 étapes suit.
   function close(go) {
     const was = first;
-    hide(); first = false; X.kv.set('tuto', { v: 1, at: Date.now(), page: at });
+    hide(); first = false; X.kv.set('tuto', { v: VERSION, at: Date.now(), page: at });
     if (go === 'foyer') { location.hash = 'reglages'; setTimeout(() => { const s = $('#sectFoyer'); s.open = true; s.scrollIntoView({ block: 'start' }); }, 80); }
     else if (go) location.hash = go;
     if (go && was) X.toast('Le tutoriel reste disponible dans Réglages.');
     else if (was) X.next();
   }
-  const step = (d) => { if (at + d >= CH.length) close(); else if (at + d >= 0) { at += d; draw(); } };
+  const step = (d) => { if (at + d >= seq.length) close(); else if (at + d >= 0) { at += d; draw(); } };
   function click(e) {
     const t = e.target.closest('[data-tuto],[data-tuto-go]'); if (!t) return false;
     if (t.dataset.tutoGo) close(t.dataset.tutoGo); else { first = false; open(+t.dataset.tuto); }
     return true;
   }
   async function start() {
-    if (await X.kv.get('tuto')) { X.next(); return; }
+    const seen = await X.kv.get('tuto'), news = seen ? CH.map((c, i) => i).filter((i) => (CH[i].v || 1) > (seen.v || 1)) : null;
+    if (seen && !news.length) { X.next(); return; }
     if (['', 'rappels'].indexOf(location.hash.slice(1)) < 0) return; // ouvert depuis une notification ou un widget : la prochaine fois
-    first = true; open(0);
+    first = true; open(0, news);
   }
   function init(ctx) {
     X = ctx; $ = ctx.$;
@@ -104,18 +114,18 @@ var Tuto = (function () {
     $('#tutoSkip').addEventListener('click', () => close());
     document.addEventListener('keydown', (e) => {
       if ($('#tuto').hidden) return;
-      if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' && at < CH.length - 1) step(1); else if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' && at < seq.length - 1) step(1); else if (e.key === 'ArrowLeft') step(-1);
     });
     let x0 = null, y0 = 0;
     $('#tuto').addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
     $('#tuto').addEventListener('touchend', (e) => {
       if (x0 === null) return;
       const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
-      if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && !(dx < 0 && at === CH.length - 1)) step(dx < 0 ? 1 : -1);
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && !(dx < 0 && at === seq.length - 1)) step(dx < 0 ? 1 : -1);
     }, { passive: true });
     // Widget, raccourci ou notification pendant le tutoriel : on laisse la place, il reviendra au prochain démarrage.
     window.addEventListener('hashchange', () => { if (!$('#tuto').hidden && ['', 'rappels'].indexOf(location.hash.slice(1)) < 0) hide(); });
   }
-  return { init, start, click, open, CHAPTERS: CH.map((c) => ({ id: c.id, t: c.t, go: c.go ? c.go[1] : '' })) };
+  return { init, start, click, open, CHAPTERS: CH.map((c) => ({ id: c.id, t: c.t, v: c.v || 1, go: c.go ? c.go[1] : '' })), VERSION };
 })();
 if (typeof self !== 'undefined') self.Tuto = Tuto;

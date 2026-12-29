@@ -489,10 +489,10 @@ Demande de l'utilisateur du 29/12/2026, choisie dans l'analyse du même jour (`p
 
 Demande de l'utilisateur du 29/12/2026 (« créer un tuto au démarrage de toutes les fonctionnalités »). Fichier **`tuto.js`**.
 
-1. **Neuf chapitres** : bienvenue, rappels, scanner, ticket, frigo et placard, foyer et proches, magasins et cartes, alertes et widgets, produit rappelé. Une image d'exemple, 3 ou 4 points, un lien « … maintenant » vers la fonction.
+1. **Dix chapitres** (neuf en 1.23.0) : bienvenue, rappels, scanner, ticket, frigo et placard, foyer et proches, allergies et intolérances (1.24.0), magasins et cartes, alertes et widgets, produit rappelé. Une image d'exemple, 3 ou 4 points, un lien « … maintenant » vers la fonction.
 2. **Au démarrage** : une seule fois (clé `tuto`), y compris après la mise à jour pour les utilisateurs actuels. « Passer » à tout moment, balayage ou boutons. Ensuite, configuration en 3 étapes (§6.15) si l'application est vide. Ouverture par une notification ou un widget : reporté au démarrage suivant.
 3. **Réglages → Tutoriel** : chaque chapitre, et « Refaire la configuration de départ ».
-4. **Règle** : toute nouvelle fonction visible est ajoutée au chapitre concerné. Tests : `tests/tuto.test.js`.
+4. **Règle** : toute nouvelle fonction visible est ajoutée au chapitre concerné. Nouveau chapitre (1.24.0) : lui donner `v` et augmenter `VERSION` ; ceux qui ont déjà vu le tutoriel voient seulement ce chapitre, une fois, sous « Nouveauté ». Tests : `tests/tuto.test.js`.
 
 ---
 

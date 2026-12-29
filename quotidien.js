@@ -252,10 +252,11 @@ var Quotidien = (function () {
     $('#guideBar').style.width = Math.round(step / 3 * 100) + '%';
     if (step === 1) {
       g.innerHTML = '<h2 id="guideTitle" tabindex="-1">Qui voulez-vous protéger ?</h2><p>Bébé, grossesse, allergie, personne âgée, animal : les rappels qui les concernent passeront en premier. Vous pouvez passer cette étape.</p>' +
-        (ps.length ? '<div class="plist">' + ps.map((p) => '<div class="prod"><div><b>' + esc(p.name) + '</b><small>' + esc(X.kindLabel(p.kind) + (p.proche ? ' · proche' : '')) + '</small></div><button class="btn sm ghost" type="button" data-q="gretire" data-qid="' + esc(p.id) + '">Retirer</button></div>').join('') + '</div>' : '') +
+        (ps.length ? '<div class="plist">' + ps.map((p) => '<div class="prod"><div><b>' + esc(p.name) + '</b><small>' + esc([X.kindLabel(p.kind), p.proche ? 'proche' : '', AP.profileFood(p)].filter(Boolean).join(' · ')) + '</small></div><button class="btn sm ghost" type="button" data-q="gretire" data-qid="' + esc(p.id) + '">Retirer</button></div>').join('') + '</div>' : '') +
         (ps.length < AP.MAX_PROFILES ? '<form id="gForm" class="qform"><label class="fld">Prénom ou surnom<input id="gName" maxlength="30" autocomplete="off" required></label>' +
         '<label class="fld">Profil<select id="gKind">' + AP.KINDS.map((k) => '<option value="' + k[0] + '">' + esc(k[1]) + '</option>').join('') + '</select></label>' +
-        '<details class="more"><summary>Ajouter des allergies</summary><div class="chips wrap" id="gAll">' + AP.ALLERGENES.map((a) => '<button class="chip" type="button" data-allerg="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('') + '</div></details>' +
+        '<details class="more"><summary>Ajouter des allergies ou intolérances</summary><p class="muted">Allergies</p><div class="chips wrap" id="gAll">' + AP.ALLERGENES.map((a) => '<button class="chip" type="button" data-allerg="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('') + '</div><p class="muted">Intolérances</p><div class="chips wrap" id="gIntol">' +
+        AP.INTOLERANCES.map((a) => '<button class="chip" type="button" data-intol="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('') + '</div><label class="fld">Autre<input id="gAutres" maxlength="200" autocomplete="off" placeholder="Ex. : kiwi, tomate"></label></details>' +
         '<label class="switch"><input type="checkbox" id="gProche"><span>Cette personne vit ailleurs : je veille pour elle</span></label>' +
         '<button class="btn ghost wide" type="submit">Ajouter cette personne</button></form>' : '') +
         '<p class="fine">Ces informations de santé restent sur ce téléphone et ne sont envoyées nulle part. En ajoutant une personne, vous acceptez leur enregistrement ici ; vous pouvez les effacer à tout moment.</p>';
@@ -281,7 +282,8 @@ var Quotidien = (function () {
   function guideAdd() {
     const name = $('#gName').value.trim(); if (!name) return false;
     const all = Array.from(document.querySelectorAll('#gAll [aria-pressed="true"]')).map((b) => b.dataset.allerg);
-    S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#gKind').value, all, false, $('#gProche').checked)]).slice(0, AP.MAX_PROFILES);
+    S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#gKind').value, all, false, $('#gProche').checked,
+      Array.from(document.querySelectorAll('#gIntol [aria-pressed="true"]')).map((b) => b.dataset.intol), $('#gAutres').value)]).slice(0, AP.MAX_PROFILES);
     X.saveP(); return true;
   }
 

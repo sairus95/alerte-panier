@@ -18,7 +18,7 @@ var AP = (function () {
   var CATCHUP_PAGES = 5;    // rattrapage après une absence : jusqu'à 500 lignes publiées depuis la dernière synchro
 
   function norm(s) {
-    return String(s == null ? '' : s).toLowerCase().normalize('NFD')
+    return String(s == null ? '' : s).toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD') // œufs, bœuf (1.24.0)
       .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   }
   /* Catégories : RappelConso publie « alimentation », les fiches affichées portent « Alimentation ». Toujours comparer
@@ -1772,7 +1772,35 @@ var AP = (function () {
     ['lupin', 'Lupin', '\\blupin\\b'],
     ['mollusques', 'Mollusques', '\\b(mollusques?|moules?|huitres?|calamars?|escargots?|seiches?|poulpes?)\\b']
   ];
-  var ALLERG_CTX = '\\b(allergenes?|allergies?|allergiques?|non declares?|non mentionnes?|absence de mention|omission)\\b';
+  var ALLERG_CTX = '\\b(allergenes?|allergies?|allergiques?|non declaree?s?|non mentionnee?s?|non indiquee?s?|non signalee?s?|non etiquetee?s?|absence de mention|omission)\\b';
+  /* Intolérances (1.24.0) : [clé, nom, mots qui suffisent, mots qui demandent le contexte « non déclaré » ou « présence de »].
+     Repères de tri, pas un avis médical. « Autre » : mots écrits par l'utilisateur (autres[]). */
+  var INTOLERANCES = [
+    ['lactose', 'Lactose', '\\blactose\\b', '\\b(lait|lactoserum|produits? laitiers?)\\b'],
+    ['gluten', 'Gluten (maladie cœliaque, sensibilité)', '\\b(gluten|coeliaques?)\\b', '\\b(ble|seigle|orge|avoine|epeautre|kamut)\\b'],
+    ['fructose', 'Fructose', '\\bfructose\\b', ''],
+    ['polyols', 'Sorbitol et autres polyols', '\\b(polyols?|sorbitol|maltitol|xylitol|mannitol|isomalt)\\b', ''],
+    ['histamine', 'Histamine', '\\bhistamin', ''],
+    ['sulfites', 'Sulfites', '\\b(sulfites?|anhydride sulfureux|dioxyde de soufre)\\b', ''],
+    ['phenylalanine', 'Phénylalanine, aspartame (phénylcétonurie)', '\\b(phenylalanine|aspartame|phenylcetonuri)', ''],
+    ['glutamate', 'Glutamate', '\\bglutamates?\\b', ''],
+    ['cafeine', 'Caféine', '\\bcafeine\\b', '']
+  ];
+  var MAX_AUTRES = 10;
+  // « présence de lait », « traces éventuelles de soja » : l'ingrédient suit directement, pas « présence de Listeria dans le lait ».
+  function presenceOf(src) {
+    return '\\b(presence|traces?|teneur|taux)( (possibles?|potentielles?|eventuelles?|fortuites?|anormales?|elevee?s?|trop|en|de|du|des|d|l|la|proteines?|allergenes?))* (' + src.replace(/\\b/g, '') + ')\\b';
+  }
+  function shortName(s) { return String(s).replace(/ \(.*\)$/, '').toLowerCase(); }
+  // Mots libres : « kiwi, tomate » → au plus 10, comparables (3 lettres au moins), sans doublon.
+  function cleanAutres(v) {
+    var out = [];
+    (Array.isArray(v) ? v : String(v || '').split(/[,;\n]+/)).forEach(function (x) {
+      var s = String(x || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (norm(s).replace(/ /g, '').length >= 3 && !out.some(function (y) { return norm(y) === norm(s); })) out.push(s);
+    });
+    return out.slice(0, MAX_AUTRES);
+  }
   var RX = {
     listeria: '\\blisteri', toxo: '\\btoxoplasm', enceinte: '\\bfemmes? enceintes?\\b', salmo: '\\bsalmonell',
     stec: '\\b(e coli|escherichia|stec|shiga)', bebe: '\\b(bebes?|nourrissons?|infantiles?|petits? pots?|1er age|2e age|moins de (3|trois) ans|jeunes enfants)\\b',
@@ -1786,7 +1814,19 @@ var AP = (function () {
     var out = [], k = p && p.kind;
     var rule = function (need, level, why, scope) { out.push({ need: need, level: level, why: why, scope: scope || 'all' }); };
     ((p && p.allergies) || []).forEach(function (id) {
-      ALLERGENES.forEach(function (a) { if (a[0] === id) rule([a[2], ALLERG_CTX], 'haute', 'Allergie : ' + a[1].replace(/ \(.*\)$/, '').toLowerCase(), 'risk'); });
+      ALLERGENES.forEach(function (a) { if (a[0] === id) rule([a[2], ALLERG_CTX], 'haute', 'Allergie : ' + shortName(a[1]), 'risk'); });
+    });
+    ((p && p.intolerances) || []).forEach(function (id) {
+      INTOLERANCES.forEach(function (a) {
+        if (a[0] !== id) return;
+        var why = 'Intolérance : ' + shortName(a[1]);
+        rule([a[2]], 'haute', why, 'risk');
+        if (a[3]) { rule([a[3], ALLERG_CTX], 'haute', why, 'risk'); rule([presenceOf(a[3])], 'haute', why, 'risk'); }
+      });
+    });
+    cleanAutres(p && p.autres).forEach(function (x) {
+      var w = norm(x).split(' ').map(function (y) { return y.length > 3 ? y.replace(/[sx]$/, '') + '[sx]?' : y; }).join(' '), src = '\\b(' + w + ')\\b';
+      rule([src, ALLERG_CTX], 'haute', 'À éviter : ' + x, 'risk'); rule([presenceOf(src)], 'haute', 'À éviter : ' + x, 'risk');
     });
     if (k === 'enceinte') {
       rule([RX.listeria], 'haute', 'Listeria : risque pendant la grossesse');
@@ -1850,12 +1890,20 @@ var AP = (function () {
     var h = foyerHits(r, profiles);
     return !h.length ? 0 : h[0].level === 'haute' ? 2 : 1;
   }
-  function newProfile(name, kind, allergies, fragile, proche) {
+  function newProfile(name, kind, allergies, fragile, proche, intolerances, autres) {
     var p = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: String(name || '').trim().slice(0, 30) || 'Membre',
       kind: KINDS.some(function (x) { return x[0] === kind; }) ? kind : 'adulte',
       allergies: (allergies || []).filter(function (a) { return ALLERGENES.some(function (x) { return x[0] === a; }); }), fragile: !!fragile };
+    p.intolerances = (intolerances || []).filter(function (a) { return INTOLERANCES.some(function (x) { return x[0] === a; }); });
+    p.autres = cleanAutres(autres);
     if (proche) p.proche = true;
     return p;
+  }
+  // Ce que le membre doit éviter, en clair : « allergies : lait · intolérances : gluten · à éviter : kiwi ».
+  function profileFood(p) {
+    var names = function (ids, table) { return (ids || []).map(function (id) { var f = table.filter(function (x) { return x[0] === id; })[0]; return shortName(f ? f[1] : id); }).join(', '); };
+    var a = names(p.allergies, ALLERGENES), i = names(p.intolerances, INTOLERANCES), o = cleanAutres(p.autres).join(', ');
+    return [a ? 'allergies : ' + a : '', i ? 'intolérances : ' + i : '', o ? 'à éviter : ' + o : ''].filter(Boolean).join(' · ');
   }
 
   /* ---------- Fiches risques en langage simple ----------
@@ -2844,7 +2892,7 @@ var AP = (function () {
     MAX_HABITUELS: MAX_HABITUELS, habituelKey: habituelKey, isHabituel: isHabituel, toggleHabituel: toggleHabituel, storeSummary: storeSummary, storeChoices: storeChoices, sameCat: sameCat, matchRecall: matchRecall, cap: cap,
     STORE_DWELL: STORE_DWELL, nearQuery: nearQuery, storesNeedRefresh: storesNeedRefresh, hereStore: hereStore, trackStore: trackStore,
     visitDue: visitDue, veilleConfig: veilleConfig,
-    MAX_PROFILES: MAX_PROFILES, KINDS: KINDS, ALLERGENES: ALLERGENES, foyerRules: foyerRules, foyerTexts: foyerTexts,
+    MAX_PROFILES: MAX_PROFILES, KINDS: KINDS, ALLERGENES: ALLERGENES, INTOLERANCES: INTOLERANCES, MAX_AUTRES: MAX_AUTRES, cleanAutres: cleanAutres, profileFood: profileFood, foyerRules: foyerRules, foyerTexts: foyerTexts,
     profileReasons: profileReasons, foyerHits: foyerHits, foyerRank: foyerRank, newProfile: newProfile,
     RISQUES: RISQUES, risquesFor: risquesFor, DEMARCHES: DEMARCHES, setDemarche: setDemarche, ticketFor: ticketFor,
     guideSteps: guideSteps, shareText: shareText,

@@ -2252,24 +2252,42 @@
   function renderFoyer() {
     const ps = S.prefs.profiles || [];
     $('#foyer').innerHTML = ps.length ? ps.map((p) => '<div class="prod"><div><b>' + esc(p.name) + '</b><small>' +
-      esc([p.proche ? 'proche, vit ailleurs' : '', kindLabel(p.kind), p.allergies.length ? 'allergies : ' + p.allergies.map((a) => (AP.ALLERGENES.find((x) => x[0] === a) || [0, a])[1].replace(/ \(.*\)$/, '').toLowerCase()).join(', ') : '', p.fragile ? 'immunité affaiblie' : ''].filter(Boolean).join(' · ')) +
-      '</small></div><button class="btn sm ghost" type="button" data-prof-del="' + esc(p.id) + '" aria-label="Retirer ' + esc(p.name) + '">Retirer</button></div>').join('')
+      esc([p.proche ? 'proche, vit ailleurs' : '', kindLabel(p.kind), AP.profileFood(p), p.fragile ? 'immunité affaiblie' : ''].filter(Boolean).join(' · ')) +
+      '</small></div><div class="acts prof-acts"><button class="btn sm ghost" type="button" data-prof-edit="' + esc(p.id) + '" aria-label="Modifier ' + esc(p.name) + '">Modifier</button><button class="btn sm ghost" type="button" data-prof-del="' + esc(p.id) + '" aria-label="Retirer ' + esc(p.name) + '">Retirer</button></div></div>').join('')
       : '<p class="muted">Aucun membre. Ajoutez un bébé, une femme enceinte, une personne allergique… : les rappels qui les concernent passent en tête.</p>';
     const full = ps.length >= AP.MAX_PROFILES;
     $('#profAdd').hidden = true; $('#profOpen').hidden = full;
     $('#sumFoyer').textContent = ps.length ? ps.length + ' membre' + (ps.length > 1 ? 's' : '') + ' : ' + ps.map((p) => p.name).join(', ') : 'Aucun membre';
     $('#pAllerg').innerHTML = AP.ALLERGENES.map((a) => '<button class="chip" type="button" data-allerg="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('');
+    $('#pIntol').innerHTML = AP.INTOLERANCES.map((a) => '<button class="chip" type="button" data-intol="' + a[0] + '" aria-pressed="false">' + esc(a[1]) + '</button>').join('');
     $('#pKind').innerHTML = AP.KINDS.map((k) => '<option value="' + k[0] + '">' + esc(k[1]) + '</option>').join('');
     $('#aFoyer').checked = S.prefs.alertFoyer !== false;
   }
+  // Formulaire d'un membre : ajout, ou modification (profEdit = identifiant ; ses produits et tickets restent à lui).
+  let profEdit = '';
+  function openProfile(id) {
+    const p = (S.prefs.profiles || []).find((x) => x.id === id) || { name: '', kind: 'adulte', allergies: [], intolerances: [], autres: [] };
+    profEdit = p.id || '';
+    $('#profTitle').textContent = profEdit ? 'Modifier ' + p.name : 'Nouveau membre';
+    $('#profSave').textContent = profEdit ? 'Enregistrer' : 'Ajouter';
+    $('#pName').value = p.name; $('#pKind').value = p.kind; $('#pFragile').checked = !!p.fragile; $('#pProche').checked = !!p.proche;
+    $('#pAutres').value = (p.autres || []).join(', ');
+    $$('#pAllerg [data-allerg]').forEach((b) => b.setAttribute('aria-pressed', String((p.allergies || []).indexOf(b.dataset.allerg) >= 0)));
+    $$('#pIntol [data-intol]').forEach((b) => b.setAttribute('aria-pressed', String((p.intolerances || []).indexOf(b.dataset.intol) >= 0)));
+    $('#profAdd').hidden = false; $('#profOpen').hidden = true;
+    $('#profAdd').scrollIntoView({ block: 'nearest' });
+    if (!profEdit) $('#pName').focus();
+  }
   function addProfile(e) {
     e.preventDefault();
-    const name = $('#pName').value.trim();
+    const name = $('#pName').value.trim(), edit = profEdit;
     if (!name) { toast('Indiquez un prénom ou un surnom.'); $('#pName').focus(); return; }
-    const all = Array.from(document.querySelectorAll('#pAllerg [aria-pressed="true"]')).map((b) => b.dataset.allerg);
-    S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#pKind').value, all, $('#pFragile').checked, $('#pProche').checked)]).slice(0, AP.MAX_PROFILES);
-    saveP(); $('#pName').value = ''; $('#pFragile').checked = false; $('#pProche').checked = false; renderFoyer(); renderProducts(); renderList(); $('#profOpen').focus();
-    toast(name + ' ajouté au foyer. Les rappels qui le concernent passent en tête.');
+    const on = (sel, k) => $$(sel + ' [aria-pressed="true"]').map((b) => b.dataset[k]);
+    const p = AP.newProfile(name, $('#pKind').value, on('#pAllerg', 'allerg'), $('#pFragile').checked, $('#pProche').checked, on('#pIntol', 'intol'), $('#pAutres').value);
+    if (edit) S.prefs.profiles = S.prefs.profiles.map((x) => (x.id === edit ? Object.assign(p, { id: edit }, x.paused ? { paused: true } : {}) : x));
+    else S.prefs.profiles = (S.prefs.profiles || []).concat([p]).slice(0, AP.MAX_PROFILES);
+    saveP(); renderFoyer(); renderProducts(); renderList();
+    toast(edit ? name + ' : fiche enregistrée.' : name + ' ajouté au foyer. Les rappels qui le concernent passent en tête.');
   }
 
   /* ---------- Fiches risques ---------- */
@@ -2608,7 +2626,7 @@
     q.addEventListener('input', sync);
     clr.addEventListener('click', () => { q.value = ''; sync(); q.dispatchEvent(new Event('input')); q.focus(); });
     // Foyer : formulaire ouvert à la demande.
-    $('#profOpen').addEventListener('click', () => { $('#profAdd').hidden = false; $('#profOpen').hidden = true; $('#pName').focus(); });
+    $('#profOpen').addEventListener('click', () => openProfile(''));
     $('#profCancel').addEventListener('click', () => { $('#profAdd').hidden = true; $('#profOpen').hidden = (S.prefs.profiles || []).length >= AP.MAX_PROFILES; });
   }
   function showView(v) {
@@ -2651,7 +2669,7 @@
     });
     document.addEventListener('click', (e) => {
       if (Tuto.click(e) || Quotidien.click(e) || ticketClick(e) || lotClick(e)) return;
-      const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
+      const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-intol],[data-prof-edit],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
       if (t.id === 'readAll') markRead(null);
@@ -2687,7 +2705,8 @@
       else if (d.nameDel !== undefined) delName(+d.nameDel);
       else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); veilleSync(); toast('Produit retiré.'); }
       else if (d.store) { const s = S.stores[+d.store]; if (s) { S.prefs.store = { name: s.name, key: s.key, addr: s.addr }; storesChanged(); toast('Magasin choisi : ses rappels passent en tête.'); } }
-      else if (d.allerg) t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'));
+      else if (d.profEdit) openProfile(d.profEdit);
+      else if (d.allerg || d.intol) t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'));
       else if (d.profDel) { S.prefs.profiles = (S.prefs.profiles || []).filter((p) => p.id !== d.profDel); saveP(); renderFoyer(); renderList(); renderProducts(); toast('Membre retiré du foyer.'); }
       else if (d.risque) showRisk(d.risque);
       else if (d.dem !== undefined && d.demId) setDem(d.demId, d.dem);

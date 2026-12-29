@@ -326,18 +326,23 @@
     <details class="sect" id="sectFoyer">
       <summary><svg class="ico"><use href="#i-basket"/></svg><span><b>Mon foyer</b><small id="sumFoyer"></small></span></summary>
       <div class="sect-body">
-        <p class="muted">Bébé, grossesse, allergies, personne âgée, animal : les rappels qui les concernent d’après la fiche officielle passent en tête et déclenchent une alerte prioritaire. Rien n’est masqué.</p>
+        <p class="muted">Ajoutez chaque membre, vous compris, avec ses allergies et ses intolérances. Bébé, grossesse, personne âgée, animal : les rappels qui les concernent d’après la fiche officielle passent en tête et déclenchent une alerte prioritaire. Rien n’est masqué.</p>
         <div id="foyer" class="plist"></div>
         <button class="btn ghost wide" id="profOpen" type="button">+ Ajouter un membre</button>
         <form id="profAdd" class="prof-add" hidden>
+          <h3 class="h3" id="profTitle">Nouveau membre</h3>
           <label>Prénom ou surnom <input id="pName" maxlength="30" autocomplete="off"></label>
           <label>Profil <select id="pKind"></select></label>
           <p class="muted">Allergies (14 allergènes à déclaration obligatoire) :</p>
           <div class="chips wrap" id="pAllerg" role="group" aria-label="Allergies"></div>
+          <p class="muted">Intolérances :</p>
+          <div class="chips wrap" id="pIntol" role="group" aria-label="Intolérances"></div>
+          <label>Autre allergie ou intolérance <input id="pAutres" maxlength="200" autocomplete="off" placeholder="Ex. : kiwi, tomate"></label>
+          <p class="fine">Séparez par des virgules, 10 au plus. L’alerte se déclenche si la fiche officielle parle de cet ingrédient (présence, traces, non déclaré).</p>
           <label class="switch"><input type="checkbox" id="pFragile"><span>Immunité affaiblie (traitement, maladie chronique…)</span></label>
           <label class="switch"><input type="checkbox" id="pProche"><span>Cette personne vit ailleurs : je veille pour elle</span></label>
           <div class="row2">
-            <button class="btn primary" type="submit">Ajouter</button>
+            <button class="btn primary" type="submit" id="profSave">Ajouter</button>
             <button class="btn ghost" type="button" id="profCancel">Annuler</button>
           </div>
         </form>

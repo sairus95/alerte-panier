@@ -460,3 +460,8 @@ button.ean .code{font-size:12px;letter-spacing:.06em;color:#000}
 .tu-row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left;font-weight:600;cursor:pointer}
 .tu-row .ico{color:var(--red)}.tu-row:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
 #sectTuto .btn{margin-top:14px}
+
+/* Membres du foyer (1.24.0) */
+.prof-acts{flex-direction:column}
+.prof-add .chip{white-space:normal;text-align:left;max-width:100%}
+.prof-add label.switch{display:flex}

@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.24 — 29 décembre 2026 (membres du foyer : intolérances, ingrédients libres, modification ; « œufs » reconnu, §6.17)*
 *Version 1.23 — 29 décembre 2026 (tutoriel de toutes les fonctions au démarrage, §6.16)*
 *Version 1.22 — 29 décembre 2026 (au quotidien : premier lancement guidé, frigo et placard, proches, tickets qui apprennent, région, §6.15)*
 *Version 1.21.1 — 22 décembre 2026 (filtres additionnés : catégories comparées sans majuscules, plusieurs magasins, 7 derniers jours, §6.3.5)*
@@ -492,6 +493,18 @@ Demande de l'utilisateur du 29/12/2026 (« créer un tuto au démarrage de toute
 2. **Au démarrage** : une seule fois (clé `tuto`), y compris après la mise à jour pour les utilisateurs actuels. « Passer » à tout moment, balayage ou boutons. Ensuite, configuration en 3 étapes (§6.15) si l'application est vide. Ouverture par une notification ou un widget : reporté au démarrage suivant.
 3. **Réglages → Tutoriel** : chaque chapitre, et « Refaire la configuration de départ ».
 4. **Règle** : toute nouvelle fonction visible est ajoutée au chapitre concerné. Tests : `tests/tuto.test.js`.
+
+---
+
+### 6.17 Membres du foyer : intolérances ✅ (app 1.24.0)
+
+Demande de l'utilisateur du 29/12/2026 (« Dans mon foyer tu peux rajouter les membres avec leurs intolérances »).
+
+1. **Profil** : `intolerances[]` (`AP.INTOLERANCES` : lactose, gluten, fructose, polyols, histamine, sulfites, phénylalanine, glutamate, caféine) et `autres[]` (ingrédients libres, 10 au plus, `AP.cleanAutres`), en plus de `allergies[]`. Aussi dans la configuration de départ. Bouton « Modifier » : l'identifiant est gardé, donc les produits et tickets d'un proche restent à lui.
+2. **Règles** (`AP.foyerRules`, priorité haute, fiche sans le titre) : le nom de l'intolérance suffit (« lactose », « histamine ») ; les ingrédients (lait, blé…) et les mots libres demandent un contexte (« non déclaré », ou « présence / traces / teneur de » juste avant : `presenceOf`). « Présence de salmonelles dans le lait » ne concerne pas une intolérance au lactose. Appliquées aussi application fermée (motifs transmis à Android).
+3. **Correction** : `norm` (JavaScript et Java) ne lisait pas « œ » : « Présence d'œufs non déclarée » n'alertait pas une allergie aux œufs. « œ » → « oe », « æ » → « ae ». Les formes féminines (« non déclarée », « non mentionnées ») et « non indiqué », « non signalé », « non étiqueté » manquaient aussi au contexte des allergies.
+4. **Tests** : `tests/foyer.test.js` (cas partagés avec Java).
+5. **Limite** : la fiche doit citer l'ingrédient ; elle ne donne pas la composition du produit. Ce n'est pas un avis médical.
 
 ---
 

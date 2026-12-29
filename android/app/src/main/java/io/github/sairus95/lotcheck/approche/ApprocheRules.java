@@ -49,7 +49,7 @@ public final class ApprocheRules {
     /** Même normalisation que AP.norm (core.js) : minuscules, sans accents, ponctuation en espaces. */
     public static String norm(String s) {
         if (s == null) return "";
-        String n = Normalizer.normalize(s.toLowerCase(java.util.Locale.ROOT), Normalizer.Form.NFD)
+        String n = Normalizer.normalize(s.toLowerCase(java.util.Locale.ROOT).replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD)
             .replaceAll("\\p{M}+", "");
         return n.replaceAll("[^a-z0-9]+", " ").trim();
     }

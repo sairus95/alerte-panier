@@ -18,26 +18,46 @@ const TOM = AP.newProfile('Tom', 'bebe', ['fruits-coque']);
 const PAUL = AP.newProfile('Paul', 'adulte', ['lait', 'gluten']);
 const MAMIE = AP.newProfile('Mamie', 'agee', []);
 const REX = AP.newProfile('Rex', 'animal', []);
-const FOYER = [LEA, TOM, PAUL, MAMIE, REX];
+const NINA = AP.newProfile('Nina', 'adulte', ['oeufs'], false, false, ['lactose', 'histamine', 'gluten'], 'kiwis, tomate');
+const FOYER = [LEA, TOM, PAUL, MAMIE, REX, NINA];
 const who = (r) => plain(AP.foyerHits(R(r), FOYER).map((h) => h.name + ':' + h.level));
 
 // Cas lus aussi par VeilleRulesTest (JUnit) : mêmes règles, mêmes résultats en Java.
 const CASES = [
   { r: { title: 'fromage au lait cru', motif: 'présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)' }, want: ['Léa:haute', 'Mamie:haute', 'Tom:normale'] },
-  { r: { title: 'biscuits sablés', motif: 'Présence de lait non mentionné sur l’étiquetage', risques: 'Allergènes' }, want: ['Paul:haute'] },
+  { r: { title: 'biscuits sablés', motif: 'Présence de lait non mentionné sur l’étiquetage', risques: 'Allergènes' }, want: ['Paul:haute', 'Nina:haute'] },
   { r: { title: 'yaourt coco', motif: 'Allergène non déclaré : noix de coco', risques: 'Allergènes' }, want: [] },
   { r: { title: 'barre céréales', motif: 'Présence de noisettes non déclarées', risques: 'Allergène' }, want: ['Tom:haute'] },
-  { r: { title: 'pain de mie', motif: 'Présence de blé (gluten) non déclaré', risques: 'Allergènes' }, want: ['Paul:haute'] },
+  { r: { title: 'pain de mie', motif: 'Présence de blé (gluten) non déclaré', risques: 'Allergènes' }, want: ['Paul:haute', 'Nina:haute'] },
   { r: { title: 'Lait infantile 1er âge', cat: 'Alimentation', motif: 'Présence de Cronobacter sakazakii' }, want: ['Tom:haute'] },
   { r: { title: 'Steak haché', motif: 'Présence d’Escherichia coli producteurs de shigatoxines (STEC)', risques: 'E. coli' }, want: ['Tom:haute'] },
   { r: { title: 'Hochet', cat: 'Bébés-Enfants', motif: 'Petites pièces détachables', risques: 'Étouffement' }, want: ['Tom:haute'] },
   { r: { title: 'Croquettes pour chiens', cat: 'Aliments pour animaux', motif: 'Présence de salmonelles' }, want: ['Rex:haute', 'Léa:normale'] },
   { r: { title: 'Pâté', motif: 'Présence de corps étranger (verre)', risques: 'Blessures' }, want: [] },
+  // 1.24.0 : intolérances, mots libres, « œ ».
+  { r: { title: 'Mayonnaise', motif: 'Présence d’œufs non déclarée', risques: 'Allergènes' }, want: ['Nina:haute'] },
+  { r: { title: 'Thon', motif: 'Teneur en histamine trop élevée', risques: 'Histamine' }, want: ['Nina:haute'] },
+  { r: { title: 'Dessert sans lactose', motif: 'Présence de lactose' }, want: ['Nina:haute'] },
+  { r: { title: 'Compote', motif: 'Présence de kiwi' }, want: ['Nina:haute'] },
+  { r: { title: 'Sauce', motif: 'Tomates non mentionnées sur l’étiquette' }, want: ['Nina:haute'] },
+  { r: { title: 'Kiwis bio', motif: 'Dépassement de la limite en pesticides' }, want: [] },
+  { r: { title: 'Brie', motif: 'Présence de salmonelles dans le lait de fabrication' }, want: ['Léa:normale'] },
   { r: { title: 'Lait demi-écrémé', motif: 'Défaut de stérilisation', risques: 'Altération' }, want: [] } // « lait » dans le titre seulement : pas une allergie
 ];
 
 test('foyer : raisons lues dans la fiche officielle, sans faux positif', () => {
   CASES.forEach((c) => assert.deepStrictEqual(who(c.r), c.want, c.r.title));
+});
+
+test('membre : intolérances connues, mots libres nettoyés, ancien profil toujours lu', () => {
+  assert.deepStrictEqual(plain(NINA.intolerances), ['lactose', 'histamine', 'gluten']);
+  assert.deepStrictEqual(plain(AP.newProfile('x', 'adulte', [], false, false, ['inconnue']).intolerances), []);
+  assert.deepStrictEqual(plain(AP.cleanAutres(' kiwi ; Kiwi, ab, noix (de) pécan ')), ['kiwi', 'noix (de) pécan']);
+  assert.strictEqual(AP.cleanAutres(Array.from({ length: 20 }, (_, i) => 'fruit' + i)).length, AP.MAX_AUTRES);
+  assert.strictEqual(AP.profileFood(NINA), 'allergies : œufs · intolérances : lactose, histamine, gluten · à éviter : kiwis, tomate');
+  assert.deepStrictEqual(plain(AP.profileReasons(R({ motif: 'Présence de lactose' }), NINA)).map((x) => x.why), ['Intolérance : lactose']);
+  assert.doesNotThrow(() => AP.foyerHits(R({ motif: 'x' }), [{ id: 'p', name: 'Ancien', kind: 'adulte', allergies: ['lait'] }]));
+  assert.strictEqual(AP.norm('Œufs de bœuf'), 'oeufs de boeuf');
 });
 
 test('foyer : priorité haute en tête de liste et alerte, rien n’est masqué', () => {

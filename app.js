@@ -19,7 +19,7 @@
     schema: null, mode: 'live', list: [], total: 0, offset: 0, q: '', cat: '', loading: false, reqId: 0,
     cats: [], prefs: {}, products: [], history: [], alerts: [], latest: null, week: null, weekOn: false, byId: new Map(),
     stores: [], index: null, view: '', lastCheck: 0, install: null, sheetPushed: false, demo: [],
-    tickets: [], tkCur: null, tkBusy: false,
+    tickets: [], tkCur: null, tkBusy: false, stock: [], learn: {}, tkRead: null, regOn: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
     zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50,
     monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc'
@@ -44,10 +44,10 @@
   const fmtTime = (ts) => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const saveP = () => { watchC = null; kv.set('prefs', S.prefs); veilleSync(); };
   const reg = (r) => { if (r && r.id) S.byId.set(r.id, r); };
-  const myCodes = () => new Set(S.products.map((p) => AP.stripZ(p.code)));
+  const myCodes = () => new Set(AP.watchedList(S.products, S.stock).map((p) => AP.stripZ(p.code)).filter(Boolean));
   // Détection renforcée (1.14.0) : produits suivis, scans récents, codes article, noms. Recalculé après chaque changement.
   let watchC = null;
-  const watch = () => watchC || (watchC = AP.watchSets(S.products, S.history, S.prefs));
+  const watch = () => watchC || (watchC = AP.watchSets(AP.watchedList(S.products, S.stock), S.history, S.prefs));
   const softHit = (r) => { const h = AP.productHit(r, watch(), AP.storeKeys(S.prefs)); return h && h.why !== 'produit' ? h : null; };
   function setNet(mode) {
     S.mode = mode;
@@ -71,8 +71,13 @@
     if (v[6] && S.tickets.length !== v[6].length) kv.set('tickets', S.tickets); // tickets de plus de 90 jours effacés
     S.products = v[1] || []; S.history = v[2] || []; S.alerts = v[3] || []; S.latest = v[4] || null; S.index = v[5] || null;
     kv.get('sante').then((c) => { if (c) kv.set('sante', null); }); // onglet Santé (ANSM) retiré en 1.12.0
+    await Quotidien.init({ S, $, esc, kv, saveP, toast, LN, fmtDate, veilleSync, closeSheet, renderList, knownRecalls, ficheUrl, sendText, toggleRegion,
+      kindLabel, watchChanged: () => { watchC = null; }, readText: async (f) => recognize(await prepImage(f, false)),
+      toggleNotif: async (on) => { await toggleNotif(on); renderVeille(); renderSums(); $('#notif').checked = !!S.prefs.notif; },
+      settingsChanged: () => { storesChanged(); renderFoyer(); renderProducts(); renderSettings(); Quotidien.render(); } });
     bind();
     route();
+    Quotidien.maybeGuide();
     renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket(); bindCards(); renderCards(); renderStoreCard(); initErgo();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     crashCheck();
@@ -143,6 +148,7 @@
     (r.hits || []).forEach((h) => { if (h.recall) reg(h.recall); });
     if (!r.updates || !r.updates.length) return;
     AP.applyUpdates(S.products, r.updates);
+    AP.applyUpdates(S.stock.filter((x) => x.code), r.updates); kv.set('stock', S.stock);
     if (S.ready || S.products.length) renderProducts();
   }
 
@@ -152,7 +158,7 @@
       const r = await AP.checkNew();
       S.lastCheck = Date.now(); S.latest = { at: Date.now(), total: r.total, items: r.recs }; S.alerts = r.alerts;
       r.recs.forEach(reg); adopt(r);
-      if (S.weekOn || S.storeOn) localFilter();
+      if (S.weekOn || S.storeOn || S.regOn) localFilter();
       else if (!S.q && !S.cat) {
         const have = new Set(S.list.map((x) => x.id));
         const fresh = r.recs.filter((x) => !have.has(x.id));
@@ -182,7 +188,7 @@
       mk(8, { ago: 40, title: 'Casque de vélo enfant taille S', cat: 'Sports-loisirs', brand: 'Exemple Sport', models: 'Réf. KID-S', lot: 'Lots 2024-30 à 2024-44', motif: 'Non conforme à la norme de sécurité', risques: 'Blessures à la tête en cas de chute', conduite: 'Ne plus utiliser. Remboursement en magasin.', distrib: 'Decathlon', fin: day(5), ended: true }),
       // 1.14.0 : rappel sans code-barres (à la coupe) et étiquette de balance (prix variable).
       mk(9, { ago: 1, gtins: [], ident: '', title: 'Comté AOP au lait cru à la coupe', cat: 'Alimentation', subcat: 'Lait et produits laitiers', brand: 'Fromagerie Exemple', models: 'Comté AOP 18 mois', lot: [], motif: 'Présence de Listeria monocytogenes', risques: 'Listeria monocytogenes (agent responsable de la listériose)', precos: 'Les personnes qui ont consommé ce produit et qui présentent de la fièvre doivent consulter leur médecin en lui signalant cette consommation.', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Rayons coupe de nombreux magasins', temp: 'Entre 0 et 4 °C' }),
-      mk(10, { ago: 2, gtins: [ck('212345600000')], ident: ck('212345600000') + '$R4471$Date limite de consommation$20/12/2026', title: 'Rôti de porc cuit au rayon traiteur', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Traiteur', models: 'Rôti de porc cuit tranché', lot: [], motif: 'Présence possible de Salmonella', risques: 'Salmonella spp', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Tous distributeurs', temp: 'Entre 0 et 4 °C' })
+      mk(10, { ago: 2, gtins: [ck('212345600000')], ident: ck('212345600000') + '$R4471$Date limite de consommation$20/12/2026', title: 'Rôti de porc cuit au rayon traiteur', cat: 'Alimentation', subcat: 'Viandes', brand: 'Exemple Traiteur', models: 'Rôti de porc cuit tranché', lot: [], motif: 'Présence possible de Salmonella', risques: 'Salmonella spp', conduite: 'Ne plus consommer. Rapporter le produit au point de vente.', distrib: 'Tous distributeurs', zone: 'Départements : Rhône (69), Ain (01)', temp: 'Entre 0 et 4 °C' })
     ];
   }
   function enterDemo(auto) {
@@ -209,7 +215,7 @@
   /* ---------- Liste ---------- */
   async function loadList(reset) {
     if (S.weekOn) { weekFilter(); return; }
-    if (S.storeOn) { storeFilter(); return; }
+    if (S.storeOn || S.regOn) { storeFilter(); return; }
     if (S.mode !== 'live') { localFilter(); return; }
     if (S.loading && !reset) return;
     const token = ++S.reqId; S.loading = true;
@@ -237,7 +243,7 @@
   }
   function localFilter() {
     if (S.weekOn) { weekFilter(); return; }
-    if (S.storeOn) { storeFilter(); return; }
+    if (S.storeOn || S.regOn) { storeFilter(); return; }
     filterFrom(S.mode === 'demo' ? S.demo : ((S.latest && S.latest.items) || []));
   }
   function filterFrom(src) {
@@ -259,6 +265,7 @@
       '<div class="badges">' + (mine ? '<span class="badge fill">Dans mes produits</span>' : '') +
       (soft ? '<span class="badge ' + (soft.why === 'scan' ? 'fill' : 'grey') + '">' + (soft.why === 'scan' ? 'Scanné récemment' : soft.why === 'variable' ? 'Même code article qu’un de mes produits' : 'Nom proche d’un de mes produits') + '</span>' : '') +
       fo.map((h) => '<span class="badge ' + (h.level === 'haute' ? 'fill' : 'grey') + '">' + (h.level === 'haute' ? 'Pour ' : 'À noter pour ') + esc(h.name) + '</span>').join('') +
+      (S.prefs.dep && regRank(r) === 2 ? '<span class="badge grey">Vendu dans votre région</span>' : '') +
       at.map((k) => '<span class="badge red">Chez ' + esc(AP.enseigneLabel(k)) + '</span>').join('') +
       (r.ended ? '<span class="badge grey">' + (r.finUnknown ? 'Fin non communiquée' : 'Procédure terminée') + '</span>' : '<span class="badge red">Rappel en cours</span>') +
       '</div></div>' + (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') +
@@ -301,18 +308,18 @@
   async function refreshLive(ttl) {
     if (S.mode !== 'live' || !S.schema || S.liveBusy || !AP.liveStale(S.live, Date.now(), ttl)) return false;
     S.liveBusy = true;
-    if (S.storeOn) renderList();
+    if (S.storeOn || S.regOn) renderList();
     try {
       const l = await AP.fetchLive(S.schema);
       l.items.forEach(reg);
       S.live = l; liveC = null;
       kv.set('liveRecalls', l);
       renderStores(); renderHabituels(); renderStoreCard(); renderCards(); renderMag();
-      if (S.storeOn && !S.weekOn && S.zone === 'fr') storeFilter();
+      if ((S.storeOn || S.regOn) && !S.weekOn && S.zone === 'fr') storeFilter();
       if (window.Approche) Approche.sync();
       return true;
     } catch (e) { return false; /* hors connexion : on garde la dernière liste */ }
-    finally { S.liveBusy = false; if (S.storeOn) renderList(); }
+    finally { S.liveBusy = false; if (S.storeOn || S.regOn) renderList(); }
   }
   function storeFilter() {
     filterFrom(liveItems().slice().sort((a, b) => (AP.parseDate(b.date) || 0) - (AP.parseDate(a.date) || 0)));
@@ -326,7 +333,7 @@
   }
   // Retire tous les filtres d'un coup (magasins, 7 derniers jours, catégorie, recherche).
   function clearFilters() {
-    S.storeOn = null; S.weekOn = false; S.cat = ''; S.q = '';
+    S.storeOn = null; S.regOn = false; S.weekOn = false; S.cat = ''; S.q = '';
     $('#q').value = ''; $('#qClear').hidden = true; $('#heroWeek').setAttribute('aria-pressed', 'false');
     renderCats(); loadList(true);
   }
@@ -344,7 +351,21 @@
       (S.weekOn ? '' : S.liveBusy ? ' (vérification de la liste complète…)' : l.liveAt ? ' (liste complète vérifiée à ' + when + (l.complete ? '' : ', 2 000 fiches au plus') + ')' : ' (dernières fiches chargées)') + '</p>' +
       '<button class="linkbtn" type="button" data-clear>Voir tous les rappels</button></div>';
   }
-  const listBar = () => storeBar() || weekBar();
+  /* « Ma région » (1.22.0) : rappels dont la zone de vente cite mon département ou ma région en tête, puis France entière
+     ou zone non précisée, puis ailleurs. S'additionne avec les autres filtres ; rien n'est masqué. */
+  const regRank = (r) => AP.zoneRank(r, S.prefs.dep);
+  function toggleRegion() {
+    if (!S.prefs.dep) { location.hash = 'region'; return; }
+    S.regOn = !S.regOn; renderMag(); loadList(true);
+    if (S.regOn) refreshLive();
+  }
+  function regBar() {
+    if (!S.regOn || S.storeOn) return '';
+    const n = S.list.filter((r) => regRank(r) === 2).length;
+    return '<div class="weekbar"><p><b>Ma région · ' + esc(AP.depName(S.prefs.dep)) + (S.weekOn ? ' + 7 derniers jours' : '') + (S.cat ? ' + ' + esc(AP.cap(S.cat)) : '') + '</b> · ' + n + ' rappel' + (n > 1 ? 's citent' : ' cite') +
+      ' votre département ou votre région, en tête</p><button class="linkbtn" type="button" data-clear>Voir tous les rappels</button></div>';
+  }
+  const listBar = () => storeBar() || regBar() || weekBar();
   function showWeek(on) {
     S.weekOn = on;
     renderMag();
@@ -377,7 +398,7 @@
     let items = S.list, chosen = [];
     if (!items.length) {
       box.innerHTML = listBar() + '<p class="empty">' + (S.q || S.cat ? 'Aucun rappel ne correspond à cette recherche.' : S.weekOn ? 'Aucun rappel publié ces 7 derniers jours.' : 'Aucun rappel à afficher.') + '</p>' +
-        (S.q || S.cat || S.storeOn || S.weekOn ? '<button class="btn ghost wide" type="button" data-clear>Retirer tous les filtres</button>' : '');
+        (S.q || S.cat || S.storeOn || S.regOn || S.weekOn ? '<button class="btn ghost wide" type="button" data-clear>Retirer tous les filtres</button>' : '');
       $('#more').hidden = true; return;
     }
     let top = '';
@@ -390,10 +411,17 @@
       if (fo.length) {
         const ids = new Set(fo.map((r) => r.id));
         items = items.filter((r) => !ids.has(r.id));
-        top = '<h2 class="group">Concerne votre foyer <small>' + fo.length + '</small></h2>' + fo.map((r) => card(r, keys)).join('');
+        top = '<h2 class="group">Concerne votre foyer' + (AP.proches(S.prefs).length ? ' ou vos proches' : '') + ' <small>' + fo.length + '</small></h2>' + fo.map((r) => card(r, keys)).join('');
       }
     }
-    if (keys.length) {
+    if (S.regOn) {
+      const g = [[], [], []];
+      items.forEach((r) => g[regRank(r)].push(r));
+      const part = (t, arr, empty) => (arr.length || empty) ? '<h2 class="group">' + esc(t) + ' <small>' + arr.length + '</small></h2>' + (arr.length ? arr.map((r) => card(r, keys)).join('') : '<p class="muted">' + esc(empty) + '</p>') : '';
+      box.innerHTML = listBar() + (S.storeOn ? part('Vendus chez ' + S.storeOn.map(AP.enseigneLabel).join(', '), chosen.sort((a, b) => regRank(b) - regRank(a)), 'Aucun rappel de cette liste ne cite cette enseigne.') : '') + top +
+        part('Vendus près de chez vous', g[2], 'Aucun rappel de cette liste ne cite ' + AP.depName(S.prefs.dep) + ' ni ' + AP.depRegion(S.prefs.dep) + '. Voyez aussi les rappels ci-dessous.') +
+        part('France entière ou zone non précisée', g[1]) + part('Autres régions', g[0]);
+    } else if (keys.length) {
       const g = [[], [], []];
       items.forEach((r) => g[AP.storeRank(r, keys)].push(r));
       const label = keys.map(AP.enseigneLabel).join(', ');
@@ -405,7 +433,7 @@
         grp('Distribution large ou non précisée', g[1], 'peut concerner votre magasin') +
         grp('Autres rappels', g[0]);
     } else box.innerHTML = listBar() + top + (top && items.length ? '<h2 class="group">Autres rappels <small>' + items.length + '</small></h2>' : '') + items.map((r) => card(r, keys)).join('');
-    $('#more').hidden = S.storeOn || S.weekOn || S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
+    $('#more').hidden = S.storeOn || S.regOn || S.weekOn || S.mode !== 'live' || S.offset >= S.total || S.offset >= 10000;
   }
   function renderHero() {
     const items = (S.latest && S.latest.items) || [];
@@ -486,7 +514,8 @@
     if (!magC || magC.k !== k) magC = { k, v: AP.storeChoices(base.filter((r) => AP.matchRecall(r, S.q, S.cat)), mine) };
     const list = magC.v.slice();
     (S.storeOn || []).forEach((k) => { if (!list.some((m) => m[0] === k)) list.unshift([k, AP.enseigneLabel(k), S.list.filter((r) => AP.soldAt(r, k)).length]); });
-    bar.innerHTML = '<span class="chip-lbl">Magasin</span>' + paysChip('data-mag', '', 'Tous', null, !S.storeOn) +
+    bar.innerHTML = '<button class="chip' + (S.prefs.dep ? '' : ' more') + '" type="button" data-q="region" aria-pressed="' + S.regOn + '">' + (S.prefs.dep ? 'Ma région' : '+ Ma région') + '</button>' +
+      '<span class="chip-lbl">Magasin</span>' + paysChip('data-mag', '', 'Tous', null, !S.storeOn) +
       list.map((m) => paysChip('data-mag', m[0], (mine.indexOf(m[0]) >= 0 ? '★ ' : '') + m[1], m[2], !!S.storeOn && S.storeOn.indexOf(m[0]) >= 0)).join('');
     bar.hidden = false;
   }
@@ -518,7 +547,7 @@
     const unread = S.alerts.filter((a) => !a.read);
     $('#dot').hidden = !unread.length;
     $('#alerts').innerHTML = unread.slice(0, 4).map((a) =>
-      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why)) + '</b><span>' + esc(AP.hitBody(a)) + '</span></div></button>'
+      '<button class="alert" type="button" data-alert="' + esc(a.id) + '"><svg class="ico"><use href="#i-alert"/></svg><div><b>' + esc(whyText(a.why, a.who, a.mine)) + '</b><span>' + esc(AP.hitBody(a)) + '</span></div></button>'
     ).join('') + (unread.length ? '<div class="alerts-foot"><button class="linkbtn" type="button" id="readAll">Tout marquer comme lu</button></div>' : '');
   }
   function markRead(id) {
@@ -533,7 +562,7 @@
     if (!S.prefs.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
     hits.slice(0, 3).forEach((h) => {
       const opt = { body: AP.hitBody(h), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id } };
-      const t = whyText(h.why);
+      const t = whyText(h.why, h.who, h.mine);
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then((r) => r.showNotification(t, opt)).catch(() => {});
       else { try { new Notification(t, opt); } catch (e) { /* non pris en charge */ } }
     });
@@ -711,7 +740,7 @@
       (imgs.length ? '<div class="gal">' + imgs.map((u) => '<img src="' + esc(u) + '" alt="Photo du produit rappelé" loading="lazy" referrerpolicy="no-referrer">').join('') + '</div>' : '') +
       (r.partial ? '<p class="callout">Résultat de la base hors ligne : reconnectez-vous ou ouvrez la fiche officielle pour le détail (lots, motif, conduite à tenir).</p>' :
         identBox(r) + lotBox(r)) +
-      foyerBox(r) + risqueBox(r) + (r.partial ? '' : guideBox(r)) +
+      Quotidien.warnBox(r) + foyerBox(r) + risqueBox(r) + (r.partial ? '' : guideBox(r)) +
       (rows.length ? '<dl class="dl">' + rows.map((x) => '<div><dt>' + esc(x[0]) + '</dt><dd>' + esc(String(x[1]).replace(/\s*\|\s*/g, '\n')) + '</dd></div>').join('') + '</dl>' : '') +
       (dl ? '<p><a href="' + esc(dl) + '" target="_blank" rel="noopener">Liste complète des distributeurs</a></p>' : '') +
       '<div class="acts-row"><button class="btn primary" type="button" data-follow-r="' + esc(r.id) + '">Suivre ce produit</button>' +
@@ -732,7 +761,7 @@
     S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a]));
     // Un produit suivi signalé dans l'UE : alerte, une seule fois par alerte.
     const done = new Set((await kv.get('euAlerted')) || []);
-    const hits = S.prefs.alertProducts === false ? [] : AP.euProductHits(S.eu, S.products.concat(AP.recentScans(S.history, S.prefs)), done);
+    const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.euProductHits(S.eu, AP.watchedList(S.products, S.stock).concat(AP.recentScans(S.history, S.prefs)).filter((p) => AP.stripZ(p.code)), done), S.prefs, AP.watchedList(S.products, S.stock), []);
     if (hits.length) {
       kv.set('euAlerted', Array.from(done).slice(-800));
       S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -863,7 +892,7 @@
       S.monde = c.data; S.mondeAt = c.at; S.mondeErr = false;
       S.mondeById = new Map(S.monde.alerts.map((a) => [AP.mondeRoute(a.id), a]));
       const done = new Set((await kv.get('mondeAlerted')) || []);
-      const hits = S.prefs.alertProducts === false ? [] : AP.mondeProductHits(S.monde, S.products, done);
+      const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.mondeProductHits(S.monde, AP.watchedList(S.products, S.stock).filter((p) => AP.stripZ(p.code)), done), S.prefs, AP.watchedList(S.products, S.stock), []);
       if (hits.length) {
         kv.set('mondeAlerted', Array.from(done).slice(-800));
         S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -1042,9 +1071,9 @@
     else if (d.datefill) { $('#lotDate').value = d.datefill; runLot(); }
     return true;
   }
-  async function share(r) {
-    const text = AP.shareText(r, ficheUrl(r));
-    if (SYS && SYS.share) { try { await SYS.share({ title: 'Rappel de produit : ' + r.title, text }); return; } catch (e) { /* ancienne APK : suite */ } }
+  function share(r) { return sendText('Rappel de produit : ' + r.title, AP.shareText(r, ficheUrl(r))); }
+  async function sendText(title, text) {
+    if (SYS && SYS.share) { try { await SYS.share({ title, text }); return; } catch (e) { /* ancienne APK : suite */ } }
     try { if (navigator.share) { await navigator.share({ title: 'Rappel de produit', text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text); toast('Message copié : collez-le dans un SMS ou une messagerie.'); }
     catch (e) { toast('Partage impossible ici.'); }
@@ -1151,8 +1180,9 @@
   }
   function followBtn(code) {
     const on = S.products.some((p) => AP.stripZ(p.code) === AP.stripZ(code));
-    return '<button class="btn ' + (on ? 'ghost' : 'primary') + ' wide" type="button" data-follow-code="' + esc(code) + '"' + (on ? ' disabled' : '') + '>' +
-      (on ? 'Produit déjà suivi' : 'Suivre ce produit et être alerté') + '</button>';
+    return (on ? '' : Quotidien.whoField('followWho', '', 'Suivre pour')) + '<button class="btn ' + (on ? 'ghost' : 'primary') + ' wide" type="button" data-follow-code="' + esc(code) + '"' + (on ? ' disabled' : '') + '>' +
+      (on ? 'Produit déjà suivi' : 'Suivre ce produit et être alerté') + '</button>' +
+      '<button class="btn ghost wide" type="button" data-q="ajout" data-code="' + esc(code) + '" data-name="' + esc(nameOf(code)) + '">Ranger au frigo ou au placard</button>';
   }
   async function checkCode(raw) {
     const code = String(raw || '').replace(/\D/g, ''), box = $('#result');
@@ -1260,6 +1290,7 @@
       S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
       kv.set('history', S.history); kv.set('products', S.products);
       const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
+      $$('[data-q="ajout"][data-code="' + code + '"]').forEach((b) => { b.dataset.name = name; });
       renderProducts();
       veilleSync();
       return name;
@@ -1386,7 +1417,7 @@
       const canvas = await prepImage(file, true, true);
       progress('Lecture du ticket…', 0.1);
       const text = await recognize(canvas, true);
-      const p = AP.ticketParse(text);
+      const p = Quotidien.applyLearn(AP.ticketParse(text)); // corrections apprises de l'enseigne (1.22.0)
       S.tkShot = Date.now();
       if (!p.lines.length) {
         progress('Aucun produit lisible sur cette photo.', 1);
@@ -1415,7 +1446,7 @@
     if (p.date && !append) $('#tkDate').value = p.date;
   }
   function newTicket(keepImage) {
-    S.tkCur = null; S.tkShot = 0;
+    S.tkCur = null; S.tkShot = 0; Quotidien.resetTicket(); $('#tkWho').value = '';
     $('#tkText').value = ''; $('#tkRes').innerHTML = '';
     $('#tkStore').value = (S.prefs.store && S.prefs.store.key && AP.ENSEIGNES.some((e) => e[0] === S.prefs.store.key)) ? S.prefs.store.key : '';
     $('#tkDate').value = isoLocal(new Date());
@@ -1455,7 +1486,11 @@
     }
     const prev = S.tickets.find((t) => t.id === S.tkCur);
     const t = { id: S.tkCur || 'tk' + Date.now(), at: prev ? prev.at : Date.now(), date: $('#tkDate').value || isoLocal(new Date()),
-      store: $('#tkStore').value, lines: lines, dismissed: prev ? prev.dismissed || [] : [], hits: [] };
+      store: $('#tkStore').value, lines: lines, dismissed: prev ? prev.dismissed || [] : [], hits: [], who: $('#tkWho').value || '' };
+    const alt = Quotidien.learnTicket(t.store, lines);
+    const alts = (alt || []).concat((prev && prev.alt) || []); // texte lu, gardé pour la comparaison
+    if (alts.length) t.alt = alts.slice(0, 80);
+    if (prev && prev.stocked) t.stocked = prev.stocked;
     S.tkCur = t.id;
     box.innerHTML = '<div class="skel"></div>';
     const got = await recallsSince(t.date);
@@ -1471,7 +1506,8 @@
     const keys = AP.storeKeys(S.prefs);
     const from = new Date((AP.isoDay(t.date) || new Date()).getTime() - AP.TICKET_BEFORE * 86400000);
     const summary = '<details class="tk-lines"><summary>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · ' +
-      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>';
+      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>' +
+      '<button class="btn ghost wide" type="button" data-q="ticket" data-qid="' + esc(t.id) + '">Ranger ces achats au frigo et au placard</button>';
     const watch = '<p class="tk-watch">Ticket surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) +
       (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Réglages).') + '</p>';
     const part = got.partial ? '<p class="muted">Hors ligne : comparaison limitée aux ' + got.recs.length + ' derniers rappels enregistrés. Relancez une fois connecté.</p>' : '';
@@ -1494,7 +1530,7 @@
     const box = $('#tickets'); if (!box) return;
     box.innerHTML = S.tickets.length ? S.tickets.map((t) => {
       const n = (t.hits || []).length;
-      return '<div class="prod' + (n ? ' bad' : '') + '"><div><b>' + esc(tkLabel(t.store)) + ' · ' + esc(fmtDate(t.date)) + '</b>' +
+      return '<div class="prod' + (n ? ' bad' : '') + '"><div><b>' + esc(tkLabel(t.store)) + ' · ' + esc(fmtDate(t.date)) + esc(AP.whoName(S.prefs, t.who) ? ' · pour ' + AP.whoName(S.prefs, t.who) : '') + '</b>' +
         '<small>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) + '</small>' +
         '<small>' + (n ? n + ' rappel' + (n > 1 ? 's' : '') + ' possible' + (n > 1 ? 's' : '') + ' à vérifier' : 'Aucun rappel trouvé' + (t.checked ? ' · vérifié ' + esc(fmtAgo(t.checked)) : '')) + '</small></div>' +
         '<div class="acts"><button class="iconbtn" type="button" data-tk-open="' + esc(t.id) + '" aria-label="Revoir et revérifier ce ticket"><svg class="ico"><use href="#i-search"/></svg></button>' +
@@ -1504,7 +1540,7 @@
   function openTicket(id) {
     const t = S.tickets.find((x) => x.id === id); if (!t) return;
     newTicket(false);
-    S.tkCur = t.id; $('#tkText').value = t.lines.join('\n'); $('#tkStore').value = t.store || ''; $('#tkDate').value = t.date;
+    S.tkCur = t.id; $('#tkText').value = t.lines.join('\n'); $('#tkStore').value = t.store || ''; $('#tkDate').value = t.date; $('#tkWho').value = AP.whoName(S.prefs, t.who) ? t.who : '';
     if (location.hash !== '#ticket') location.hash = 'ticket';
     analyzeTicket();
   }
@@ -1778,7 +1814,7 @@
     const k = AP.stripZ(code);
     if (S.products.some((p) => AP.stripZ(p.code) === k)) { toast('Ce produit est déjà suivi.'); return; }
     const lc = S.lastLot && AP.stripZ(S.lastLot.code) === k ? S.lastLot : null;
-    S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0, lotCheck: lc });
+    S.products.unshift({ code: code, name: name || nameOf(code), added: Date.now(), status: '', checked: 0, lotCheck: lc, who: ($('#followWho') && $('#code').value === code && $('#followWho').value) || '' });
     kv.set('products', S.products); renderProducts(); veilleSync();
     toast('Produit suivi : vous serez alerté s’il est rappelé.');
     $$('[data-follow-code="' + code + '"]').forEach((b) => { b.disabled = true; b.textContent = 'Produit déjà suivi'; b.className = 'btn ghost wide'; });
@@ -1813,6 +1849,7 @@
         : st === 'ok' ? 'Aucun rappel officiel connu · vérifié ' + fmtAgo(p.checked) : 'Pas encore vérifié';
       const eu = S.eu ? AP.euByCode(S.eu, p.code) : [], world = S.monde ? AP.mondeByCode(S.monde, p.code) : [];
       return '<div class="prod' + ((st === 'rappel' && !(lc && lc.verdict === 'absent')) || eu.length || world.length ? ' bad' : '') + '"><div><b>' + esc(p.name || 'Produit sans nom') + '</b><small class="code">' + esc(p.code) + '</small><small>' + esc(txt) + '</small>' +
+        (AP.proches(S.prefs).length ? '<select class="prod-who" data-prod-who="' + esc(p.code) + '" aria-label="Pour qui est ' + esc(p.name || 'ce produit') + ' ?">' + Quotidien.whoOptions(p.who).replace('>Moi<', '>Pour moi<') + '</select>' : '') +
         (eu.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.euRoute(eu[0].id)) + '">Signalé dangereux dans l’UE (' + esc(eu[0].nc || 'Safety Gate') + ') : voir l’alerte</button></small>' : '') +
         (world.length ? '<small><button class="linkbtn" type="button" data-id="' + esc(AP.mondeRoute(world[0].id)) + '">Rappelé ' + esc(PAYS_DE[world[0].pays] || 'à l’étranger') + ' : voir le rappel</button></small>' : '') +
         (soft ? '<small><button class="linkbtn" type="button" data-id="' + esc(soft.r.id) + '">' + (soft.h.why === 'variable' ? 'Rappel possible (même code article)' : 'Rappel possible au nom proche') + ' : ' + esc(soft.r.title) + '</button></small>' : '') + '</div>' +
@@ -1824,7 +1861,7 @@
     $('#checkAll').hidden = !S.products.length;
     const days = AP.scanDays(S.prefs);
     $('#scanInfo').textContent = days ? 'Surveillés ' + days + ' jours : vous serez prévenu si l’un d’eux est rappelé ensuite, même sans le suivre.' : 'Scans récents non surveillés (Réglages → Alertes).';
-    renderNames();
+    renderNames(); Quotidien.renderStock(); Quotidien.renderProches();
     $('#history').innerHTML = S.history.length ? S.history.slice(0, AP.SHOW_HISTORY).map((h) =>
       '<div class="prod"><div><b>' + esc(h.name || 'Produit scanné') + '</b><small class="code">' + esc(h.code) + '</small><small>' + esc(fmtAgo(h.at)) + '</small></div>' +
       '<div class="acts"><button class="iconbtn" type="button" data-check="' + esc(h.code) + '" aria-label="Vérifier à nouveau"><svg class="ico"><use href="#i-search"/></svg></button>' +
@@ -2179,7 +2216,7 @@
     veilleT = setTimeout(async () => {
       try {
         const sync = await kv.get('sync');
-        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items));
+        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items, S.stock));
         renderVeille();
       } catch (e) { /* ancienne APK sans veille */ }
     }, 600);
@@ -2214,7 +2251,7 @@
   function renderFoyer() {
     const ps = S.prefs.profiles || [];
     $('#foyer').innerHTML = ps.length ? ps.map((p) => '<div class="prod"><div><b>' + esc(p.name) + '</b><small>' +
-      esc([kindLabel(p.kind), p.allergies.length ? 'allergies : ' + p.allergies.map((a) => (AP.ALLERGENES.find((x) => x[0] === a) || [0, a])[1].replace(/ \(.*\)$/, '').toLowerCase()).join(', ') : '', p.fragile ? 'immunité affaiblie' : ''].filter(Boolean).join(' · ')) +
+      esc([p.proche ? 'proche, vit ailleurs' : '', kindLabel(p.kind), p.allergies.length ? 'allergies : ' + p.allergies.map((a) => (AP.ALLERGENES.find((x) => x[0] === a) || [0, a])[1].replace(/ \(.*\)$/, '').toLowerCase()).join(', ') : '', p.fragile ? 'immunité affaiblie' : ''].filter(Boolean).join(' · ')) +
       '</small></div><button class="btn sm ghost" type="button" data-prof-del="' + esc(p.id) + '" aria-label="Retirer ' + esc(p.name) + '">Retirer</button></div>').join('')
       : '<p class="muted">Aucun membre. Ajoutez un bébé, une femme enceinte, une personne allergique… : les rappels qui les concernent passent en tête.</p>';
     const full = ps.length >= AP.MAX_PROFILES;
@@ -2229,8 +2266,8 @@
     const name = $('#pName').value.trim();
     if (!name) { toast('Indiquez un prénom ou un surnom.'); $('#pName').focus(); return; }
     const all = Array.from(document.querySelectorAll('#pAllerg [aria-pressed="true"]')).map((b) => b.dataset.allerg);
-    S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#pKind').value, all, $('#pFragile').checked)]).slice(0, AP.MAX_PROFILES);
-    saveP(); $('#pName').value = ''; $('#pFragile').checked = false; renderFoyer(); renderList(); $('#profOpen').focus();
+    S.prefs.profiles = (S.prefs.profiles || []).concat([AP.newProfile(name, $('#pKind').value, all, $('#pFragile').checked, $('#pProche').checked)]).slice(0, AP.MAX_PROFILES);
+    saveP(); $('#pName').value = ''; $('#pFragile').checked = false; $('#pProche').checked = false; renderFoyer(); renderProducts(); renderList(); $('#profOpen').focus();
     toast(name + ' ajouté au foyer. Les rappels qui le concernent passent en tête.');
   }
 
@@ -2331,7 +2368,7 @@
     }
     if (!hits.length) return;
     LN.schedule({ notifications: hits.slice(0, 3).map((h) => ({
-      id: notifId(h.id), title: whyText(h.why), body: AP.hitBody(h), extra: { id: h.id }
+      id: notifId(h.id), title: whyText(h.why, h.who, h.mine), body: AP.hitBody(h), extra: { id: h.id }
     })) }).catch(() => {});
   }
   function initNative() {
@@ -2341,6 +2378,7 @@
     if (LN) LN.addListener('localNotificationActionPerformed', (a) => {
       const id = a && a.notification && a.notification.extra && a.notification.extra.id;
       if (id && /^[A-Za-z0-9-]+$/.test(String(id))) location.hash = 'rappel-' + id;
+      else if (a && a.notification && a.notification.extra && a.notification.extra.go === 'frigo') location.hash = 'frigo';
     });
   }
 
@@ -2595,6 +2633,11 @@
       const s = $('#sectCards'); s.open = true; setTimeout(() => s.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
       return;
     }
+    if (h === 'frigo' || h === 'region') { // rubriques de Mes produits et de Magasin
+      showView(h === 'frigo' ? 'produits' : 'magasins');
+      setTimeout(() => $(h === 'frigo' ? '#frigo' : '#regionT').scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+      return;
+    }
     showView(VIEWS.indexOf(h) >= 0 ? h : 'rappels');
   }
 
@@ -2606,7 +2649,7 @@
       if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) { e.preventDefault(); open(e.target.dataset.id); }
     });
     document.addEventListener('click', (e) => {
-      if (ticketClick(e) || lotClick(e)) return;
+      if (Quotidien.click(e) || ticketClick(e) || lotClick(e)) return;
       const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;
@@ -2644,7 +2687,7 @@
       else if (d.del) { S.products = S.products.filter((p) => p.code !== d.del); kv.set('products', S.products); renderProducts(); veilleSync(); toast('Produit retiré.'); }
       else if (d.store) { const s = S.stores[+d.store]; if (s) { S.prefs.store = { name: s.name, key: s.key, addr: s.addr }; storesChanged(); toast('Magasin choisi : ses rappels passent en tête.'); } }
       else if (d.allerg) t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true'));
-      else if (d.profDel) { S.prefs.profiles = (S.prefs.profiles || []).filter((p) => p.id !== d.profDel); saveP(); renderFoyer(); renderList(); toast('Membre retiré du foyer.'); }
+      else if (d.profDel) { S.prefs.profiles = (S.prefs.profiles || []).filter((p) => p.id !== d.profDel); saveP(); renderFoyer(); renderList(); renderProducts(); toast('Membre retiré du foyer.'); }
       else if (d.risque) showRisk(d.risque);
       else if (d.dem !== undefined && d.demId) setDem(d.demId, d.dem);
       else if (d.demOpen) open(d.demOpen);
@@ -2678,7 +2721,7 @@
       if (e.target && e.target.dataset && e.target.dataset.demFile) { const f = e.target.files && e.target.files[0]; const id = e.target.dataset.demFile; e.target.value = ''; if (f) saveDemPhoto(id, f); }
     });
     $('#checkAll').addEventListener('click', checkAll);
-    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked).then(() => { saveP(); renderVeille(); renderSums(); }));
+    $('#notif').addEventListener('change', (e) => toggleNotif(e.target.checked).then(() => { saveP(); Quotidien.planDates(); Quotidien.renderStock(); renderVeille(); renderSums(); }));
     $('#bgCheck').addEventListener('change', (e) => { S.prefs.bgCheck = e.target.checked; saveP(); renderVeille(); });
     $('#aFoyer').addEventListener('change', (e) => { S.prefs.alertFoyer = e.target.checked; saveP(); renderSums(); });
     $('#profAdd').addEventListener('submit', addProfile);

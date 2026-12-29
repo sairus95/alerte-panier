@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.22 — 29 décembre 2026 (au quotidien : premier lancement guidé, frigo et placard, proches, tickets qui apprennent, région, §6.15)*
 *Version 1.21.1 — 22 décembre 2026 (filtres additionnés : catégories comparées sans majuscules, plusieurs magasins, 7 derniers jours, §6.3.5)*
 *Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
 *Version 1.20.1 — 21 décembre 2026 (textes de rappel en clair, fiches à plusieurs produits lues séparément, §6.5 ter)*
@@ -462,6 +463,23 @@ Demande de l'utilisateur du 14/12/2026 (« C'est normal qu'il y ait l'Angleterre
 - Application : `AP.PAYS` AU / NZ, « Rappelé en Australie / en Nouvelle-Zélande », pastilles pays, licence de la source dans la fiche (« texte extrait de l'avis officiel »), lien ACCC dans « Autres pays » et dans les réglages.
 - **1.18.1** : l'utilisateur ne voyait encore que 3 pays après la mise à jour (fichier Monde gardé 6 h sur le téléphone, sans moyen de le recharger). Le cache (`kv` « europe » / « monde ») enregistre la version de l'application (`app`) : `AP.sharedFresh` exige moins de 6 h **et** la même version, donc tout nouvel APK retélécharge les listes. Ligne « Données du … · Actualiser » (`dataBar`, `reloadZone`, téléchargement forcé, message si pas de connexion). `tests/actualiser.test.js` ; essai Chrome : 3 pays → « Actualiser » → 5 pays, gardés après redémarrage.
 - Tests : `tests/oceanie.test.js` (pages de synthèse aux structures relevées, anciennes pages FSANZ, arrêt à 12 mois, pages connues non retéléchargées, ACCC, panne).
+
+---
+
+### 6.15 Au quotidien ✅ (app 1.22.0)
+
+Demande de l'utilisateur du 29/12/2026, choisie dans l'analyse du même jour (`pistes-amelioration.md` du projet). Règles pures dans `core.js`, interface dans le nouveau fichier **`quotidien.js`** (`Quotidien.init`, gestes en `data-q`). Tout reste sur le téléphone.
+
+1. **Premier lancement guidé** (`#guide`) : 3 étapes, foyer, enseignes et département, premier ticket ou produit (et notifications). « Plus tard » et « Passer » à tout moment. Affiché seulement si l'application est vide (aucun produit, scan, ticket, carte, enseigne ni membre) ; clé `guide` ; « Revoir le guide de démarrage » dans Réglages.
+2. **Tickets qui apprennent** (clé `tkLearn`, par enseigne, 300 règles au plus) : `AP.learnFrom` compare la lecture et la liste validée (`AP.learnDiff`). Ligne corrigée : reprise dès la première fois (même numéro, une lettre d'écart tolérée). Mot corrigé dans une ligne, ou ligne retirée : repris après deux tickets. Corrections affichées au-dessus du formulaire, annulables une à une ; « Tout oublier ». **Ne masque rien** : le texte lu avant correction reste comparé aux rappels (`ticket.alt`). Rien n'est appris si l'enseigne n'est pas indiquée.
+3. **Frigo et placard** (clé `stock`, 200 produits au plus, écran Mes produits, adresse `#frigo`) : ajout à la main, depuis un scan ou depuis un ticket (« Ranger ces achats »), date tapée ou photographiée.
+   - `AP.stockState` : DLC dépassée = « ne plus consommer » ; DDM passée = « date conseillée passée, vérifiez l'emballage et l'aspect » ; congélateur = DLC valable seulement si congelé avant.
+   - Chaque produit rangé est comparé aux rappels comme un produit suivi (`AP.watchedList` : code-barres, sinon nom), application ouverte et fermée. « Terminé » : retiré de la liste, **encore comparé 90 jours**.
+   - Notifications de dates (`AP.stockPlan`, APK) : programmées par LocalNotifications, une par jour au plus à 9 h (jour même, veille, 2 ou 3 jours avant) et point du dimanche à 18 h ; identifiants à partir de 2 100 000 000. Navigateur : bandeau sur l'accueil seulement.
+4. **Veille pour un proche** : membre du foyer avec `proche: true`. Produits, tickets et produits rangés portent `who`. `AP.tagOwners` ajoute `who` et `mine` aux alertes ; titre « Un produit de Maman est rappelé » (`AP.whyText(why, who, mine)`, `VeilleRules.title`, `owners` dans `veilleConfig`). Fiche : « Prévenir Maman », message prêt (`AP.warnText`), envoyé par l'utilisateur. Proche retiré : ses produits deviennent les miens.
+5. **Ma région** (`prefs.dep`, adresse `#region`) : `AP.zoneRank` lit la zone de vente (départements, numéros, codes postaux, régions actuelles et anciennes). Pastille « Ma région » dans la rangée des magasins : près de chez vous, puis France entière ou zone non précisée, puis autres régions. **Rien n'est masqué** ; au moindre mot non compris, la fiche reste « zone non précisée ». S'additionne avec magasin, 7 jours, catégorie et recherche. Pas d'alerte propre à la région.
+6. **Tests** : `tests/quotidien.test.js` (15), `VeilleRulesTest.produitDUnProche`, essai dans Chromium (390 × 844).
+7. **Limites** : pas de synchronisation entre deux téléphones ; formes réelles de la zone de vente non relevées sur le vrai service ; Android peut décaler les notifications de dates ; à essayer sur un vrai téléphone.
 
 ---
 

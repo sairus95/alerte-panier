@@ -3,6 +3,7 @@ package io.github.sairus95.lotcheck.veille;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -121,6 +122,8 @@ public final class VeilleRules {
         public final List<Name> names = new ArrayList<>();
         public final Set<String> stop = new HashSet<>(), weak = new HashSet<>();
         public final List<String> shops = new ArrayList<>();
+        /** 1.22.0 : produits d'un proche, code-barres (sans zéros de tête) ou nom → prénom. */
+        public final Map<String, String> owners = new HashMap<>();
         public Config(List<String> products, List<String> keys, Map<String, String> labels, List<ApprocheRules.Brand> brands, List<String> cats) {
             for (String p : products) { String k = stripZ(p); if (!k.isEmpty()) this.products.add(k); }
             this.keys.addAll(keys);
@@ -146,7 +149,10 @@ public final class VeilleRules {
     public static final class Hit {
         public final Recall recall;
         public final String why, key;
-        public Hit(Recall r, String why, String key) { this.recall = r; this.why = why; this.key = key; }
+        /** Proche à qui est le produit, "" si c'est le mien. */
+        public final String who;
+        public Hit(Recall r, String why, String key) { this(r, why, key, ""); }
+        public Hit(Recall r, String why, String key, String who) { this.recall = r; this.why = why; this.key = key; this.who = who == null ? "" : who; }
     }
 
     /* ---------- Lecture des fiches ---------- */
@@ -311,7 +317,14 @@ public final class VeilleRules {
      * Raison de l'alerte, ou null : produit suivi, scan récent, code article, foyer, nom proche, enseigne, catégorie.
      */
     public static Hit match(Recall r, Config c) {
-        for (String g : r.gtins) if (c.products.contains(stripZ(g))) return new Hit(r, PRODUIT, "");
+        Hit proche = null;
+        for (String g : r.gtins) {
+            if (!c.products.contains(stripZ(g))) continue;
+            String who = c.owners.get(stripZ(g));
+            if (who == null || who.isEmpty()) return new Hit(r, PRODUIT, ""); // un des miens passe d'abord
+            if (proche == null) proche = new Hit(r, PRODUIT, "", who);
+        }
+        if (proche != null) return proche;
         for (String g : r.gtins) if (c.scans.contains(stripZ(g))) return new Hit(r, SCAN, "");
         if (!c.variables.isEmpty() && soldInShops(r, c)) {
             for (String g : r.gtins) { String v = variableKey(g); if (!v.isEmpty() && c.variables.contains(v)) return new Hit(r, VARIABLE, ""); }
@@ -320,7 +333,7 @@ public final class VeilleRules {
         Name best = null;
         double bv = -1;
         for (Name e : c.names) { double[] s = nameScore(e, r, c); if (s != null && s[1] > bv) { bv = s[1]; best = e; } }
-        if (best != null) return new Hit(r, NOM, best.n);
+        if (best != null) return new Hit(r, NOM, best.n, c.owners.get(best.n));
         for (String k : c.keys) if (soldAt(r.distrib, k, c.brands)) return new Hit(r, ENSEIGNE, k);
         if (!r.cat.isEmpty() && c.cats.contains(ApprocheRules.norm(r.cat))) return new Hit(r, CATEGORIE, "");
         return null;
@@ -361,6 +374,8 @@ public final class VeilleRules {
     /* ---------- Textes (mêmes formules que whyText() dans app.js) ---------- */
 
     public static String title(Hit h, Config c) {
+        if (!h.who.isEmpty() && PRODUIT.equals(h.why)) return "Un produit " + deNom(h.who) + " est rappelé";
+        if (!h.who.isEmpty() && NOM.equals(h.why)) return "Rappel possible : un produit " + deNom(h.who);
         if (PRODUIT.equals(h.why)) return "Un de vos produits est rappelé";
         if (SCAN.equals(h.why)) return "Un produit que vous avez scanné est rappelé";
         if (FOYER.equals(h.why)) return "Rappel important pour " + h.key;
@@ -372,7 +387,12 @@ public final class VeilleRules {
 
     /** Texte de la notification (même formule que hitBody() dans core.js). */
     public static String body(Hit h) {
-        return h.recall.title + (NOM.equals(h.why) && !h.key.isEmpty() ? " · votre produit : " + h.key : "");
+        return h.recall.title + (NOM.equals(h.why) && !h.key.isEmpty() ? (h.who.isEmpty() ? " · votre produit : " : " · produit : ") + h.key : "");
+    }
+
+    /** « de Maman », « d’Arnaud » (même règle que deNom() dans core.js). */
+    static String deNom(String name) {
+        return (ApprocheRules.norm(name).matches("[aeiouyh].*") ? "d’" : "de ") + name;
     }
 
         public static String summaryTitle(List<Hit> hits) {

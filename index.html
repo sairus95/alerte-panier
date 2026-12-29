@@ -63,6 +63,7 @@
     </div>
     <button class="storebar" id="storeBar" type="button"></button>
     <div id="alerts"></div>
+    <button class="storebar" id="stockBar" type="button" hidden></button>
     <div class="seg" id="zone" role="group" aria-label="Rappels de France ou alertes européennes">
       <button type="button" data-zone="fr" aria-pressed="true">France</button>
       <button type="button" data-zone="eu" aria-pressed="false">Europe</button>
@@ -148,9 +149,11 @@
     <p class="muted tk-tip">Ticket bien à plat, toute la largeur dans la photo, sans reflet. Alerte Panier recadre le ticket, retire les ombres et redresse le texte. Pour un très long ticket, faites plusieurs photos : les produits s'ajoutent à la liste. Vous pouvez corriger les lignes lues avant la comparaison.</p>
     <button class="btn ghost wide" id="tkDemo" type="button" hidden>Essayer avec un ticket d'exemple</button>
     <form class="tk-form" id="tkForm">
+      <div id="tkLearn" aria-live="polite"></div>
       <div class="tk-meta">
         <label>Magasin<select id="tkStore"></select></label>
         <label>Date d'achat<input id="tkDate" type="date"></label>
+        <label id="tkWhoBox" hidden>Acheté pour<select id="tkWho"></select></label>
       </div>
       <label for="tkText">Produits achetés <small>Une ligne par produit. Corrigez si la lecture est imparfaite, ou tapez-les directement.</small></label>
       <textarea id="tkText" rows="8" spellcheck="false" autocapitalize="characters" placeholder="FROM FRAIS HERBES 150G&#10;STEAK HACHE 5% 2X125G&#10;…"></textarea>
@@ -162,6 +165,7 @@
     <div id="tkRes" aria-live="polite"></div>
     <h2 class="h2">Tickets surveillés</h2>
     <div id="tickets" class="plist"></div>
+    <p class="muted" id="learnInfo" hidden><span id="learnTxt"></span> <button class="linkbtn" type="button" data-q="oublier">Tout oublier</button></p>
     <p class="fine">La photo est lue sur ce téléphone et n'est envoyée nulle part. Seuls la liste des produits, l'enseigne et la date sont gardés, 90 jours au plus. Les libellés des tickets sont abrégés : une correspondance est une piste à vérifier (lot, date limite), jamais une certitude. Les produits à la coupe ou en vrac sont rarement identifiables.</p>
   </section>
 
@@ -221,6 +225,10 @@
     <p class="muted">Sans localisation : les rappels de ces enseignes passent en tête et déclenchent une alerte.</p>
     <div class="chips wrap" id="ens" role="group" aria-label="Enseignes"></div>
 
+    <h2 class="h2" id="regionT">Ma région</h2>
+    <label class="fld">Département<select id="dep"></select></label>
+    <p class="muted" id="depInfo"></p>
+
     <div class="card-set">
       <h2 class="h2">Être prévenu en magasin</h2>
       <label class="switch"><input type="checkbox" id="autoStore"><span>Reconnaître le magasin où je suis quand Alerte Panier est ouvert</span></label>
@@ -246,7 +254,27 @@
     <button class="btn primary wide" id="checkAll" type="button" hidden><svg class="ico"><use href="#i-check"/></svg><span>Vérifier tous mes produits</span></button>
     <a class="btn ghost wide tk-link" href="#ticket"><svg class="ico"><use href="#i-receipt"/></svg><span>Vérifier un ticket de caisse</span></a>
     <a class="btn ghost wide tk-link" href="#cartes"><svg class="ico"><use href="#i-card"/></svg><span>Mes cartes de fidélité</span></a>
+    <h2 class="h2" id="frigo">Frigo et placard</h2>
+    <p class="muted">Vos dates limites, et une alerte si un produit rangé est rappelé.</p>
+    <button class="btn primary wide" type="button" data-q="ajout"><svg class="ico"><use href="#i-basket"/></svg><span>Ajouter un produit</span></button>
+    <div class="chips wrap" id="stockFilter" role="group" aria-label="Rangement"></div>
+    <div id="stock" class="plist"></div>
+    <p class="fine" id="stockDone"></p>
+    <details class="more" id="stockSet" hidden>
+      <summary>Rappels de dates</summary>
+      <label class="switch"><input type="checkbox" id="stockNotif"><span>Me prévenir avant la date limite</span></label>
+      <label class="selrow">Me prévenir
+        <select id="stockLead"><option value="0">le jour même</option><option value="1">la veille</option><option value="2">2 jours avant</option><option value="3">3 jours avant</option></select>
+      </label>
+      <label class="switch"><input type="checkbox" id="stockWeekly"><span>Faire le point le dimanche à 18 h</span></label>
+      <p class="fine" id="stockInfo"></p>
+    </details>
+    <h2 class="h2">Produits suivis</h2>
     <div id="products" class="plist"></div>
+    <h2 class="h2">Je veille pour un proche</h2>
+    <p class="muted" id="procheTxt"></p>
+    <div id="proches" class="plist"></div>
+    <button class="btn ghost wide" type="button" data-q="proche">+ Ajouter un proche</button>
     <h2 class="h2">Produits sans code-barres</h2>
     <p class="muted">Vrac, fromage ou viande à la coupe, fruits et légumes : écrivez le nom et, si vous la connaissez, la marque. Vous serez prévenu si un rappel porte un nom proche.</p>
     <form class="nameform" id="nameForm" autocomplete="off">
@@ -299,6 +327,7 @@
           <p class="muted">Allergies (14 allergènes à déclaration obligatoire) :</p>
           <div class="chips wrap" id="pAllerg" role="group" aria-label="Allergies"></div>
           <label class="switch"><input type="checkbox" id="pFragile"><span>Immunité affaiblie (traitement, maladie chronique…)</span></label>
+          <label class="switch"><input type="checkbox" id="pProche"><span>Cette personne vit ailleurs : je veille pour elle</span></label>
           <div class="row2">
             <button class="btn primary" type="submit">Ajouter</button>
             <button class="btn ghost" type="button" id="profCancel">Annuler</button>
@@ -363,6 +392,7 @@
       </div>
     </details>
 
+    <button class="btn ghost wide" type="button" data-q="guide">Revoir le guide de démarrage</button>
     <button class="btn danger wide" id="wipe" type="button">Effacer toutes mes données</button>
   </section>
 </main>
@@ -388,6 +418,13 @@
   <div class="sheet-bg" data-close></div>
   <article class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></article>
 </div>
+<!-- Premier lancement (1.22.0) : foyer, magasins, premier ticket ou produit -->
+<div class="guide-full" id="guide" role="dialog" aria-modal="true" aria-labelledby="guideTitle" hidden>
+  <div class="guide-top"><span><b>Alerte Panier</b><small id="guideStep"></small></span><button class="linkbtn" id="guideLater" type="button">Plus tard</button></div>
+  <div class="guide-prog" aria-hidden="true"><i id="guideBar"></i></div>
+  <div class="guide-body" id="guideBody"></div>
+  <div class="guide-foot"><button class="btn ghost" id="guideBack" type="button">Retour</button><button class="btn primary" id="guideNext" type="button">Continuer</button></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="lib/html5-qrcode.min.js"></script>
@@ -396,6 +433,7 @@
 <script src="version.js"></script>
 <script src="core.js"></script>
 <script src="approche.js"></script>
+<script src="quotidien.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

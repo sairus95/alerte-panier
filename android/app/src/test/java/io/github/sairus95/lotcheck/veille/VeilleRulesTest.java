@@ -66,6 +66,19 @@ public class VeilleRulesTest {
         assertEquals(Arrays.asList("3017620422003"), VeilleRules.gtins("3017620422003", ""));
     }
 
+    @Test public void produitDUnProche() {
+        VeilleRules.Config c = cfg(Arrays.asList("03017620422003", "3760289220694"), Collections.<String>emptyList(), Collections.<String>emptyList());
+        c.owners.put("3017620422003", "Maman");
+        VeilleRules.Hit h = VeilleRules.match(rec("1", "2026-12-10", "Lidl", "alimentation", "3017620422003$L1$$$"), c);
+        assertEquals("Un produit de Maman est rappelé", VeilleRules.title(h, c));
+        c.owners.put("3017620422003", "Hélène");
+        h = VeilleRules.match(rec("1", "2026-12-10", "Lidl", "alimentation", "3017620422003$L1$$$"), c);
+        assertEquals("Un produit d’Hélène est rappelé", VeilleRules.title(h, c));
+        // Même fiche, un de mes produits aussi : le titre habituel.
+        h = VeilleRules.match(rec("2", "2026-12-10", "Lidl", "alimentation", "3017620422003$L1$$$|3760289220694$L2$$$"), c);
+        assertEquals("Un de vos produits est rappelé", VeilleRules.title(h, c));
+    }
+
     @Test public void produitSuiviAvantEnseigneEtCategorie() {
         VeilleRules.Config c = cfg(Arrays.asList("03017620422003"), Arrays.asList("carrefour"), Arrays.asList("Alimentation"));
         VeilleRules.Hit h = VeilleRules.match(rec("1", "2026-12-10", "Carrefour", "alimentation", "3017620422003$L1$$$"), c);

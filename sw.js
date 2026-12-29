@@ -4,9 +4,9 @@
    - ouvre la bonne fiche quand on touche une notification. */
 importScripts('core.js');
 
-const VERSION = 'lotcheck-v1.21.1';
+const VERSION = 'lotcheck-v1.22.0';
 const SHELL = [
-  './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'app.js', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'version.js', 'core.js', 'approche.js', 'quotidien.js', 'app.js', 'manifest.webmanifest',
   'lib/html5-qrcode.min.js', 'lib/jsbarcode.min.js', 'lib/qrcode.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 // Ressources externes gardées en cache après le premier usage : police, moteur de lecture des tickets.
@@ -56,7 +56,7 @@ async function backgroundCheck() {
   if (!r.hits.length) return;
   const prefs = r.prefs || {};
   if (prefs.notif) {
-    await Promise.all(r.hits.slice(0, 3).map((h) => self.registration.showNotification(whyText(h.why), {
+    await Promise.all(r.hits.slice(0, 3).map((h) => self.registration.showNotification(whyText(h.why, h.who, h.mine), {
       body: AP.hitBody(h), tag: 'rappel-' + h.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { id: h.id }
     })));
   }

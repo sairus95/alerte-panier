@@ -416,3 +416,31 @@ button.ean .code{font-size:12px;letter-spacing:.06em;color:#000}
 .ean-big{background:#fff;padding:18px 12px;border-radius:14px;text-align:center;margin:10px 0}
 .ean-big svg{width:100%;max-width:420px;height:auto}
 .ean-big .code{font-size:22px;letter-spacing:.12em;color:#000;margin:6px 0 0}
+
+/* ---------- Au quotidien (1.22.0) ---------- */
+.fld{display:grid;gap:4px;margin:10px 0;font-size:14px;font-weight:700;color:var(--mute)}
+.fld input,.fld select,.tks select,.tks input[type=date]{width:100%;min-height:48px;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:16px}
+.fld input:focus,.fld select:focus,.tks select:focus,.tks input[type=date]:focus{outline:none;border-color:var(--ink)}
+.qform{display:grid;gap:8px}.qform .fld{margin:0}.qform .btn.danger{margin:4px 0 0}
+.stk{align-items:start}.stk .stk-date{font-weight:700}.stk .linkbtn{text-align:left}
+.stk.bientot{box-shadow:inset 4px 0 0 var(--yellow)}.stk.passe{box-shadow:inset 4px 0 0 var(--red)}
+.stk.bientot .stk-date{color:var(--ink)}.stk.passe .stk-date{color:var(--red)}
+.tks{margin:0;padding:10px 0;border:0;border-top:1px solid var(--line);display:grid;gap:8px}
+.tks-name{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700;overflow-wrap:anywhere}
+.tks-name input{width:22px;height:22px;flex:none;accent-color:var(--red)}
+.learn{padding:10px 14px;border-radius:12px;background:var(--soft);font-size:14px}
+.learn p{margin:4px 0;overflow-wrap:anywhere}.learn .linkbtn{padding:4px;min-height:44px}
+.prod-who{margin-top:6px;min-height:40px;padding:4px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px;max-width:100%}
+.guide-full{position:fixed;inset:0;z-index:55;overflow:auto;background:var(--bg);display:flex;flex-direction:column}
+.guide-top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(12px + max(env(safe-area-inset-top),var(--safe-area-inset-top,0px))) 20px 12px;background:var(--redband);color:#fff}
+.guide-top b{display:block;font-weight:800;font-stretch:80%;font-size:20px}.guide-top small{display:block;font-size:13px}
+.guide-top .linkbtn{color:#fff;text-decoration:underline;min-height:44px}
+.guide-prog{height:6px;background:var(--line)}.guide-prog i{display:block;height:100%;background:var(--yellow);transition:width .25s}
+.guide-body{flex:1;width:100%;max-width:560px;margin:0 auto;padding:8px 20px 24px}
+.guide-body h2{font-weight:800;font-stretch:78%;font-size:clamp(28px,8vw,38px);line-height:1.08;letter-spacing:-.015em;margin:20px 0 8px;text-wrap:balance}
+.guide-body h2:focus{outline:none}
+.guide-foot{position:sticky;bottom:0;display:flex;gap:10px;width:100%;max-width:560px;margin:0 auto;padding:12px 20px calc(12px + max(env(safe-area-inset-bottom),var(--safe-area-inset-bottom,0px)));background:var(--bg);border-top:1px solid var(--line)}
+.guide-foot .btn{flex:1}
+.guide-go{display:flex;align-items:center;gap:14px;width:100%;margin:12px 0;padding:18px 16px;border:2px solid var(--ink);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer}
+.guide-go .ico{width:32px;height:32px;color:var(--red)}.guide-go b{display:block;font-size:18px}.guide-go small{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){.guide-prog i{transition:none}}

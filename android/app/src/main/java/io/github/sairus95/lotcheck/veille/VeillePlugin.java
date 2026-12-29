@@ -90,6 +90,8 @@ public class VeillePlugin extends Plugin {
         put(e, "shops", call.getArray("shops"));
         JSObject labels = call.getObject("labels");
         if (labels != null) e.putString("labels", labels.toString());
+        JSObject owners = call.getObject("owners"); // 1.22.0 : produits d'un proche { code ou nom: prénom }
+        e.putString("owners", owners == null ? "{}" : owners.toString());
         String since = call.getString("since");
         if (since != null) e.putString("since", since);
         e.apply();

@@ -118,6 +118,11 @@ public final class VeilleEngine {
                 if (!t.isEmpty()) cfg.names.add(new VeilleRules.Name(o.optString("n"), t, w, b, o.optInt("c", 0) == 1));
             }
         } catch (Exception e) { Log.w(TAG, "noms illisibles", e); }
+        try { // 1.22.0 : produits d'un proche { code ou nom: prénom }
+            JSONObject o = new JSONObject(p.getString("owners", "{}"));
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) { String k = it.next(); cfg.owners.put(k, o.optString(k)); }
+        } catch (Exception e) { Log.w(TAG, "proches illisibles", e); }
         try { // Foyer : [{ name, rules: [{ need: [motifs], scope }] }] (données de santé, gardées sur le téléphone)
             JSONArray a = new JSONArray(p.getString("foyer", "[]"));
             for (int i = 0; i < a.length(); i++) {

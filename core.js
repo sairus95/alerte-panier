@@ -711,10 +711,12 @@ var AP = (function () {
     var buy = isoDay(t.date), pub = parseDate(r.date);
     if (buy && pub && pub.getTime() < buy.getTime() - TICKET_BEFORE * 86400000) return null;
     var rt = recallTokens(r), best = null;
-    t.lines.forEach(function (line) {
-      var sc = lineScore(ticketTokens(line), rt);
+    function test(line, text) {
+      var sc = lineScore(ticketTokens(text), rt);
       if (sc && (!best || sc.v > best.v)) best = { line: line, v: sc.v, full: sc.full, brand: sc.brand };
-    });
+    }
+    t.lines.forEach(function (line) { test(line, line); });
+    (t.alt || []).forEach(function (a) { if (t.lines.indexOf(a[0]) >= 0) test(a[0], a[1]); }); // texte lu avant une correction apprise
     if (!best) return null;
     var store = t.store ? (soldAt(r, t.store) ? 2 : isBroad(r) ? 1 : 0) : 1;
     // « Forte » : presque tous les mots de la ligne retrouvés, et la marque ou l'enseigne confirme.
@@ -1183,9 +1185,20 @@ var AP = (function () {
   }
 
   // Titre d'une alerte (application, service worker, notifications) : mêmes formules que VeilleRules.title().
-  function whyText(w) {
+  // who : proche concerné (1.22.0), seulement si aucun de mes propres produits ne l'est.
+  function whyText(w, who, mine) {
     w = w || [];
     var has = function (x) { return w.indexOf(x) >= 0; };
+    if (who && !mine) {
+      var de = deNom(who), t = has('monde') ? 'Un produit ' + de + ' est rappelé hors de l’Union européenne'
+        : has('europe') ? 'Un produit ' + de + ' est signalé dangereux en Europe'
+        : has('lot') ? 'Fiche mise à jour : le lot ' + de + ' est concerné'
+        : has('produit') ? 'Un produit ' + de + ' est rappelé'
+        : has('foyer') ? 'Rappel important pour ' + who
+        : has('variable') || has('nom') ? 'Rappel possible : un produit ' + de
+        : has('ticket') ? 'Un rappel pourrait concerner un achat ' + de : '';
+      if (t) return t;
+    }
     return has('monde') ? 'Un de vos produits est rappelé hors de l’Union européenne'
       : has('europe') ? 'Un de vos produits est signalé dangereux en Europe'
       : has('lot') ? 'Fiche mise à jour : votre lot est concerné'
@@ -1198,7 +1211,7 @@ var AP = (function () {
       : has('enseigne') ? 'Nouveau rappel dans votre enseigne' : 'Nouveau rappel dans une catégorie suivie';
   }
   function hitBody(h) {
-    return h.title + (h.lot ? ' · lot ' + h.lot : '') + (h.via ? ' · votre produit : ' + h.via : '');
+    return h.title + (h.lot ? ' · lot ' + h.lot : '') + (h.via ? (h.who && !h.mine ? ' · produit : ' : ' · votre produit : ') + h.via : '') + (h.who && h.mine ? ' · aussi pour ' + h.who : '');
   }
 
 
@@ -1417,6 +1430,302 @@ var AP = (function () {
     return { lots: lots, cands: cands.slice(0, 8), dates: dates.map(fmtLotDate).filter(function (v, i, a) { return a.indexOf(v) === i; }) };
   }
 
+  /* ---------- Au quotidien (1.22.0) ----------
+     Frigo et placard (dates limites), proches, tickets qui apprennent, région. Tout reste sur le téléphone. */
+  var MAX_STOCK = 200;
+  var STOCK_AFTER = 90;   // un produit consommé ou jeté reste comparé aux rappels 90 jours (comme un ticket)
+  var STOCK_SOON = 3;     // « à consommer bientôt » : 3 jours
+  var PLACES = [['frigo', 'Frigo'], ['congel', 'Congélateur'], ['placard', 'Placard']];
+  function realIso(v) {
+    var d = isoDay(v);
+    return d && liveDay(d.getTime()) === String(v).slice(0, 10) ? String(v).slice(0, 10) : '';
+  }
+  // Rangement proposé d'après le libellé ; l'utilisateur peut toujours le changer.
+  function guessPlace(label) {
+    var n = ' ' + norm(label) + ' ';
+    if (/ (surgel\w*|congel\w*|glaces?|sorbets?|creme glacee) /.test(n)) return 'congel';
+    if (/ (yaourts?|yt|yog\w*|jambon|jb|lardons?|saucis\w*|steaks?|stk|viande|vde|boeuf|bf|porc|veau|poulet|plt|dinde|from\w*|fge|frge|frmg|beurre|creme|cr|mozza\w*|comte|emmental|camembert|saumon|poisson|crevettes?|salade|houmous|quiche|tarama|charcut\w*|pate brisee|pate feuilletee) /.test(n) &&
+      !/ (chocolat|chips|conserve|boite) /.test(n)) return 'frigo';
+    return 'placard';
+  }
+  function makeStock(o, now) {
+    o = o || {}; now = now || Date.now();
+    var name = String(o.name || '').replace(/\s+/g, ' ').trim().slice(0, 80), code = String(o.code || '').replace(/\D/g, '');
+    if (!name && !code) return null;
+    var place = PLACES.some(function (p) { return p[0] === o.place; }) ? o.place : guessPlace(name);
+    return { id: o.id || 's' + now.toString(36) + Math.floor(Math.random() * 1e6).toString(36), name: name || 'Produit ' + code, code: code,
+      place: place, kind: o.kind === 'dlc' || o.kind === 'ddm' ? o.kind : (place === 'frigo' ? 'dlc' : 'ddm'),
+      until: realIso(o.until), who: String(o.who || ''), added: o.added || now, status: o.status || '', checked: o.checked || 0 };
+  }
+  function daysLeft(iso, now) {
+    var d = isoDay(iso), t = new Date(now || Date.now());
+    return d ? Math.round((d - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / DAY) : null;
+  }
+  /* État d'un produit rangé. DLC (« à consommer jusqu'au ») : ne plus consommer après. DDM (« de préférence avant ») :
+     la date n'est pas une limite sanitaire. Congélateur : la DLC ne compte que si la congélation l'a précédée. */
+  function stockState(it, now) {
+    var n = daysLeft(it && it.until, now), dlc = it && it.kind === 'dlc';
+    if (n === null) return { days: null, level: 'sans', text: 'Date non indiquée' };
+    var on = isoDay(it.until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+    var lab = dlc ? 'À consommer jusqu’au ' : 'À consommer de préférence avant le ';
+    if (it.place === 'congel') return n < 0 && dlc
+      ? { days: n, level: 'ok', text: 'DLC passée le ' + on + ' : à consommer seulement s’il a été congelé avant' }
+      : { days: n, level: 'ok', text: lab + on + ' (congelé)' };
+    if (n < 0) return dlc ? { days: n, level: 'passe', text: 'DLC dépassée depuis le ' + on + ' : ne plus consommer' }
+      : { days: n, level: 'ddm', text: 'Date conseillée passée le ' + on + ' : vérifiez l’emballage et l’aspect' };
+    var when = n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : 'dans ' + n + ' jours';
+    return { days: n, level: n <= STOCK_SOON ? 'bientot' : 'ok', text: lab + on + ' (' + when + ')' };
+  }
+  function keepStock(list, now) {
+    var lim = (now || Date.now()) - STOCK_AFTER * DAY;
+    return (list || []).filter(function (x) { return x && x.id && (!x.doneAt || x.doneAt >= lim); });
+  }
+  function stockActive(list) {
+    return (list || []).filter(function (x) { return x && !x.doneAt; }).sort(function (a, b) {
+      return (a.until ? 0 : 1) - (b.until ? 0 : 1) || String(a.until).localeCompare(String(b.until)) || a.name.localeCompare(b.name, 'fr');
+    });
+  }
+  function stockSoon(list, now) {
+    return stockActive(list).filter(function (x) { var s = stockState(x, now).level; return s === 'bientot' || s === 'passe'; });
+  }
+  // Produits suivis, puis produits rangés (y compris consommés depuis moins de 90 jours), un code une seule fois.
+  function watchedList(products, stock, now) {
+    var out = (products || []).slice(), codes = new Set(out.map(function (p) { return stripZ(p && p.code); }));
+    keepStock(stock, now).forEach(function (x) {
+      var k = stripZ(x.code);
+      if (k && codes.has(k)) return;
+      if (k) codes.add(k);
+      out.push(x);
+    });
+    return out;
+  }
+  /* Rappels de dates à programmer sur le téléphone (30 jours) : un par jour au plus, le jour J et « lead » jours avant,
+     à 9 h ; et le point du dimanche à 18 h s'il reste des produits à consommer dans la semaine. */
+  var STOCK_NOTIF = 2100000000;
+  function stockPlan(list, prefs, now) {
+    prefs = prefs || {}; now = now || Date.now();
+    if (prefs.stockNotif === false) return [];
+    var lead = [0, 1, 2, 3].indexOf(prefs.stockLead) >= 0 ? prefs.stockLead : 1, out = [], t = new Date(now);
+    var items = stockActive(list).filter(function (x) { return x.until && x.place !== 'congel'; });
+    function names(arr, day) {
+      return arr.slice(0, 5).map(function (x) {
+        var n = daysLeft(x.until, day);
+        return x.name + ' (' + (x.kind === 'dlc' ? '' : 'date conseillée ') + (n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : isoDay(x.until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })) + ')';
+      }).join(', ') + (arr.length > 5 ? ' et ' + (arr.length - 5) + ' autre' + (arr.length > 6 ? 's' : '') : '');
+    }
+    function within(day, n) { return items.filter(function (x) { var d = daysLeft(x.until, day); return d >= 0 && d <= n; }); }
+    for (var i = 0; i < 30; i++) {
+      var day = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i, 9).getTime();
+      if (day > now && items.some(function (x) { var d = daysLeft(x.until, day); return d === 0 || d === lead; })) {
+        var l = within(day, lead);
+        out.push({ id: STOCK_NOTIF + i, at: day, title: 'À consommer bientôt : ' + l.length + ' produit' + (l.length > 1 ? 's' : ''), body: names(l, day) });
+      }
+      var sun = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i, 18);
+      if (sun.getDay() === 0 && sun.getTime() > now && prefs.stockWeekly !== false) {
+        var w = within(sun.getTime(), 7).filter(function (x) { return daysLeft(x.until, sun.getTime()) > 0; });
+        if (w.length) out.push({ id: STOCK_NOTIF + 100 + i, at: sun.getTime(), title: 'Le point de la semaine : ' + w.length + ' produit' + (w.length > 1 ? 's' : '') + ' à consommer', body: names(w, sun.getTime()) });
+      }
+    }
+    return out;
+  }
+
+  /* Proches : un membre du foyer marqué « proche » (il vit ailleurs). Produits, tickets et produits rangés portent son
+     identifiant (« who ») ; l'alerte arrive sur ce téléphone et dit pour qui. Un proche retiré : ses produits sont à moi. */
+  function proches(prefs) { return ((prefs && prefs.profiles) || []).filter(function (p) { return p && p.proche; }); }
+  function whoName(prefs, id) {
+    var p = id && proches(prefs).filter(function (x) { return x.id === id; })[0];
+    return p ? p.name : '';
+  }
+  function deNom(name) { return (/^[aeiouyh]/.test(norm(name)) ? 'd’' : 'de ') + name; }
+  // { names: proches concernés, mine: aussi un de mes produits }. codes : pour une alerte européenne ou hors UE.
+  function ownersOf(r, prefs, items, tickets, codes) {
+    var names = [], mine = false;
+    function add(id) { var n = whoName(prefs, id); if (!n) mine = true; else if (names.indexOf(n) < 0) names.push(n); }
+    if (!r && !codes) return { names: names, mine: mine };
+    var set = new Set((codes || r.gtins || []).map(stripZ));
+    (items || []).forEach(function (p) {
+      var k = stripZ(p.code);
+      if (k && set.has(k)) add(p.who);
+      else if (!codes && p.name) { var e = nameEntry(p.name, p.code); if (e && nameScore(e, r)) add(p.who); }
+    });
+    if (!codes) {
+      cleanNames(prefs && prefs.watchNames).forEach(function (n) { if (nameScore(nameEntry(n, ''), r)) mine = true; });
+      (tickets || []).forEach(function (t) { if (ticketMatch(t, r)) add(t.who); });
+      foyerHits(r, proches(prefs)).forEach(function (h) { if (h.level === 'haute' && names.indexOf(h.name) < 0) names.push(h.name); });
+    }
+    return { names: names, mine: mine };
+  }
+  function tagOwners(hits, prefs, items, tickets) {
+    if (!proches(prefs).length) return hits;
+    hits.forEach(function (h) {
+      var src = h.eu || h.monde, o = ownersOf(h.recall, prefs, items, tickets, src ? src.g || [] : null);
+      if (o.names.length) { h.who = o.names.join(', '); if (o.mine || (h.why || []).indexOf('scan') >= 0) h.mine = true; }
+    });
+    return hits;
+  }
+  function warnText(r, url, name) {
+    return 'Bonjour ' + name + ',\nun produit que tu as peut-être chez toi fait l’objet d’un rappel. Ne l’utilise pas avant d’avoir comparé le lot et la date avec ceux ci-dessous.\n\n' + shareText(r, url);
+  }
+
+  /* Tickets qui apprennent : corrections de l'utilisateur gardées par enseigne.
+     - ligne entière : reprise dès la première correction ;
+     - mot corrigé à l'intérieur d'une ligne, ou ligne retirée : repris après deux fois (une fois peut être un hasard).
+     Le texte lu avant une correction automatique reste comparé aux rappels (ticket.alt) : apprendre ne masque rien. */
+  var MAX_LEARN = 300;
+  function lineKey(s) { return norm(s); }
+  function digitsOf(s) { return String(s).replace(/\D/g, ''); }
+  function findRule(l, key) {
+    if (Object.prototype.hasOwnProperty.call(l, key)) return key;
+    if (key.length < 8) return '';
+    return Object.keys(l).filter(function (k) { return Math.abs(k.length - key.length) <= 1 && digitsOf(k) === digitsOf(key) && editDist(k, key) <= 1; })[0] || '';
+  }
+  function learnApply(lines, learn, store) {
+    var bag = (store && learn && learn[store]) || {}, l = bag.l || {}, w = bag.w || {}, out = { lines: [], read: [], changes: [], ignored: [] };
+    (lines || []).forEach(function (raw) {
+      var k = findRule(l, lineKey(raw)), ru = k ? l[k] : null, shown = raw;
+      if (ru && ru.to === '' && ru.n >= 2) { out.ignored.push(raw); return; }
+      if (ru && ru.to) shown = ru.to;
+      else shown = raw.split(' ').map(function (t) {
+        var n = norm(t), x = Object.prototype.hasOwnProperty.call(w, n) ? w[n] : null;
+        return x && x.n >= 2 ? x.to : t;
+      }).join(' ');
+      if (shown !== raw) out.changes.push({ from: raw, to: shown });
+      out.read.push({ raw: raw, shown: shown });
+      if (out.lines.indexOf(shown) < 0) out.lines.push(shown);
+    });
+    return out;
+  }
+  // Lignes modifiées ou retirées entre la lecture et la liste validée : [{ raw, to }] (to vide : retirée).
+  function learnDiff(read, final) {
+    var a = (read || []).map(function (x) { return lineKey(x.shown); }), b = (final || []).map(lineKey), n = a.length, m = b.length, L = [], i, j;
+    for (i = n; i >= 0; i--) { L[i] = []; for (j = m; j >= 0; j--) L[i][j] = i === n || j === m ? 0 : a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]); }
+    var out = [], ga = [], gb = [];
+    function near(x, y) { return 1 - editDist(a[x], b[y]) / Math.max(a[x].length, b[y].length, 1); }
+    function flush() {
+      var left = gb.slice();
+      ga.forEach(function (x, idx) {
+        var pick = -1;
+        if (ga.length === gb.length) pick = gb[idx];
+        else { var best = 0.5; left.forEach(function (y) { var s = near(x, y); if (s >= best) { best = s; pick = y; } }); }
+        if (pick >= 0) left = left.filter(function (y) { return y !== pick; });
+        // Une ligne sans aucun rapport n'est pas une correction : ni remplacée, ni ignorée la prochaine fois.
+        if (pick >= 0 && ga.length > 1 && near(x, pick) < 0.3) return;
+        out.push({ raw: read[x].raw, to: pick >= 0 ? final[pick] : '' });
+      });
+      ga = []; gb = [];
+    }
+    i = 0; j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && a[i] === b[j]) { flush(); i++; j++; }
+      else if (j >= m || (i < n && L[i + 1][j] >= L[i][j + 1])) ga.push(i++);
+      else gb.push(j++);
+    }
+    flush();
+    return out;
+  }
+  function trimRules(o) {
+    var ks = Object.keys(o);
+    if (ks.length > MAX_LEARN) ks.sort(function (x, y) { return o[x].at - o[y].at; }).slice(0, ks.length - MAX_LEARN).forEach(function (k) { delete o[k]; });
+  }
+  function learnFrom(learn, store, read, final, now) {
+    if (!store || !read || !read.length || !(final || []).length) return { learn: learn || {}, added: 0 };
+    now = now || Date.now();
+    var out = JSON.parse(JSON.stringify(learn || {})), bag = out[store] || (out[store] = {}), added = 0;
+    bag.l = bag.l || {}; bag.w = bag.w || {};
+    learnDiff(read, final).forEach(function (d) {
+      var key = lineKey(d.raw), to = String(d.to).trim();
+      if (!key || lineKey(to) === key) return;
+      var old = bag.l[findRule(bag.l, key) || key];
+      bag.l[key] = { to: to, n: old && old.to === to ? old.n + 1 : 1, at: now }; added++;
+      var x = d.raw.split(' '), y = to.split(' '), diff = [];
+      if (to && x.length === y.length) {
+        x.forEach(function (t, i) { if (norm(t) !== norm(y[i])) diff.push(i); });
+        if (diff.length === 1) {
+          var f = norm(x[diff[0]]), g = norm(y[diff[0]]);
+          if (/^[a-z]{5,}$/.test(f) && /^[a-z]{3,}$/.test(g) && editDist(f, g) <= Math.ceil(f.length / 3)) {
+            var ow = bag.w[f];
+            bag.w[f] = { to: y[diff[0]], n: ow && norm(ow.to) === g ? ow.n + 1 : 1, at: now };
+          }
+        }
+      }
+    });
+    trimRules(bag.l); trimRules(bag.w);
+    if (!Object.keys(bag.l).length && !Object.keys(bag.w).length) delete out[store];
+    return { learn: out, added: added };
+  }
+  function learnForget(learn, store, raw) {
+    var out = JSON.parse(JSON.stringify(learn || {})), l = out[store] && out[store].l, k = l && findRule(l, lineKey(raw));
+    if (k) delete l[k];
+    return out;
+  }
+  function learnCount(learn) {
+    return Object.keys(learn || {}).reduce(function (n, s) { return n + Object.keys(learn[s].l || {}).length; }, 0);
+  }
+
+  /* Région : « zone géographique de vente » des fiches (texte libre). Met en avant, ne masque jamais : au moindre mot
+     non compris, la fiche est classée « zone non précisée », pas « autre région ». */
+  var REGIONS = [
+    ['Auvergne-Rhône-Alpes', '01 03 07 15 26 38 42 43 63 69 73 74'], ['Bourgogne-Franche-Comté', '21 25 39 58 70 71 89 90'],
+    ['Bretagne', '22 29 35 56'], ['Centre-Val de Loire', '18 28 36 37 41 45'], ['Corse', '2A 2B'],
+    ['Grand Est', '08 10 51 52 54 55 57 67 68 88'], ['Hauts-de-France', '02 59 60 62 80'],
+    ['Île-de-France', '75 77 78 91 92 93 94 95'], ['Normandie', '14 27 50 61 76'],
+    ['Nouvelle-Aquitaine', '16 17 19 23 24 33 40 47 64 79 86 87'], ['Occitanie', '09 11 12 30 31 32 34 46 48 65 66 81 82'],
+    ['Pays de la Loire', '44 49 53 72 85'], ['Provence-Alpes-Côte d’Azur', '04 05 06 13 83 84'],
+    ['Guadeloupe', '971'], ['Martinique', '972'], ['Guyane', '973'], ['La Réunion', '974'], ['Mayotte', '976']
+  ];
+  var DEPS = ('01 Ain|02 Aisne|03 Allier|04 Alpes-de-Haute-Provence|05 Hautes-Alpes|06 Alpes-Maritimes|07 Ardèche|08 Ardennes|09 Ariège|10 Aube|11 Aude|12 Aveyron|' +
+    '13 Bouches-du-Rhône|14 Calvados|15 Cantal|16 Charente|17 Charente-Maritime|18 Cher|19 Corrèze|2A Corse-du-Sud|2B Haute-Corse|21 Côte-d’Or|22 Côtes-d’Armor|' +
+    '23 Creuse|24 Dordogne|25 Doubs|26 Drôme|27 Eure|28 Eure-et-Loir|29 Finistère|30 Gard|31 Haute-Garonne|32 Gers|33 Gironde|34 Hérault|35 Ille-et-Vilaine|36 Indre|' +
+    '37 Indre-et-Loire|38 Isère|39 Jura|40 Landes|41 Loir-et-Cher|42 Loire|43 Haute-Loire|44 Loire-Atlantique|45 Loiret|46 Lot|47 Lot-et-Garonne|48 Lozère|' +
+    '49 Maine-et-Loire|50 Manche|51 Marne|52 Haute-Marne|53 Mayenne|54 Meurthe-et-Moselle|55 Meuse|56 Morbihan|57 Moselle|58 Nièvre|59 Nord|60 Oise|61 Orne|' +
+    '62 Pas-de-Calais|63 Puy-de-Dôme|64 Pyrénées-Atlantiques|65 Hautes-Pyrénées|66 Pyrénées-Orientales|67 Bas-Rhin|68 Haut-Rhin|69 Rhône|70 Haute-Saône|' +
+    '71 Saône-et-Loire|72 Sarthe|73 Savoie|74 Haute-Savoie|75 Paris|76 Seine-Maritime|77 Seine-et-Marne|78 Yvelines|79 Deux-Sèvres|80 Somme|81 Tarn|' +
+    '82 Tarn-et-Garonne|83 Var|84 Vaucluse|85 Vendée|86 Vienne|87 Haute-Vienne|88 Vosges|89 Yonne|90 Territoire de Belfort|91 Essonne|92 Hauts-de-Seine|' +
+    '93 Seine-Saint-Denis|94 Val-de-Marne|95 Val-d’Oise|971 Guadeloupe|972 Martinique|973 Guyane|974 La Réunion|976 Mayotte')
+    .split('|').map(function (s) { var i = s.indexOf(' '); return [s.slice(0, i), s.slice(i + 1)]; });
+  // Anciennes régions et noms courants encore écrits dans les fiches.
+  var OLD_REGIONS = [['rhone alpes', '01 07 26 38 42 69 73 74'], ['auvergne', '03 15 43 63'], ['bourgogne', '21 58 71 89'], ['franche comte', '25 39 70 90'],
+    ['alsace', '67 68'], ['lorraine', '54 55 57 88'], ['champagne ardennes', '08 10 51 52'], ['champagne ardenne', '08 10 51 52'], ['nord pas de calais', '59 62'],
+    ['picardie', '02 60 80'], ['haute normandie', '27 76'], ['basse normandie', '14 50 61'], ['aquitaine', '24 33 40 47 64'], ['limousin', '19 23 87'],
+    ['poitou charentes', '16 17 79 86'], ['midi pyrenees', '09 12 31 32 46 65 81 82'], ['languedoc roussillon', '11 30 34 48 66'],
+    ['paca', '04 05 06 13 83 84'], ['region sud', '04 05 06 13 83 84'], ['aura', '01 03 07 15 26 38 42 43 63 69 73 74'], ['idf', '75 77 78 91 92 93 94 95'],
+    ['region parisienne', '75 77 78 91 92 93 94 95'], ['region centre', '18 28 36 37 41 45'], ['reunion', '974'], ['belfort', '90']];
+  var PLACES_FR = DEPS.map(function (d) { return [norm(d[1]), [d[0]]]; })
+    .concat(REGIONS.concat(OLD_REGIONS).map(function (r) { return [norm(r[0]), r[1].split(' ')]; }))
+    .sort(function (a, b) { return b[0].length - a[0].length; });
+  var DEP_SET = {}; DEPS.forEach(function (d) { DEP_SET[d[0].toLowerCase()] = d[0]; });
+  function depName(code) { var d = DEPS.filter(function (x) { return x[0] === code; })[0]; return d ? d[1] : ''; }
+  function depRegion(code) { var r = REGIONS.filter(function (x) { return x[1].split(' ').indexOf(code) >= 0; })[0]; return r ? r[0] : ''; }
+  var zoneCache = {}, zoneN = 0;
+  // { deps: départements cités, sure: tout le texte est compris }
+  function zoneParse(text) {
+    var n = norm(text);
+    if (zoneCache[n]) return zoneCache[n];
+    var deps = [], sure = !!n;
+    function add(c) { if (deps.indexOf(c) < 0) deps.push(c); }
+    var s = ' ' + n + ' ';
+    if (/ (france|national\w*|metropol\w*|hexagone|territoire (?!de belfort)|europe|monde|internet|en ligne|quart|moitie|grand ouest|grand sud|nord est|nord ouest|sud est|sud ouest) /.test(s.replace(/ (ile|hauts) de france /g, ' '))) sure = false;
+    s = s.replace(/ \d+ (magasins?|points? de vente|departements?|regions?|enseignes?) /g, ' ');
+    PLACES_FR.forEach(function (p) {
+      var k = ' ' + p[0] + ' ';
+      while (s.indexOf(k) >= 0) { p[1].forEach(add); s = s.replace(k, ' '); }
+    });
+    s.split(' ').forEach(function (w) {
+      if (!w) return;
+      if (DEP_SET[w]) add(DEP_SET[w]);
+      else if (/^\d{5}$/.test(w)) { if (/^20/.test(w)) { add('2A'); add('2B'); } else { var c = DEP_SET[w.slice(0, 2)] || DEP_SET[w.slice(0, 3)]; if (c) add(c); else sure = false; } }
+      else if (!/^(regions?|departements?|depts?|dpts?|dep|et|de|du|des|la|le|les|l|d|en|dans|magasins?|uniquement|seulement|zone|vente|points?|commercialisation|rayons?)$/.test(w)) sure = false;
+    });
+    if (++zoneN > 3000) { zoneCache = {}; zoneN = 0; }
+    return (zoneCache[n] = { deps: deps, sure: sure && deps.length > 0 });
+  }
+  // 2 : la fiche cite votre département ou votre région ; 1 : France entière ou zone non précisée ; 0 : ailleurs seulement.
+  function zoneRank(r, dep) {
+    if (!dep || !DEP_SET[String(dep).toLowerCase()]) return 1;
+    var z = zoneParse(r && r.zone);
+    return z.deps.indexOf(dep) >= 0 ? 2 : z.sure ? 0 : 1;
+  }
+
   /* ---------- Vérification des nouveaux rappels (app + arrière-plan) ---------- */
   // w (watchSets) : détection renforcée ; info reçoit le produit concerné (« via ») pour un code article ou un nom.
   function reasons(r, prefs, prodSet, tickets, w, info) {
@@ -1541,10 +1850,12 @@ var AP = (function () {
     var h = foyerHits(r, profiles);
     return !h.length ? 0 : h[0].level === 'haute' ? 2 : 1;
   }
-  function newProfile(name, kind, allergies, fragile) {
-    return { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: String(name || '').trim().slice(0, 30) || 'Membre',
+  function newProfile(name, kind, allergies, fragile, proche) {
+    var p = { id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), name: String(name || '').trim().slice(0, 30) || 'Membre',
       kind: KINDS.some(function (x) { return x[0] === kind; }) ? kind : 'adulte',
       allergies: (allergies || []).filter(function (a) { return ALLERGENES.some(function (x) { return x[0] === a; }); }), fragile: !!fragile };
+    if (proche) p.proche = true;
+    return p;
   }
 
   /* ---------- Fiches risques en langage simple ----------
@@ -1766,8 +2077,17 @@ var AP = (function () {
      Le téléphone vérifie lui-même, toutes les 30 min environ, les rappels publiés depuis la dernière
      synchronisation. L'application lui confie seulement ce qu'il faut pour comparer : codes-barres suivis,
      enseignes et catégories suivies. Rien ne quitte le téléphone (une requête anonyme à RappelConso). */
-  function veilleConfig(prefs, products, history, sync, latest) {
+  function veilleConfig(prefs, products, history, sync, latest, stock) {
     prefs = prefs || {};
+    products = watchedList(products, stock);
+    // 1.22.0 : à qui est un produit (code-barres ou nom) quand il n'est pas à moi, pour le titre de la notification.
+    var owners = {}, mine = {};
+    products.forEach(function (p) {
+      var n = whoName(prefs, p && p.who);
+      [stripZ(p && p.code), String((p && p.name) || '').trim().slice(0, 80)].forEach(function (k) { if (k) { if (n) owners[k] = n; else mine[k] = 1; } });
+    });
+    Object.keys(mine).forEach(function (k) { delete owners[k]; });
+    if (prefs.alertProducts === false) owners = {};
     var codes = [], w = watchSets(products, history, prefs);
     (products || []).forEach(function (p) {
       var k = stripZ(p && p.code);
@@ -1788,7 +2108,7 @@ var AP = (function () {
       products: off ? [] : codes.slice(0, 600),
       // 1.14.0 : scans récents (non suivis), noms comparables et mots ignorés, enseignes pour les codes article.
       scans: off ? [] : Array.from(w.scans.keys()).slice(0, 200),
-      names: off ? [] : w.names,
+      names: off ? [] : w.names, owners: owners,
       stop: Object.keys(STOP), weak: Object.keys(WEAK), shops: shops,
       keys: keys, labels: labels,
       cats: prefs.alertCats === false ? [] : (prefs.cats || []).slice(),
@@ -1944,6 +2264,7 @@ var AP = (function () {
   function compareWatched(products, watched, versions, prefs, alerted) {
     var hits = [], updates = [], now = Date.now(), nv = {};
     products.forEach(function (p) {
+      if (!stripZ(p.code)) return; // produit rangé sans code-barres : comparé par le nom
       var k = stripZ(p.code), up = { code: p.code, checked: now }, since = p.checked || p.added || 0;
       var mine = watched.filter(function (r) { return r.gtins.some(function (g) { return stripZ(g) === k; }); });
       if (mine.length) up.status = 'rappel';
@@ -2007,14 +2328,15 @@ var AP = (function () {
   function checkNew(opts) {
     opts = opts || {};
     return Promise.all([loadSchema(), kv.get('seen'), kv.get('prefs'), kv.get('products'), kv.get('history'), kv.get('alerts'),
-      kv.get('tickets'), kv.get('sync'), kv.get('versions')])
+      kv.get('tickets'), kv.get('sync'), kv.get('versions'), kv.get('stock')])
       .then(function (v) {
         var s = v[0], seen = new Set(v[1] || []), prefs = v[2] || {}, products = v[3] || [], alerts = v[5] || [];
         var tickets = activeTickets(v[6]), sync = Object.assign({}, v[7] || {}), versions = v[8] || {};
-        var ws = watchSets(products, v[4], prefs), prodSet = ws.prod, scans = recentScans(v[4], prefs);
+        var items = watchedList(products, v[9]); // produits suivis, puis frigo et placard (1.22.0)
+        var ws = watchSets(items, v[4], prefs), prodSet = ws.prod, scans = recentScans(v[4], prefs);
         // Surveillance ciblée : produits suivis d'abord, puis scans récents (120 codes au plus).
         return fetchRecent(s, sync.last).then(function (got) {
-          return watchProducts(products.concat(scans), opts.force, sync.watchAt).catch(function () { return null; }).then(function (watched) {
+          return watchProducts(items.concat(scans), opts.force, sync.watchAt).catch(function () { return null; }).then(function (watched) {
             var recs = got.page, pool = dedupe(recs.concat(got.extra));
             var first = seen.size === 0, alerted = new Set(alerts.map(function (a) { return a.id; })), hits = [];
             var mineOnly = function (w) { return PRODUCT_WHY.indexOf(w) >= 0; };
@@ -2031,7 +2353,7 @@ var AP = (function () {
             });
             var updates = [], writes = [];
             if (watched) {
-              var w = compareWatched(products, watched, versions, prefs, alerted);
+              var w = compareWatched(items, watched, versions, prefs, alerted);
               hits = hits.concat(w.hits, compareScans(scans, watched, prefs, alerted, prodSet)); updates = w.updates;
               sync.watchAt = Date.now();
               writes.push(kv.set('versions', Object.assign({}, versions, w.versions)));
@@ -2041,6 +2363,7 @@ var AP = (function () {
             sync.at = Date.now();
             var newSeen = pool.map(function (r) { return r.id; }).concat(Array.from(seen))
               .filter(function (x, i, a) { return a.indexOf(x) === i; }).slice(0, 1500);
+            tagOwners(hits, prefs, items, tickets);
             var all = hits.concat(alerts).slice(0, 60);
             // La base hors ligne reçoit les codes des nouvelles fiches : elle ne vieillit plus entre deux téléchargements.
             writes.push(kv.get('index').then(function (idx) {
@@ -2534,6 +2857,11 @@ var AP = (function () {
     splitName: splitName, nameEntry: nameEntry, nameScore: nameScore, nameCandidates: nameCandidates, cleanNames: cleanNames,
     lookupByName: lookupByName, watchSets: watchSets, productHit: productHit, compareScans: compareScans,
     whyText: whyText, hitBody: hitBody, recallTokens: recallTokens,
+    PLACES: PLACES, MAX_STOCK: MAX_STOCK, guessPlace: guessPlace, makeStock: makeStock, daysLeft: daysLeft, stockState: stockState, keepStock: keepStock,
+    stockActive: stockActive, stockSoon: stockSoon, stockPlan: stockPlan, STOCK_NOTIF: STOCK_NOTIF, watchedList: watchedList,
+    proches: proches, whoName: whoName, deNom: deNom, ownersOf: ownersOf, tagOwners: tagOwners, warnText: warnText,
+    learnApply: learnApply, learnDiff: learnDiff, learnFrom: learnFrom, learnForget: learnForget, learnCount: learnCount,
+    REGIONS: REGIONS, DEPS: DEPS, depName: depName, depRegion: depRegion, zoneParse: zoneParse, zoneRank: zoneRank,
     LIVE_TTL: LIVE_TTL, LIVE_MAX_AGE: LIVE_MAX_AGE, liveWhere: liveWhere, exportURL: exportURL, fetchLive: fetchLive, liveMerge: liveMerge, liveStale: liveStale,
     OCR_WIDTH: OCR_WIDTH, otsu: otsu, ocrCrop: ocrCrop, ocrScale: ocrScale, ocrClean: ocrClean, ocrSkew: ocrSkew, ocrRotate: ocrRotate,
     ocrFix: ocrFix, ocrLine: ocrLine, tokTicket: tokTicket

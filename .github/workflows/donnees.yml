@@ -2,7 +2,10 @@
 # L'application les lit sur raw.githubusercontent.com : cela fonctionne même sans GitHub Pages.
 # - eu/alertes.json : Safety Gate (produits non alimentaires dangereux) + RASFF (alertes alimentaires), chaque matin ;
 # - monde/alertes.json : rappels officiels du Canada, des États-Unis (FDA, CPSC), du Royaume-Uni (FSA), d'Australie
-#   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin.
+#   (FSANZ, aliments) et de Nouvelle-Zélande (MPI), chaque matin ;
+# - off/catalogue-fr.tsv.gz : produits vendus en France les plus scannés d'Open Food Facts (ODbL), chaque lundi
+#   (ou s'il manque) : nom d'un produit sans connexion, code-barres probable d'une ligne de ticket ;
+# - codes/alertes.json : codes-barres des alertes Europe + hors UE (quelques centaines de Ko), pour la veille Android.
 # Sur une branche « v* » : mêmes étapes, sans publication (vérification avant fusion).
 # Chaque fichier part de sa version publiée : une source injoignable ne fait rien disparaître.
 # (Les rappels de l'ANSM, onglet Santé, ont été retirés d’Alerte Panier en version 1.12.0.)
@@ -11,10 +14,11 @@ name: Données partagées
 on:
   schedule:
     - cron: '23 5 * * *'   # Europe + hors UE
+    - cron: '41 13 * * *'  # second passage (1.25.0) : rattrape un matin raté ou retardé par GitHub
   workflow_dispatch:
   push:
     branches: [main, 'v*']
-    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', '.github/workflows/donnees.yml']
+    paths: ['scripts/safetygate.js', 'scripts/rasff.js', 'scripts/monde.js', 'scripts/build-eu.js', 'scripts/build-monde.js', 'scripts/build-off.py', 'scripts/build-codes.js', 'scripts/controle-rappelconso.js', '.github/workflows/donnees.yml']
 
 permissions:
   contents: write
@@ -24,6 +28,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Contrôle de RappelConso (1.25.0) : seulement depuis main ; un échec prévient par e-mail sans bloquer la publication.
+  controle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: RappelConso répond et ses champs sont reconnus
+        run: node scripts/controle-rappelconso.js
+
   donnees:
     runs-on: ubuntu-latest
     steps:
@@ -31,6 +49,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Reprendre les fichiers déjà publiés
         run: |
           git clone --depth 1 --branch donnees "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" out || mkdir -p out
@@ -39,6 +60,19 @@ jobs:
         run: node scripts/build-eu.js out 52 || echo "::warning::Liste européenne non mise à jour (version précédente conservée)."
       - name: Rappels hors UE (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)
         run: node scripts/build-monde.js out || echo "::warning::Rappels hors UE non mis à jour (version précédente conservée)."
+      - name: Index des codes-barres pour la veille Android (Europe + hors UE)
+        run: node scripts/build-codes.js out || echo "::warning::Index des codes-barres non mis à jour (version précédente conservée)."
+      - name: Catalogue Open Food Facts (chaque lundi, ou s'il manque, ou lancement à la main)
+        run: |
+          if [ -e out/off/catalogue-fr.tsv.gz ] && { [ "$(date -u +%u)" != 1 ] || [ "$(date -u +%H)" -ge 12 ]; } && [ "${{ github.event_name }}" != workflow_dispatch ]; then
+            echo "Catalogue de la semaine conservé."; exit 0
+          fi
+          python -m pip install -q pyarrow==18.1.0 || { echo "::warning::pyarrow indisponible : catalogue précédent conservé."; exit 0; }
+          curl -fsSL --retry 3 -A 'LotCheck (+https://github.com/sairus95/alerte-panier)' -o /tmp/food.parquet \
+            'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet?download=true' \
+            && python -u scripts/build-off.py /tmp/food.parquet out \
+            || echo "::warning::Catalogue Open Food Facts non mis à jour (version précédente conservée)."
+          rm -f /tmp/food.parquet
       - name: Publier sur la branche « donnees »
         if: github.ref == 'refs/heads/main'
         run: |
@@ -57,6 +91,11 @@ jobs:
             Standards Agency, Open Government Licence v3.0), en Australie (Food Standards Australia New Zealand, CC BY 4.0,
             textes extraits des avis) et en Nouvelle-Zélande (Source :
             Ministry for Primary Industries, licence CC BY 4.0, textes extraits des avis).
+          - `codes/alertes.json` : index des codes-barres des alertes européennes et hors UE ci-dessus (même source,
+            même licence), lu par la veille Android d’Alerte Panier application fermée.
+          - `off/catalogue-fr.tsv.gz` : produits vendus en France les plus scannés d'Open Food Facts (code, nom, marque,
+            quantité), chaque lundi. Open Database License (ODbL) ; © les contributeurs d'Open Food Facts. Fichier
+            séparé des rappels : ce n'est pas une source de rappel.
           TXT
           git init -q -b donnees
           git config user.name "github-actions[bot]"
@@ -64,4 +103,4 @@ jobs:
           git add -A
           git commit -q -m "Données du $(date -u +'%Y-%m-%d %H:%M') UTC"
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" donnees
-          node -e "for (const f of ['eu/alertes.json','monde/alertes.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"
+          node -e "for (const f of ['eu/alertes.json','monde/alertes.json','off/catalogue-fr.json']) { try { const d=require('./'+f); console.log(f+' : '+d.count+' éléments'); } catch (e) {} }"

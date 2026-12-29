@@ -54,11 +54,13 @@ async function main() {
   }
   const products = (data.alerts || []).filter((a) => (a.src || 'safetygate') === 'safetygate');
   if (!products.length && !food.length) throw new Error('aucune donnée européenne (ni aujourd’hui ni la veille)');
+  // Date du dernier relevé réussi de chaque source : l'application signale un retard (1.25.0).
+  const lastOk = (k, ok) => { const w = prev && prev.sources && prev.sources[k]; return ok ? new Date().toISOString() : (w && (w.at || (w.fresh && prev.generated))) || ''; };
   const all = products.concat(food).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   const res = Object.assign({}, data, {
     generated: new Date().toISOString(),
     source: 'Safety Gate (produits non alimentaires dangereux) et RASFF (alertes alimentaires) — Commission européenne',
-    sources: { safetygate: { count: products.length, fresh: sgOk }, rasff: { count: food.length, fresh: rfOk } },
+    sources: { safetygate: { nom: 'Safety Gate', count: products.length, fresh: sgOk, at: lastOk('safetygate', sgOk) }, rasff: { nom: 'RASFF', count: food.length, fresh: rfOk, at: lastOk('rasff', rfOk) } },
     count: all.length, alerts: all
   });
   fs.mkdirSync(path.dirname(file), { recursive: true });

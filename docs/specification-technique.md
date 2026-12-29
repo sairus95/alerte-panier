@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.25 — 29 décembre 2026 (sources : collecte renforcée, catalogue Open Food Facts, alertes complètes application fermée, contrôle quotidien de RappelConso, §6.18 à §6.20)*
 *Version 1.24 — 29 décembre 2026 (membres du foyer : intolérances, ingrédients libres, modification ; « œufs » reconnu, §6.17)*
 *Version 1.23 — 29 décembre 2026 (tutoriel de toutes les fonctions au démarrage, §6.16)*
 *Version 1.22 — 29 décembre 2026 (au quotidien : premier lancement guidé, frigo et placard, proches, tickets qui apprennent, région, §6.15)*
@@ -466,8 +467,6 @@ Demande de l'utilisateur du 14/12/2026 (« C'est normal qu'il y ait l'Angleterre
 - **1.18.1** : l'utilisateur ne voyait encore que 3 pays après la mise à jour (fichier Monde gardé 6 h sur le téléphone, sans moyen de le recharger). Le cache (`kv` « europe » / « monde ») enregistre la version de l'application (`app`) : `AP.sharedFresh` exige moins de 6 h **et** la même version, donc tout nouvel APK retélécharge les listes. Ligne « Données du … · Actualiser » (`dataBar`, `reloadZone`, téléchargement forcé, message si pas de connexion). `tests/actualiser.test.js` ; essai Chrome : 3 pays → « Actualiser » → 5 pays, gardés après redémarrage.
 - Tests : `tests/oceanie.test.js` (pages de synthèse aux structures relevées, anciennes pages FSANZ, arrêt à 12 mois, pages connues non retéléchargées, ACCC, panne).
 
----
-
 ### 6.15 Au quotidien ✅ (app 1.22.0)
 
 Demande de l'utilisateur du 29/12/2026, choisie dans l'analyse du même jour (`pistes-amelioration.md` du projet). Règles pures dans `core.js`, interface dans le nouveau fichier **`quotidien.js`** (`Quotidien.init`, gestes en `data-q`). Tout reste sur le téléphone.
@@ -505,6 +504,54 @@ Demande de l'utilisateur du 29/12/2026 (« Dans mon foyer tu peux rajouter les m
 3. **Correction** : `norm` (JavaScript et Java) ne lisait pas « œ » : « Présence d'œufs non déclarée » n'alertait pas une allergie aux œufs. « œ » → « oe », « æ » → « ae ». Les formes féminines (« non déclarée », « non mentionnées ») et « non indiqué », « non signalé », « non étiqueté » manquaient aussi au contexte des allergies.
 4. **Tests** : `tests/foyer.test.js` (cas partagés avec Java).
 5. **Limite** : la fiche doit citer l'ingrédient ; elle ne donne pas la composition du produit. Ce n'est pas un avis médical.
+
+---
+
+### 6.18 Récupération des données renforcée et catalogue Open Food Facts ✅ (app 1.25.0)
+
+*Préparé le 15/12/2026 sur la branche `v1.19.0-donnees`, resté non fusionné, repris en 1.25.0.* Demande de l'utilisateur du 15/12/2026 (« Améliore la récupération des données »), après la mesure du 14/12 (catalogue France complet : 1 129 874 produits, 14 à 21 Mo compressés ; scannés au moins 5 fois : 56 443, ~1 Mo).
+
+**Trous relevés dans la collecte du 14/12 au soir** et corrections (`scripts/monde.js`) :
+
+| Source | Avant | 1.25.0 |
+|---|---|---|
+| Nouvelle-Zélande (MPI) | liste vide une fois (« aucune fiche ») | 3 essais espacés de 20 s ; diagnostic (taille, titre de la page) ; page de protection (`blockedPage` : CAPTCHA, « access denied », défi Cloudflare…) jamais contournée ; liens `mpi.govt.nz` sans « www » acceptés |
+| Royaume-Uni (FSA) | lot 0 %, consigne 0 % | fiche `/food-alerts/id/<numéro>` : format (`packSizeDescription`), date limite / lot (`batchDescription`), `consumerAdvice` → consigne, `actionTaken` → mesures ; reprise de la veille tant que `modified` ne change pas (`x`, `mod`) ; 200 fiches au plus par passage |
+| Canada | marque 0 % | `brandOfTitle` (« de marque X en raison… », « de marques X et Y », « X brand … ») |
+| FDA | zone de vente absente | `distribution_pattern` → `sold` |
+| CPSC | marque 65 %, catégorie 28 % | distributeurs, puis « X Recalls … » du titre ; catégorie par défaut « Produit de consommation » |
+| FSANZ | — | page de protection reconnue, jamais contournée |
+
+**Catalogue Open Food Facts** (`scripts/build-off.py`, étape hebdomadaire de `donnees.yml`, chaque lundi ou s'il manque) : export Parquet (Hugging Face, ~7,9 Go, téléchargé en ~1 min, lu par morceaux avec pyarrow), produits `en:france` scannés au moins 5 fois, code GTIN valide, nom (français d'abord), première marque, quantité ; du plus scanné au moins scanné, 80 000 au plus ; `off/catalogue-fr.tsv.gz` + `off/catalogue-fr.json`. ODbL : attribution (« © les contributeurs d'Open Food Facts ») et partage à l'identique ; fichier séparé des rappels (aucune base combinée publiée). Copie dans l'APK.
+
+- Application : `kv` « offcat » (texte, 7 jours, version de l'application), `DecompressionStream('gzip')`. `AP.parseCatalogue` (index des 3 premières lettres et du squelette consonantique pour retrouver les abréviations), `AP.catalogueName` (nom au scan avant l'API, sans connexion), `AP.ticketProduct` / `AP.ticketCodes` (meilleur produit pour une ligne : ligne entière retrouvée ou marque ; aucun code si un produit au nom différent est presque aussi probable ; mêmes noms en plusieurs formats → jusqu'à 5 codes ; quantité du ticket « 400G » / « 70CL » → format correspondant). `t.codes` enregistré avec le ticket : `AP.ticketMatch` signale une fiche qui porte l'un de ces codes (`via: 'code'`, « Produit probable : … · code-barres …, présent dans la fiche »), y compris dans la veille des tickets.
+- Tests : `tests/collecte119.test.js`, `tests/catalogue.test.js`.
+
+### 6.19 Alertes complètes application fermée ✅ (app 1.25.0)
+
+Demande de l'utilisateur du 15/12/2026 (« Des alertes complètes même application fermée sur mon profil »). La veille Android couvrait déjà le profil pour RappelConso (produits suivis, scans récents, codes article, foyer, noms, enseignes, catégories) ; il lui manquait les tickets, l'Europe et le hors UE.
+
+- **Tickets** : `AP.ticketCodeList(tickets, prefs)` → `[[code, produit]]` des tickets encore surveillés (400 au plus, réglage « alertes de tickets » respecté), passés par `veilleConfig` (`tickets`) ; `VeilleRules.Config.ticket`, raison `TICKET` (« Un rappel pourrait concerner un de vos achats », « · sur votre ticket : produit »). Veille relancée après chaque analyse de ticket. Application ouverte : codes des tickets aussi comparés aux listes Europe et Monde.
+- **Europe + hors UE** : `scripts/build-codes.js` publie chaque matin `codes/alertes.json` (`[[adresse de la fiche, zone, pays, titre, [codes]]]`, 2 607 alertes, ~315 Ko au 15/12/2026, contre ~9 Mo pour les listes complètes). `VeilleEngine.runShared` : au plus toutes les 6 h, seulement si l'index a changé (ETag / If-None-Match), seulement s'il y a des codes à chercher ; `VeilleRules.shared` → raisons `EUROPE` / `MONDE`, clé = pays ; notification avec la source (« Safety Gate / RASFF », « autorités du pays ») ; la fiche s'ouvre dans l'application (`eu-…`, `monde-…`). Une panne de l'index n'arrête pas la veille RappelConso.
+- **Une seule annonce** : identifiants annoncés dans « notified » (partagé avec RappelConso, lu par l'application, qui garde l'alerte sans seconde notification) ; alertes déjà vues par l'application (`euAlerted`, `mondeAlerted`) passées dans `shared` → `appShared`.
+- Non couvert application fermée : règles du foyer sur les alertes européennes et hors UE (textes anglais), comparaison des lignes de ticket par le nom (faite à l'ouverture).
+- Tests : `tests/veille-profil.test.js`, JUnit `produitDuTicketReconnuDansUnRappel`, `alertesEuropeEtHorsUE`.
+
+### 6.20 Sources contrôlées ✅ (app 1.25.0)
+
+Demande de l'utilisateur du 29/12/2026 (« Tu peux améliorer les sources des produits non consommables ? »).
+
+1. **Contrôle de RappelConso** (`scripts/controle-rappelconso.js`, job `controle` de `donnees.yml`, depuis `main` seulement) : avec les fonctions de `core.js`, vérifie les 13 champs utiles, la date de la dernière fiche (5 jours de silence au plus), l'export des rappels en cours, la colonne des codes-barres ; mesure la part de codes-barres et de zones de vente comprises. Échec = e-mail de GitHub, sans bloquer la publication.
+2. **Second passage** à 13 h 41 UTC : rattrape un passage du matin raté ou retardé (28/12/2026 : prévu 5 h 23, publié 14 h 35).
+3. **Source en retard** : `sources[…].at` = dernier relevé réussi ; au-delà de 48 h, l'onglet Europe ou Monde le dit (`AP.lateSources`).
+4. **Sources étudiées le 29/12/2026, non intégrées** (liens officiels dans « Autres pays ») :
+
+| Source | Raison |
+|---|---|
+| Italie, Ministero della Salute | Licence CC BY 4.0, environ 600 avis par an, mais d'autres projets signalent que le site refuse (403) un programme qui ne se fait pas passer pour Chrome : jamais fait ici. À demander au ministère. Le dépôt tiers `allerta-consumatori-dati` n'est pas une source officielle. |
+| États-Unis, USDA FSIS (viandes) | API officielle, mais refus signalé des programmes (Akamai) |
+| Allemagne, lebensmittelwarnung.de | Pas d'API ; reprise seulement intégrale et sans mélange avec d'autres sources |
+| Luxembourg, ALVA ; Irlande, FSAI | Pas de jeu de données ni de licence de réutilisation trouvés pour les rappels |
 
 ---
 

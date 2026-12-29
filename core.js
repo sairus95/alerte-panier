@@ -717,11 +717,122 @@ var AP = (function () {
     }
     t.lines.forEach(function (line) { test(line, line); });
     (t.alt || []).forEach(function (a) { if (t.lines.indexOf(a[0]) >= 0) test(a[0], a[1]); }); // texte lu avant une correction apprise
-    if (!best) return null;
+    // Code-barres probable de la ligne (catalogue Open Food Facts, t.codes) présent dans la fiche.
+    var byCode = ticketCodeHit(t, r);
+    if (!best && !byCode) return null;
     var store = t.store ? (soldAt(r, t.store) ? 2 : isBroad(r) ? 1 : 0) : 1;
+    if (byCode && (!best || best.line !== byCode.line || !best.full)) {
+      // Produit reconnu avec certitude dans le catalogue (ligne entière, marque) et code présent dans la fiche.
+      var sure = byCode.full && store > 0;
+      return { r: r, line: byCode.line, store: store, level: sure ? 'forte' : 'possible', v: 3 + store, via: 'code', code: byCode.code, cname: byCode.name };
+    }
     // « Forte » : presque tous les mots de la ligne retrouvés, et la marque ou l'enseigne confirme.
-    var forte = best.full && store > 0 && (best.brand || store === 2);
-    return { r: r, line: best.line, store: store, level: forte ? 'forte' : 'possible', v: best.v + store };
+    var forte = best.full && store > 0 && (best.brand || store === 2 || !!byCode);
+    var out = { r: r, line: best.line, store: store, level: forte ? 'forte' : 'possible', v: best.v + store + (byCode ? 1 : 0) };
+    if (byCode) { out.via = 'code'; out.code = byCode.code; out.cname = byCode.name; }
+    return out;
+  }
+  function ticketCodeHit(t, r) {
+    if (!t.codes || !t.codes.length || !r.gtins || !r.gtins.length) return null;
+    var set = {};
+    r.gtins.forEach(function (g) { set[stripZ(g)] = 1; });
+    for (var i = 0; i < t.codes.length; i++) {
+      var c = t.codes[i];
+      for (var j = 0; j < (c.codes || []).length; j++) {
+        if (set[stripZ(c.codes[j])]) return { line: c.line, code: c.codes[j], name: c.name, full: !!c.full };
+      }
+    }
+    return null;
+  }
+
+  /* ---------- Catalogue Open Food Facts (1.19.0) ----------
+     Fichier off/catalogue-fr.tsv.gz de la branche « donnees », reconstruit chaque semaine : produits vendus en France
+     les plus scannés (code, nom, marque, quantité ; ODbL, contributeurs d'Open Food Facts). Sert à donner le nom
+     d'un produit scanné sans connexion, et à retrouver le code-barres probable d'une ligne de ticket. */
+  function skel(w) { return w.charAt(0) + w.slice(1).replace(/[aeiouy]/g, ''); }
+  function parseCatalogue(text) {
+    var rows = [], byCode = new Map(), keys = new Map();
+    String(text || '').split('\n').forEach(function (l) {
+      var p = l.split('\t');
+      if (p.length < 2 || !/^\d{8,14}$/.test(p[0]) || !p[1]) return;
+      var i = rows.length, toks = [];
+      rows.push({ code: p[0], name: p[1], brand: p[2] || '', qty: p[3] || '' });
+      byCode.set(stripZ(p[0]), i);
+      words(p[1] + ' ' + (p[2] || '')).forEach(function (w) {
+        if (w.length < 3 || /^\d+$/.test(w) || STOP[w]) return;
+        [w.slice(0, 3), '~' + skel(w).slice(0, 2)].forEach(function (k) {
+          if (toks.indexOf(k) >= 0) return;
+          toks.push(k);
+          var a = keys.get(k); if (!a) keys.set(k, a = []); a.push(i);
+        });
+      });
+    });
+    return { rows: rows, byCode: byCode, keys: keys, count: rows.length };
+  }
+  function catalogueProduct(cat, code) {
+    if (!cat || !code) return null;
+    var i = cat.byCode.get(stripZ(code));
+    return i == null ? null : cat.rows[i];
+  }
+  function catalogueName(cat, code) {
+    var p = catalogueProduct(cat, code);
+    return p ? [p.name + (p.qty && p.name.indexOf(p.qty) < 0 ? ' ' + p.qty : ''), p.brand.split(',')[0]].filter(Boolean).join(' – ') : '';
+  }
+  var rowTokCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+  function rowTokens(p) {
+    var c = rowTokCache && rowTokCache.get(p);
+    if (c) return c;
+    c = recallTokens({ title: p.name, brand: p.brand.split(',')[0], models: '' });
+    if (rowTokCache) rowTokCache.set(p, c);
+    return c;
+  }
+  // Produit du catalogue le plus probable pour une ligne de ticket : ligne presque entièrement retrouvée, et nettement
+  // devant les autres noms. Plusieurs codes quand le même nom existe en plusieurs formats (5 au plus).
+  function ticketProduct(line, cat) {
+    var toks = ticketTokens(line);
+    if (!cat || !toks.length) return null;
+    var hits = new Map();
+    toks.forEach(function (t) {
+      var seen = {};
+      [t.slice(0, 3), '~' + skel(t).slice(0, 2)].forEach(function (k) {
+        (cat.keys.get(k) || []).forEach(function (i) { if (!seen[i]) { seen[i] = 1; hits.set(i, (hits.get(i) || 0) + 1); } });
+      });
+    });
+    var need = toks.length === 1 ? 1 : 2, cand = [];
+    hits.forEach(function (n, i) { if (n >= need) cand.push(i); });
+    if (cand.length > 4000) { cand.sort(function (a, b) { return hits.get(b) - hits.get(a); }); cand = cand.slice(0, 4000); }
+    var scored = [];
+    cand.forEach(function (i) {
+      var p = cat.rows[i], rt = rowTokens(p), sc = lineScore(toks, rt);
+      // Un seul mot distinctif sur la ligne (« NUTELLA 400G ») et un nom d'un seul mot : même produit.
+      if (!sc && toks.length === 1 && toks[0].length >= 5) {
+        var own = rt.all.filter(function (x) { return rt.brand.indexOf(x) < 0; });
+        if (own.length === 1 && tokTicket(toks[0], own[0])) sc = { v: 1.5, full: true, brand: false };
+      }
+      if (sc && (sc.full || sc.brand)) scored.push({ p: p, v: sc.v + (sc.brand ? 0.5 : 0), full: sc.full });
+    });
+    if (!scored.length) return null;
+    scored.sort(function (a, b) { return b.v - a.v; });
+    var best = scored[0], key = norm(best.p.name), same = scored.filter(function (x) { return x.v >= best.v - 1e-9 && norm(x.p.name) === key; });
+    // Quantité imprimée sur le ticket (« 400G », « 70CL ») : garde le format correspondant s'il existe.
+    var q = qtyKey(line), sized = q ? same.filter(function (x) { return qtyKey(x.p.qty + ' ' + x.p.name) === q; }) : [];
+    if (sized.length) { same = sized; best = sized[0]; }
+    var rival = scored.find(function (x) { return norm(x.p.name) !== key; });
+    if (rival && rival.v > best.v - 0.3) return null; // deux produits différents aussi probables : pas de code
+    return { line: line, name: catalogueName(cat, best.p.code), codes: same.slice(0, 5).map(function (x) { return x.p.code; }), full: best.full, v: best.v };
+  }
+  function qtyKey(s) {
+    var m = /(\d+(?:[.,]\d+)?)\s*(kg|g|gr|cl|ml|l|lt)\b/i.exec(String(s || '').replace(/[oO](?=\d)|(?<=\d)[oO]/g, '0'));
+    if (!m) return '';
+    var n = parseFloat(m[1].replace(',', '.')), u = m[2].toLowerCase();
+    if (u === 'kg') { n *= 1000; u = 'g'; } else if (u === 'gr') u = 'g';
+    else if (u === 'l' || u === 'lt') { n *= 1000; u = 'ml'; } else if (u === 'cl') { n *= 10; u = 'ml'; }
+    return Math.round(n) + u;
+  }
+  function ticketCodes(lines, cat) {
+    var out = [];
+    (lines || []).forEach(function (l) { var m = ticketProduct(l, cat); if (m) out.push(m); });
+    return out;
   }
   function ticketMatches(t, recs) {
     var out = [];
@@ -2125,7 +2236,18 @@ var AP = (function () {
      Le téléphone vérifie lui-même, toutes les 30 min environ, les rappels publiés depuis la dernière
      synchronisation. L'application lui confie seulement ce qu'il faut pour comparer : codes-barres suivis,
      enseignes et catégories suivies. Rien ne quitte le téléphone (une requête anonyme à RappelConso). */
-  function veilleConfig(prefs, products, history, sync, latest, stock) {
+  // 1.19.0 : codes-barres probables des tickets encore surveillés (catalogue Open Food Facts) : [[code, produit]].
+  function ticketCodeList(tickets, prefs) {
+    if (prefs && prefs.alertTickets === false) return [];
+    var out = [], seen = {};
+    activeTickets(tickets).forEach(function (t) {
+      (t.codes || []).forEach(function (c) {
+        (c.codes || []).forEach(function (k) { var z = stripZ(k); if (z && !seen[z]) { seen[z] = 1; out.push([z, c.name || c.line || '']); } });
+      });
+    });
+    return out.slice(0, 400);
+  }
+  function veilleConfig(prefs, products, history, sync, latest, stock, tickets, shared) {
     prefs = prefs || {};
     products = watchedList(products, stock);
     // 1.22.0 : à qui est un produit (code-barres ou nom) quand il n'est pas à moi, pour le titre de la notification.
@@ -2163,7 +2285,10 @@ var AP = (function () {
       brands: ENSEIGNES.map(function (e) { return [e[0], e[1], e[2].source]; }),
       since: (sync && sync.last) || '',
       // Fiches déjà vues par l'application : jamais annoncées une seconde fois par la veille.
-      seen: (latest || []).map(function (r) { return String(r.id); }).slice(0, 200)
+      seen: (latest || []).map(function (r) { return String(r.id); }).slice(0, 200),
+      // 1.19.0 : tickets (codes probables) et alertes Europe / hors UE déjà vues par l'application.
+      tickets: off ? [] : ticketCodeList(tickets, prefs),
+      shared: (shared || []).map(String).slice(-1600)
     };
   }
 
@@ -2465,6 +2590,12 @@ var AP = (function () {
       return next();
     });
   }
+  // Sources dont le dernier relevé réussi a plus de 48 h (le fichier, lui, est reconstruit deux fois par jour) : [{ nom, at }].
+  function lateSources(data, now) {
+    var src = (data && data.sources) || {}, lim = (now || Date.now()) - 48 * 3600000;
+    return Object.keys(src).filter(function (k) { var d = Date.parse(src[k].at || ''); return d && d < lim; })
+      .map(function (k) { return { nom: src[k].autorite || src[k].nom || k, at: src[k].at }; });
+  }
   function loadEurope(force) { return loadShared('europe', [EU_DATA_URL, EU_FILE], 'alerts', force, 'Liste européenne'); }
 
   function euRoute(id) { return 'eu-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
@@ -2585,6 +2716,9 @@ var AP = (function () {
      ailleurs n'est pas forcément vendu en France. Suisse, Belgique et OCDE : liens vers leurs sites (data.liens). */
   var MONDE_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/monde/alertes.json';
   var MONDE_FILE = 'monde/alertes.json';
+  // Catalogue Open Food Facts (1.19.0) : même branche « donnees », fichier compressé (gzip), rafraîchi chaque semaine.
+  var OFF_DATA_URL = 'https://raw.githubusercontent.com/sairus95/alerte-panier/donnees/off/catalogue-fr.tsv.gz';
+  var OFF_FILE = 'off/catalogue-fr.tsv.gz';
   var PAYS = { CA: 'Canada', US: 'États-Unis', GB: 'Royaume-Uni', AU: 'Australie', NZ: 'Nouvelle-Zélande', CH: 'Suisse', BE: 'Belgique' };
   function loadMonde(force) { return loadShared('monde', [MONDE_DATA_URL, MONDE_FILE], 'alerts', force, 'Liste des rappels hors UE'); }
   function mondeRoute(id) { return 'monde-' + String(id).replace(/[^A-Za-z0-9]/g, '-'); }
@@ -2867,7 +3001,7 @@ var AP = (function () {
   }
 
   return {
-    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope, sharedFresh: sharedFresh,
+    EU_DATA_URL: EU_DATA_URL, EU_FILE: EU_FILE, loadEurope: loadEurope, lateSources: lateSources, sharedFresh: sharedFresh,
     barcodeDigits: barcodeDigits, barcodeModules: barcodeModules, barcodeSvg: barcodeSvg, barcodeText: barcodeText,
     MONDE_DATA_URL: MONDE_DATA_URL, MONDE_FILE: MONDE_FILE, PAYS: PAYS, loadMonde: loadMonde, mondeRoute: mondeRoute, mondeFilter: mondeFilter,
     mondeByCode: mondeByCode, mondePays: mondePays, mondeProductHits: mondeProductHits,
@@ -2884,7 +3018,8 @@ var AP = (function () {
     lookupOnline: lookupOnline, downloadIndex: downloadIndex, lookupIndex: lookupIndex,
     checkNew: checkNew, reasons: reasons, getJSON: getJSON,
     TICKET_DAYS: TICKET_DAYS, TICKET_BEFORE: TICKET_BEFORE, ticketParse: ticketParse, ticketTokens: ticketTokens,
-    ticketMatch: ticketMatch, ticketMatches: ticketMatches, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
+    ticketMatch: ticketMatch, ticketMatches: ticketMatches, ticketCodeList: ticketCodeList, parseCatalogue: parseCatalogue, catalogueName: catalogueName,
+    catalogueProduct: catalogueProduct, ticketProduct: ticketProduct, ticketCodes: ticketCodes, OFF_DATA_URL: OFF_DATA_URL, OFF_FILE: OFF_FILE, activeTickets: activeTickets, ticketUntil: ticketUntil, isoDay: isoDay,
     findDates: findDates, lotNorm: lotNorm, lotEntries: lotEntries, lotCheck: lotCheck, lotRead: lotRead, fmtLotDate: fmtLotDate,
     overpassQuery: overpassQuery, parseStores: parseStores, distance: distance, scanBox: scanBox, scanRegionFor: scanRegionFor,
     MAX_CARDS: MAX_CARDS, CARD_FORMATS: CARD_FORMATS, CARD_COLORS: CARD_COLORS, cardFormatOf: cardFormatOf, cardFormatGuess: cardFormatGuess,

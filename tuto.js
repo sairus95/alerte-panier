@@ -58,7 +58,7 @@ var Tuto = (function () {
     { id: 'alertes', t: 'Alertes et widgets', i: 'bell', h: 'Soyez prévenu, même application fermée', go: ['Régler mes alertes', 'reglages'],
       m: () => '<div class="alert">' + ico('alert') + '<div><b>Un de vos produits est rappelé</b><span>Fromage frais aux herbes</span></div></div>',
       p: [['Activez les notifications', 'dans Réglages, puis choisissez ce qui vous intéresse : produits, tickets, magasins, catégories, foyer.'],
-        ['Application fermée,', 'le téléphone vérifie environ toutes les 30 minutes (Android). Les tickets et l’Europe sont vérifiés à l’ouverture.'],
+        ['Application fermée,', 'le téléphone vérifie environ toutes les 30 minutes (Android). Vos produits et vos tickets sont aussi comparés aux alertes d’Europe et du monde.'],
         ['Widgets et raccourcis (Android) :', 'scannez un ticket depuis l’écran d’accueil ou par un appui long sur l’icône.']] },
     { id: 'rappele', t: 'Mon produit est rappelé', i: 'alert', h: 'Un rappel vous concerne ? On vous guide',
       m: () => card('Fromage frais aux herbes', 'Lot L2411A', badge('red', 'Rappel en cours')) + '<div class="tu-btns"><span class="btn red sm">Vérifier mon lot</span><span class="btn ghost sm">Partager</span></div>',

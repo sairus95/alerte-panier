@@ -22,7 +22,7 @@
     tickets: [], tkCur: null, tkBusy: false, stock: [], learn: {}, tkRead: null, regOn: false,
     lotGtin: '', lotFocus: false, lotBusy: false, lastLot: null, ocrSink: null,
     zone: 'fr', eu: null, euAt: 0, euErr: false, euById: new Map(), euCat: '', euShown: 50,
-    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc'
+    monde: null, mondeAt: 0, mondeErr: false, mondeById: new Map(), mondePays: '', mondeShown: 50, euPays: '', euPaysMode: 'nc', offcat: null, offcatAt: 0
   };
 
   /* ---------- Outils ---------- */
@@ -98,6 +98,7 @@
     window.addEventListener('offline', () => { if (S.mode === 'live') { setNet('offline'); toast('Connexion perdue : données enregistrées affichées.'); } });
     registerSW();
     if (S.mode === 'live' || S.mode === 'offline') { loadEU(false); loadMonde(false); }
+    loadCatalogue(false);
     if (window.Approche) Approche.init({
       prefs: () => S.prefs, save: saveP, latest: liveLatest, toast, banner,
       chooseStore: (s) => { S.prefs.store = { name: s.name, key: s.key, addr: s.addr || '' }; storesChanged(); },
@@ -757,12 +758,18 @@
     try { setEU(await AP.loadEurope(force)); }
     catch (e) { S.euErr = true; if (S.zone === 'eu') renderEU(); }
   }
+  // 1.19.0 : produits reconnus sur les tickets surveillés, comparés aussi aux listes Europe et hors UE.
+  function ticketCodeProducts() { return AP.ticketCodeList(S.tickets, S.prefs).map((x) => {
+    const t = S.tickets.find((k) => (k.codes || []).some((c) => (c.codes || []).some((z) => AP.stripZ(z) === x[0])));
+    return { code: x[0], name: x[1], who: (t && t.who) || '' }; // ticket d'un proche : l'alerte dit pour qui
+  }); }
   async function setEU(c) {
     S.eu = c.data; S.euAt = c.at; S.euErr = false;
     S.euById = new Map(S.eu.alerts.map((a) => [AP.euRoute(a.id), a]));
     // Un produit suivi signalé dans l'UE : alerte, une seule fois par alerte.
     const done = new Set((await kv.get('euAlerted')) || []);
-    const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.euProductHits(S.eu, AP.watchedList(S.products, S.stock).concat(AP.recentScans(S.history, S.prefs)).filter((p) => AP.stripZ(p.code)), done), S.prefs, AP.watchedList(S.products, S.stock), []);
+    const mineAll = AP.watchedList(S.products, S.stock).concat(ticketCodeProducts());
+    const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.euProductHits(S.eu, mineAll.concat(AP.recentScans(S.history, S.prefs)).filter((p) => AP.stripZ(p.code)), done), S.prefs, mineAll, []);
     if (hits.length) {
       kv.set('euAlerted', Array.from(done).slice(-800));
       S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -808,7 +815,9 @@
     const busy = zone === 'eu' ? S.euBusy : S.mondeBusy;
     const g = generated ? new Date(generated) : null;
     const when = g && !isNaN(g) ? g.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-    return '<p class="databar fine">' + (when ? 'Données du ' + esc(when) : 'Données enregistrées') +
+    // Source en retard : données gardées, mais on le dit (1.25.0).
+    const late = AP.lateSources(zone === 'eu' ? S.eu : S.monde);
+    return (late.length ? '<p class="fine late">En retard : ' + late.map((x) => esc(x.nom) + ' (relevé du ' + esc(fmtDate(x.at)) + ')').join(', ') + '. Les rappels plus récents peuvent manquer.</p>' : '') + '<p class="databar fine">' + (when ? 'Données du ' + esc(when) : 'Données enregistrées') +
       ' · <button class="linkbtn" type="button" data-reload="' + zone + '"' + (busy ? ' disabled' : '') + '>' + (busy ? 'Actualisation…' : 'Actualiser') + '</button></p>';
   }
   async function reloadZone(zone) {
@@ -893,7 +902,8 @@
       S.monde = c.data; S.mondeAt = c.at; S.mondeErr = false;
       S.mondeById = new Map(S.monde.alerts.map((a) => [AP.mondeRoute(a.id), a]));
       const done = new Set((await kv.get('mondeAlerted')) || []);
-      const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.mondeProductHits(S.monde, AP.watchedList(S.products, S.stock).filter((p) => AP.stripZ(p.code)), done), S.prefs, AP.watchedList(S.products, S.stock), []);
+      const mineAll = AP.watchedList(S.products, S.stock).concat(ticketCodeProducts());
+      const hits = S.prefs.alertProducts === false ? [] : AP.tagOwners(AP.mondeProductHits(S.monde, mineAll.concat(AP.recentScans(S.history, S.prefs)).filter((p) => AP.stripZ(p.code)), done), S.prefs, mineAll, []);
       if (hits.length) {
         kv.set('mondeAlerted', Array.from(done).slice(-800));
         S.alerts = hits.concat(S.alerts).slice(0, 60); kv.set('alerts', S.alerts);
@@ -921,9 +931,9 @@
   function renderMonde() {
     const box = $('#list');
     const links = (S.monde && S.monde.liens) || [];
-    const linksHtml = '<div class="callout"><b>Autres pays</b>La Suisse, la Belgique, le portail mondial de l’OCDE et, pour les produits non alimentaires, l’Australie (ACCC) ne permettent pas à Alerte Panier de reprendre leurs rappels : consultez leurs sites. ' +
+    const linksHtml = '<details class="more"><summary>Autres pays : sites officiels</summary><p class="fine">Ces autorités ne permettent pas à Alerte Panier de reprendre automatiquement leurs rappels. Consultez leurs sites :</p><ul class="links">' +
       (links.length ? links : [{ nom: 'Suisse', autorite: 'Recallswiss', u: 'https://www.recallswiss.admin.ch/' }, { nom: 'Belgique', autorite: 'AFSCA', u: 'https://favv-afsca.be/fr/produits' }, { nom: 'Australie (produits non alimentaires)', autorite: 'ACCC — Product Safety Australia', u: 'https://www.productsafety.gov.au/recalls' }, { nom: 'Monde', autorite: 'OCDE GlobalRecalls', u: 'https://globalrecalls.oecd.org/' }])
-        .map((l) => '<a href="' + esc(safeUrl(l.u) || '#') + '" target="_blank" rel="noopener">' + esc(l.nom + ' — ' + l.autorite) + '</a>').join(' · ') + '</div>';
+        .map((l) => '<li><a href="' + esc(safeUrl(l.u) || '#') + '" target="_blank" rel="noopener">' + esc(l.nom + ' — ' + l.autorite) + '</a></li>').join('') + '</ul></details>';
     if (!S.monde) {
       box.innerHTML = (S.mondeErr ? '<p class="empty">Rappels hors UE indisponibles pour le moment. Vérifiez la connexion et réessayez.</p>' : '<div class="skel"></div><div class="skel"></div>') + linksHtml;
       $('#more').hidden = true; return;
@@ -933,10 +943,10 @@
     box.innerHTML = '<p class="muted eu-head">' + (filt ? items.length.toLocaleString('fr-FR') + ' résultat' + (items.length > 1 ? 's' : '') +
       (S.q ? ' pour « ' + esc(S.q) + ' »' : '') + (S.mondePays ? ' · ' + esc(AP.PAYS[S.mondePays] || S.mondePays) : '') + ' sur ' : 'Hors Union européenne, 12 derniers mois : ') +
       total.toLocaleString('fr-FR') + ' rappel' + (total > 1 ? 's' : '') + ' officiel' + (total > 1 ? 's' : '') + ' (' + (AP.mondePays(S.monde).map((p) => p[1]).join(', ') || 'Canada, États-Unis, Royaume-Uni') + '). ' +
-      'Un produit rappelé à l’étranger n’est pas forcément vendu en France.' + (old.length ? ' Données de la veille pour : ' + esc(old.join(', ')) + '.' : '') + '</p>' +
-      dataBar('monde', S.monde.generated, S.mondeAt) +
+      'Un produit rappelé à l’étranger n’est pas forcément vendu en France.' + (old.length && !AP.lateSources(S.monde).length ? ' Données de la veille pour : ' + esc(old.join(', ')) + '.' : '') + '</p>' +
+      dataBar('monde', S.monde.generated, S.mondeAt) + linksHtml +
       (items.length ? items.slice(0, S.mondeShown).map(mondeCard).join('') : '<p class="empty">Aucun rappel ne correspond à cette recherche.</p>') +
-      (items.length <= S.mondeShown ? linksHtml : '');
+      '';
     $('#more').hidden = items.length <= S.mondeShown;
   }
   function detailMonde(a) {
@@ -1274,28 +1284,68 @@
       ' à « ' + esc(label) + ' ». Ce n’est pas une certitude : comparez le produit, la marque, le lot et la date avec la fiche.</p>' +
       found.map((x) => card(x.r, AP.storeKeys(S.prefs))).join('');
   }
+  /* ---------- Catalogue Open Food Facts (1.19.0) ----------
+     Produits vendus en France les plus scannés (branche « donnees », gzip, rafraîchi chaque semaine, ODbL).
+     Gardé 7 jours sur le téléphone, retéléchargé après une mise à jour de l'application ; copie dans l'APK. */
+  async function gunzipText(buf) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('décompression indisponible');
+    const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(st).text();
+  }
+  async function loadCatalogue(force) {
+    if (S.offcatBusy) return S.offcat;
+    S.offcatBusy = true;
+    try {
+      const c = await kv.get('offcat');
+      const ver = (window.LOTCHECK_VERSION && window.LOTCHECK_VERSION.version) || '';
+      if (c && c.text && !S.offcat) { S.offcat = AP.parseCatalogue(c.text); S.offcatAt = c.at; }
+      if (!force && c && c.text && Date.now() - c.at < 7 * 86400000 && c.app === ver) return S.offcat;
+      for (const u of (S.mode === 'live' ? [AP.OFF_DATA_URL, AP.OFF_FILE] : [AP.OFF_FILE])) {
+        try {
+          if (u === AP.OFF_FILE && c && c.text && c.app === ver) break; // copie embarquée : pas plus récente que la nôtre
+          const r = await fetch(u, { cache: 'no-store' });
+          if (!r.ok) continue;
+          const text = await gunzipText(await r.arrayBuffer());
+          const cat = AP.parseCatalogue(text);
+          if (cat.count < 1000) continue;
+          S.offcat = cat; S.offcatAt = Date.now();
+          await kv.set('offcat', { at: S.offcatAt, app: ver, text });
+          break;
+        } catch (e) { /* source suivante */ }
+      }
+    } catch (e) { /* catalogue facultatif */ }
+    finally { S.offcatBusy = false; }
+    return S.offcat;
+  }
   function nameOf(code) {
     const k = AP.stripZ(code);
     const p = S.products.find((x) => AP.stripZ(x.code) === k) || S.history.find((x) => AP.stripZ(x.code) === k);
     return p && p.name ? p.name : '';
   }
   async function fetchName(code) {
-    if (S.mode !== 'live' || nameOf(code)) return nameOf(code);
+    if (nameOf(code)) return nameOf(code);
+    // Catalogue Open Food Facts enregistré : nom immédiat, même sans connexion.
+    const local = AP.catalogueName(S.offcat, code);
+    if (local) { saveName(code, local); return local; }
+    if (S.mode !== 'live') return '';
     try {
       const j = await AP.getJSON('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json?fields=product_name,product_name_fr,brands', 8000);
       const p = j && j.product; if (!p) return;
       const name = [p.product_name_fr || p.product_name, (p.brands || '').split(',')[0]].filter(Boolean).join(' – ');
       if (!name) return '';
-      const k = AP.stripZ(code);
-      S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
-      S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
-      kv.set('history', S.history); kv.set('products', S.products);
-      const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
-      $$('[data-q="ajout"][data-code="' + code + '"]').forEach((b) => { b.dataset.name = name; });
-      renderProducts();
-      veilleSync();
+      saveName(code, name);
       return name;
     } catch (e) { return ''; /* nom facultatif */ }
+  }
+  function saveName(code, name) {
+    const k = AP.stripZ(code);
+    S.history.forEach((h) => { if (AP.stripZ(h.code) === k) h.name = name; });
+    S.products.forEach((h) => { if (AP.stripZ(h.code) === k && !h.name) h.name = name; });
+    kv.set('history', S.history); kv.set('products', S.products);
+    const n = $('#resName'); if (n && $('#code').value === code) n.textContent = name;
+    $$('[data-q="ajout"][data-code="' + code + '"]').forEach((b) => { b.dataset.name = name; });
+    renderProducts();
+    veilleSync();
   }
 
   /* ---------- Ticket de caisse ---------- */
@@ -1494,11 +1544,15 @@
     if (prev && prev.stocked) t.stocked = prev.stocked;
     S.tkCur = t.id;
     box.innerHTML = '<div class="skel"></div>';
+    // 1.19.0 : code-barres probable de chaque ligne (catalogue Open Food Facts), comparé aux codes des fiches.
+    const cat = S.offcat || await loadCatalogue(false);
+    t.codes = cat ? AP.ticketCodes(lines, cat) : [];
     const got = await recallsSince(t.date);
     const hits = AP.ticketMatches(t, got.recs);
     t.hits = hits.map((h) => h.r.id); t.checked = Date.now();
     S.tickets = [t].concat(S.tickets.filter((x) => x.id !== t.id)).slice(0, 20);
     kv.set('tickets', S.tickets);
+    veilleSync(); // 1.19.0 : codes des produits reconnus confiés à la veille Android
     box.innerHTML = ticketResult(t, hits, got);
     renderTickets();
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1507,7 +1561,10 @@
     const keys = AP.storeKeys(S.prefs);
     const from = new Date((AP.isoDay(t.date) || new Date()).getTime() - AP.TICKET_BEFORE * 86400000);
     const summary = '<details class="tk-lines"><summary>' + t.lines.length + ' produit' + (t.lines.length > 1 ? 's' : '') + ' · ' +
-      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) + '</summary><ul>' + t.lines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></details>' +
+      esc(tkLabel(t.store)) + ' · achat du ' + esc(fmtDate(t.date)) +
+      (t.codes && t.codes.length ? ' · ' + t.codes.length + ' reconnu' + (t.codes.length > 1 ? 's' : '') : '') + '</summary><ul>' +
+      t.lines.map((l) => { const c = (t.codes || []).find((x) => x.line === l); return '<li>' + esc(l) + (c ? ' <span class="muted">→ ' + esc(c.name) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
+      (t.codes && t.codes.length ? '<p class="fine">Produits reconnus d’après le catalogue Open Food Facts (ODbL) : code-barres probable, comparé aux fiches de rappel.</p>' : '') + '</details>' +
       '<button class="btn ghost wide" type="button" data-q="ticket" data-qid="' + esc(t.id) + '">Ranger ces achats au frigo et au placard</button>';
     const watch = '<p class="tk-watch">Ticket surveillé jusqu’au ' + esc(fmtDate(isoLocal(AP.ticketUntil(t)))) +
       (S.prefs.alertTickets !== false ? ' : vous serez alerté si un nouveau rappel semble concerner ces achats.' : ' (alertes de tickets désactivées dans Réglages).') + '</p>';
@@ -1519,8 +1576,9 @@
     }
     return resBox('bad', 'i-alert', hits.length === 1 ? 'Un rappel pourrait concerner vos achats' : hits.length + ' rappels pourraient concerner vos achats',
       'Vérifiez le lot et la date limite sur l’emballage',
-      demo + part + '<p>Un ticket ne donne ni code-barres ni lot : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
-      hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b></p>' + card(h.r, keys) +
+      demo + part + '<p>Un ticket ne donne ni lot ni date limite (et le code-barres n’est qu’une déduction) : comparez chaque fiche avec le produit que vous avez chez vous.</p>' +
+      hits.map((h) => '<div class="tm" data-tm="' + esc(h.r.id) + '"><p class="tm-line">Sur votre ticket : <b>' + esc(h.line) + '</b>' +
+        (h.via === 'code' ? '<br><span class="muted">Produit probable : ' + esc(h.cname || '') + ' · code-barres ' + esc(h.code) + ', présent dans la fiche</span>' : '') + '</p>' + card(h.r, keys) +
         '<div class="tm-foot"><span class="badge ' + (h.level === 'forte' ? 'fill' : 'red') + '">Correspondance ' + h.level +
         (h.store === 2 ? ' · vendu chez ' + esc(tkLabel(t.store)) : '') + '</span>' +
         '<button class="btn sm primary" type="button" data-lot="' + esc(h.r.id) + '">Vérifier mon lot</button>' +
@@ -2217,7 +2275,8 @@
     veilleT = setTimeout(async () => {
       try {
         const sync = await kv.get('sync');
-        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items, S.stock));
+        const shared = ((await kv.get('euAlerted')) || []).concat((await kv.get('mondeAlerted')) || []);
+        S.veille = await VEILLE.configure(AP.veilleConfig(S.prefs, S.products, S.history, sync, S.latest && S.latest.items, S.stock, S.tickets, shared));
         renderVeille();
       } catch (e) { /* ancienne APK sans veille */ }
     }, 600);
@@ -2233,7 +2292,8 @@
     else if (v.notifications === false) t = 'Les notifications d’Alerte Panier sont bloquées dans les réglages Android.';
     else {
       t = 'Le téléphone vérifie les nouveaux rappels environ toutes les 30 minutes, même Alerte Panier fermé (Android peut espacer en économie d’énergie). ' +
-        'Il compare lui-même vos produits suivis, vos magasins habituels, vos enseignes et vos catégories : rien n’est envoyé.';
+        'Il compare lui-même vos produits suivis et scannés, les produits reconnus sur vos tickets, votre foyer, vos magasins habituels, vos enseignes et vos catégories aux rappels français, ' +
+        'et toutes les 6 heures vos codes-barres aux alertes européennes et hors UE : rien n’est envoyé.';
       if (v.lastRun) t += ' Dernière vérification : ' + fmtAgo(v.lastRun) + (v.error ? ' (échec : ' + v.error + ', nouvel essai plus tard)' : '') + '.';
     }
     $('#bgInfo').textContent = t;

@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.23 — 29 décembre 2026 (tutoriel de toutes les fonctions au démarrage, §6.16)*
 *Version 1.22 — 29 décembre 2026 (au quotidien : premier lancement guidé, frigo et placard, proches, tickets qui apprennent, région, §6.15)*
 *Version 1.21.1 — 22 décembre 2026 (filtres additionnés : catégories comparées sans majuscules, plusieurs magasins, 7 derniers jours, §6.3.5)*
 *Version 1.21 — 22 décembre 2026 (filtre par magasin dans la liste des rappels, §6.3.5)*
@@ -480,6 +481,17 @@ Demande de l'utilisateur du 29/12/2026, choisie dans l'analyse du même jour (`p
 5. **Ma région** (`prefs.dep`, adresse `#region`) : `AP.zoneRank` lit la zone de vente (départements, numéros, codes postaux, régions actuelles et anciennes). Pastille « Ma région » dans la rangée des magasins : près de chez vous, puis France entière ou zone non précisée, puis autres régions. **Rien n'est masqué** ; au moindre mot non compris, la fiche reste « zone non précisée ». S'additionne avec magasin, 7 jours, catégorie et recherche. Pas d'alerte propre à la région.
 6. **Tests** : `tests/quotidien.test.js` (15), `VeilleRulesTest.produitDUnProche`, essai dans Chromium (390 × 844).
 7. **Limites** : pas de synchronisation entre deux téléphones ; formes réelles de la zone de vente non relevées sur le vrai service ; Android peut décaler les notifications de dates ; à essayer sur un vrai téléphone.
+
+---
+
+### 6.16 Tutoriel ✅ (app 1.23.0)
+
+Demande de l'utilisateur du 29/12/2026 (« créer un tuto au démarrage de toutes les fonctionnalités »). Fichier **`tuto.js`**.
+
+1. **Neuf chapitres** : bienvenue, rappels, scanner, ticket, frigo et placard, foyer et proches, magasins et cartes, alertes et widgets, produit rappelé. Une image d'exemple, 3 ou 4 points, un lien « … maintenant » vers la fonction.
+2. **Au démarrage** : une seule fois (clé `tuto`), y compris après la mise à jour pour les utilisateurs actuels. « Passer » à tout moment, balayage ou boutons. Ensuite, configuration en 3 étapes (§6.15) si l'application est vide. Ouverture par une notification ou un widget : reporté au démarrage suivant.
+3. **Réglages → Tutoriel** : chaque chapitre, et « Refaire la configuration de départ ».
+4. **Règle** : toute nouvelle fonction visible est ajoutée au chapitre concerné. Tests : `tests/tuto.test.js`.
 
 ---
 

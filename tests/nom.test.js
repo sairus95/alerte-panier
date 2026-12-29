@@ -25,11 +25,11 @@ test('nom affiché : écran d’accueil, onglet, icône Android, widgets, instal
 });
 
 test('plus aucun « LotCheck » visible dans l’application', () => {
-  const visible = ['index.html', 'app.js', 'core.js', 'approche.js', 'quotidien.js', 'manifest.webmanifest',
+  const visible = ['index.html', 'app.js', 'core.js', 'approche.js', 'quotidien.js', 'tuto.js', 'manifest.webmanifest',
     'android/app/src/main/res/values/strings.xml', 'android/app/src/main/res/layout/widget_lotcheck.xml', 'android/app/src/main/res/layout/widget_ticket.xml'];
   visible.forEach((f) => assert.ok(!/\bLotCheck\b/.test(read(f)), f));
   // Élision française : « d’Alerte Panier », jamais « de Alerte Panier ».
-  ['index.html', 'app.js', 'approche.js', 'quotidien.js'].forEach((f) => assert.ok(!/\b(de|que) Alerte Panier/.test(read(f)), f));
+  ['index.html', 'app.js', 'approche.js', 'quotidien.js', 'tuto.js'].forEach((f) => assert.ok(!/\b(de|que) Alerte Panier/.test(read(f)), f));
 });
 
 test('noms techniques inchangés : mise à jour par-dessus et données gardées', () => {

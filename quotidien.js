@@ -338,6 +338,8 @@ var Quotidien = (function () {
     document.addEventListener('submit', submit);
     document.addEventListener('change', change);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#guide').hidden) closeGuide(); });
+    // Widget, raccourci ou notification : le guide laisse la place et reviendra au prochain démarrage.
+    window.addEventListener('hashchange', () => { if (!$('#guide').hidden && ['', 'rappels', 'reglages'].indexOf(location.hash.slice(1)) < 0) { $('#guide').hidden = true; document.body.style.overflow = ''; } });
     $('#guideNext').addEventListener('click', () => {
       if (step === 1 && $('#gName') && $('#gName').value.trim()) guideAdd(); // nom saisi sans toucher « Ajouter »
       if (step === 3) closeGuide(); else { step++; drawGuide(); }

@@ -444,3 +444,19 @@ button.ean .code{font-size:12px;letter-spacing:.06em;color:#000}
 .guide-go{display:flex;align-items:center;gap:14px;width:100%;margin:12px 0;padding:18px 16px;border:2px solid var(--ink);border-radius:14px;background:var(--card);color:var(--ink);text-align:left;cursor:pointer}
 .guide-go .ico{width:32px;height:32px;color:var(--red)}.guide-go b{display:block;font-size:18px}.guide-go small{color:var(--mute);font-size:14px}
 @media (prefers-reduced-motion:reduce){.guide-prog i{transition:none}}
+
+/* ---------- Tutoriel (1.23.0) ---------- */
+.tu-pic{display:grid;gap:8px;align-content:center;min-height:200px;margin:16px 0 0;padding:18px;border-radius:18px;background:var(--soft);overflow:hidden;pointer-events:none}
+.tu-pic .chips{padding:0;flex-wrap:wrap}.tu-pic .card,.tu-pic .alert,.tu-pic .badges{margin:0}
+.tu-pic .chip{min-height:0;padding:6px 12px}
+.tu-logo{display:grid;place-items:center}.tu-logo .ico{width:120px;height:120px;color:var(--red)}
+.tu-scan{position:relative;display:grid;place-items:center;height:110px;border-radius:14px;background:#0d0e10;color:#fff}.tu-scan .big{width:64px;height:64px}
+.tu-scan i{position:absolute;left:18%;right:18%;top:50%;height:2px;background:var(--red);box-shadow:0 0 10px 2px var(--red)}
+.tu-card{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:16px;border-radius:14px;background:#1d4f91;color:#fff}
+.tu-bars{width:120px;height:40px;border:6px solid #fff;border-radius:4px;background:repeating-linear-gradient(90deg,#000 0 2px,#fff 2px 5px,#000 5px 8px,#fff 8px 10px)}
+.tu-btns{display:flex;gap:8px}
+.tu-pts{margin:0;padding:0;list-style:none;display:grid;gap:12px}.tu-pts li{padding-left:16px;border-left:3px solid var(--yellow)}
+.tu-go{margin-top:12px;min-height:44px;text-decoration:underline;font-size:16px}
+.tu-row{display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:8px 0;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left;font-weight:600;cursor:pointer}
+.tu-row .ico{color:var(--red)}.tu-row:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+#sectTuto .btn{margin-top:14px}

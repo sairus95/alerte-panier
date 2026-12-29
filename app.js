@@ -77,7 +77,8 @@
       settingsChanged: () => { storesChanged(); renderFoyer(); renderProducts(); renderSettings(); Quotidien.render(); } });
     bind();
     route();
-    Quotidien.maybeGuide();
+    Tuto.init({ $, kv, toast, next: Quotidien.maybeGuide });
+    Tuto.start(); // tutoriel une fois, puis configuration de départ si l'application est vide
     renderStoreBar(); renderEnseignes(); renderHabituels(); renderAutoStore(); renderSettings(); renderProducts(); renderAlerts(); renderFoyer(); renderRisks(); renderDems(); initTicket(); bindCards(); renderCards(); renderStoreCard(); initErgo();
     if (S.latest && S.latest.items) { S.latest.items.forEach(reg); renderHero(); }
     crashCheck();
@@ -2649,7 +2650,7 @@
       if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) { e.preventDefault(); open(e.target.dataset.id); }
     });
     document.addEventListener('click', (e) => {
-      if (Quotidien.click(e) || ticketClick(e) || lotClick(e)) return;
+      if (Tuto.click(e) || Quotidien.click(e) || ticketClick(e) || lotClick(e)) return;
       const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;
       const d = t.dataset;

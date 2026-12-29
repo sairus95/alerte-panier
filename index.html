@@ -294,6 +294,14 @@
     <h1 id="t-reg" class="vt">Réglages</h1>
     <p class="lead">Touchez une rubrique pour l'ouvrir.</p>
 
+    <details class="sect" id="sectTuto">
+      <summary><svg class="ico"><use href="#i-list"/></svg><span><b>Tutoriel</b><small>Toutes les fonctions, chapitre par chapitre</small></span></summary>
+      <div class="sect-body">
+        <div id="tutoList"></div>
+        <button class="btn ghost wide" type="button" data-q="guide">Refaire la configuration de départ</button>
+      </div>
+    </details>
+
     <details class="sect" id="sectAlerts" open>
       <summary><svg class="ico"><use href="#i-bell"/></svg><span><b>Alertes</b><small id="sumAlerts"></small></span></summary>
       <div class="sect-body">
@@ -392,7 +400,6 @@
       </div>
     </details>
 
-    <button class="btn ghost wide" type="button" data-q="guide">Revoir le guide de démarrage</button>
     <button class="btn danger wide" id="wipe" type="button">Effacer toutes mes données</button>
   </section>
 </main>
@@ -418,6 +425,13 @@
   <div class="sheet-bg" data-close></div>
   <article class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></article>
 </div>
+<!-- Tutoriel (1.23.0) : toutes les fonctions, une fois au démarrage puis dans Réglages -->
+<div class="guide-full" id="tuto" role="dialog" aria-modal="true" aria-labelledby="tutoTitle" hidden>
+  <div class="guide-top"><span><b>Alerte Panier</b><small id="tutoStep" aria-live="polite"></small></span><button class="linkbtn" id="tutoSkip" type="button">Passer</button></div>
+  <div class="guide-prog" aria-hidden="true"><i id="tutoBar"></i></div>
+  <div class="guide-body" id="tutoBody"></div>
+  <div class="guide-foot"><button class="btn ghost" id="tutoBack" type="button">Retour</button><button class="btn primary" id="tutoNext" type="button">Suivant</button></div>
+</div>
 <!-- Premier lancement (1.22.0) : foyer, magasins, premier ticket ou produit -->
 <div class="guide-full" id="guide" role="dialog" aria-modal="true" aria-labelledby="guideTitle" hidden>
   <div class="guide-top"><span><b>Alerte Panier</b><small id="guideStep"></small></span><button class="linkbtn" id="guideLater" type="button">Plus tard</button></div>
@@ -433,6 +447,7 @@
 <script src="version.js"></script>
 <script src="core.js"></script>
 <script src="approche.js"></script>
+<script src="tuto.js"></script>
 <script src="quotidien.js"></script>
 <script src="app.js"></script>
 </body>

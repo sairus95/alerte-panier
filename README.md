@@ -13,6 +13,7 @@ C'est une application web installable (PWA) : pas de serveur, pas de compte, et 
 - **Vérifier un ticket de caisse** : la photo est lue sur le téléphone (OCR en français), les produits sont comparés aux rappels, puis surveillés pendant 90 jours. Depuis la 1.15.0, Alerte Panier recadre le ticket, retire les ombres, redresse le texte et comprend les libellés abrégés des grandes surfaces (« FRMG BLC », « CRF »).
 - **Liste des rappels** : recherche (marque, produit, numéro de lot) et filtres par catégorie, y compris les produits sans code-barres.
 - **Filtre par magasin** (1.21.0) : dans l'onglet **France**, une rangée « Magasin » (vos magasins ★ d'abord, puis les enseignes les plus citées, avec leur nombre de rappels en cours). Un toucher met les rappels de l'enseigne en tête ; la distribution large et tous les autres rappels suivent, **aucun n'est masqué**. Combinable avec la catégorie et la recherche ; « Tous » revient à la liste habituelle. Les magasins enregistrés ne changent pas. **1.21.1** : tous les filtres s'additionnent (plusieurs magasins, 7 derniers jours, catégorie, recherche en plusieurs mots) ; correction des catégories, publiées en minuscules par RappelConso, qui ne trouvaient rien une fois combinées, et des alertes par catégorie suivie, application ouverte.
+- **Tutoriel** (1.23.0) : toutes les fonctions en 9 chapitres courts, une fois au démarrage, puis dans Réglages → Tutoriel.
 - **Premier lancement guidé** (1.22.0) : 3 étapes, foyer, magasins et département, premier ticket ou produit. Facultatif, à revoir dans Réglages.
 - **Frigo et placard** (1.22.0, Mes produits) : dates limites tapées ou photographiées, ajout depuis un scan ou un ticket, notification avant la date (APK) et point du dimanche. Chaque produit rangé est comparé aux rappels, encore 90 jours après avoir été terminé.
 - **Veille pour un proche** (1.22.0) : produits et tickets d'un parent ou d'un étudiant ; l'alerte arrive sur votre téléphone (« Un produit de Maman est rappelé »), avec un message prêt à lui envoyer.
@@ -169,6 +170,7 @@ Réglage **Réglages → Alertes → « Vérifier aussi quand Alerte Panier est 
 | `styles.css` | Apparence (clair et sombre) |
 | `version.js` | Version et numéro de build (réécrit à la compilation) : mise à jour automatique |
 | `approche.js` | Alerte à l'approche d'un magasin : résumé des rappels par enseigne envoyé au téléphone, réglage (APK) |
+| `tuto.js` | Tutoriel : chapitres, ouverture au premier démarrage, liste dans Réglages |
 | `quotidien.js` | Au quotidien : premier lancement, frigo et placard, proches, région, corrections de tickets (règles dans `core.js`) |
 | `android/.../veille/` | Alertes application fermée : tâche périodique, comparaison sur le téléphone, notifications (APK) |
 | `core.js` | Données : API RappelConso (deux jeux), reconnaissance des champs, qualité des codes-barres, synchronisation et surveillance des produits suivis, liste européenne, enseignes, alertes, base hors ligne, tickets, vérification du lot, magasins, mise à jour. Partagé avec le service worker. |

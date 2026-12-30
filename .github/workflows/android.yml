@@ -6,6 +6,8 @@ name: APK Android
 on:
   push:
     branches: [main, 'v*']
+    # Rien de l'application ne change : pas d'APK, donc pas de mise à jour inutile proposée aux téléphones.
+    paths-ignore: ['scripts/controle-rappelconso.js', 'tests/**', 'docs/**', '**.md', '.github/**']
   workflow_dispatch:
 
 permissions:

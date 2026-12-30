@@ -542,6 +542,7 @@ Demande de l'utilisateur du 15/12/2026 (« Des alertes complètes même applicat
 Demande de l'utilisateur du 29/12/2026 (« Tu peux améliorer les sources des produits non consommables ? »).
 
 1. **Contrôle de RappelConso** (`scripts/controle-rappelconso.js`, job `controle` de `donnees.yml`, depuis `main` seulement) : avec les fonctions de `core.js`, vérifie les 13 champs utiles, la date de la dernière fiche (5 jours de silence au plus), l'export des rappels en cours, la colonne des codes-barres ; mesure la part de codes-barres et de zones de vente comprises. Échec = e-mail de GitHub, sans bloquer la publication.
+   Depuis le 30/12/2026, il détaille aussi les fiches sans code-barres lisible (cause, exemples, comparaison avec le second jeu, part par mois et par catégorie) et les zones de vente non comprises.
 2. **Second passage** à 13 h 41 UTC : rattrape un passage du matin raté ou retardé (28/12/2026 : prévu 5 h 23, publié 14 h 35).
 3. **Source en retard** : `sources[…].at` = dernier relevé réussi ; au-delà de 48 h, l'onglet Europe ou Monde le dit (`AP.lateSources`).
 4. **Sources étudiées le 29/12/2026, non intégrées** (liens officiels dans « Autres pays ») :

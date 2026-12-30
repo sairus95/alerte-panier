@@ -38,6 +38,16 @@ test('champ renommé, silence, export refusé, service en panne : dit clairement
   assert.match(down.errors.join(), /injoignable/);
 });
 
+test('fiche sans code-barres : la cause est nommée', () => {
+  const AP = C.loadAP(async () => { throw new Error('x'); }), w = (ident, gtins = []) => C.whyNoCode(AP, { ident, gtins });
+  assert.strictEqual(w('3017620422003$L1$$$', ['3017620422003']), '');
+  assert.strictEqual(w('$L1$dlc$2026-12-30$'), 'vide'); assert.strictEqual(w(''), 'vide');
+  assert.strictEqual(w('vrac$L1$$$'), 'texte');
+  assert.strictEqual(w('3017620422004$L1$$$'), 'clé fausse');
+  assert.strictEqual(w('12345$L1$$$'), 'longueur');
+  assert.strictEqual(w('$3017620422003$$$'), 'ailleurs'); assert.strictEqual(w('ean 3017620422003$L1$$$'), 'ailleurs');
+});
+
 test('contrôle lancé depuis main seulement, sans bloquer la publication ; deux passages par jour', () => {
   const y = read('.github/workflows/donnees.yml');
   assert.match(y, /controle:\n\s+if: github\.ref == 'refs\/heads\/main'/);

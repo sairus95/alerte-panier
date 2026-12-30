@@ -29,6 +29,24 @@ test('code article des étiquettes à prix ou poids variable', () => {
   assert.deepStrictEqual(plain(AP.variableMatches(recs, b).map((r) => r.id)), ['a']);
 });
 
+test('étiquette commençant par 02, fiche au prix à zéro (saint-nectaire 2026-12-0273)', () => {
+  const scan = ck('020751100433');
+  const r = R('sn', { ident: '0207511000000$43.3$date limite de consommation$2026-12-03$2027-01-16' });
+  assert.strictEqual(AP.variableKey(scan), '0207511');
+  assert.strictEqual(AP.variableKey('0207511000000'), '', 'un modèle n’est pas un code scanné');
+  assert.deepStrictEqual(plain(AP.recallArticles(r)), ['0207511']);
+  assert.deepStrictEqual(plain(AP.variableMatches([r, R('x', { ident: '0207512000000$1$$$' })], scan)).map((x) => x.id), ['sn']);
+  assert.strictEqual(AP.productHit(r, AP.watchSets([{ code: scan, name: 'Saint-nectaire' }], [], {}), []).why, 'variable');
+  assert.deepStrictEqual(plain(AP.recallArticles(R('l', { ident: '3017620400000$0207511000000$$$' }))), [], 'jamais un numéro de lot');
+  assert.deepStrictEqual(plain(AP.recallArticles(R('a', { ident: '01.12.2009 - 16.05.2019$$$$' }))), [], 'dates d’un véhicule');
+});
+
+test('scan sans résultat : la recherche par le nom est proposée', () => {
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  assert.match(app, /n’indiquent aucun code-barres/); assert.match(app, /data-find-name/);
+  assert.match(app, /await refreshLive\(\);[^\n]*\n\s*vrecs = AP\.variableMatches\(liveItems\(\), code\)/);
+});
+
 test('scans récents : 30 jours par défaut, réglable, 200 au plus, 30 toujours affichés', () => {
   const now = Date.now();
   assert.strictEqual(AP.scanDays({}), 30);

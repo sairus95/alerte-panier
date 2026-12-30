@@ -249,11 +249,23 @@ public final class VeilleRules {
         return (10 - sum % 10) % 10 == code.charAt(n - 1) - '0';
     }
 
-    /** Code article d'une étiquette à prix ou poids variable (EAN-13 commençant par 2), "" sinon. */
+    /** Code article d'une étiquette à prix ou poids variable (EAN-13 commençant par 2, ou 02 depuis la 1.25.1), "" sinon. */
     public static String variableKey(String code) {
+        String k = balance(code);
+        return !k.isEmpty() && validGTIN(k) ? k.substring(0, 7) : "";
+    }
+
+    static String balance(String code) {
         String k = stripZ(code);
-        if (k.length() != 13 || k.charAt(0) != '2' || !validGTIN(k) || k.substring(1, 7).matches("0+")) return "";
-        return k.substring(0, 7);
+        if (k.length() == 12) k = "0" + k;
+        if (k.length() != 13 || !(k.startsWith("2") || k.startsWith("02"))) return "";
+        return (k.charAt(0) == '0' ? k.substring(2, 7) : k.substring(1, 7)).matches("0+") ? "" : k;
+    }
+
+    /** Code article cité par une fiche : aussi un modèle au prix à zéro, sans clé juste (« 0207511000000 »). Comme articleKey() dans core.js. */
+    public static String articleKey(String code) {
+        String k = balance(code);
+        return !k.isEmpty() && (validGTIN(k) || k.startsWith("00000", 7)) ? k.substring(0, 7) : "";
     }
 
     private static final Pattern BROAD = Pattern.compile(
@@ -345,7 +357,7 @@ public final class VeilleRules {
         for (String g : r.gtins) if (c.scans.contains(stripZ(g))) return new Hit(r, SCAN, "");
         for (String g : r.gtins) { String n = c.tickets.get(stripZ(g)); if (n != null) return new Hit(r, TICKET, n); }
         if (!c.variables.isEmpty() && soldInShops(r, c)) {
-            for (String g : r.gtins) { String v = variableKey(g); if (!v.isEmpty() && c.variables.contains(v)) return new Hit(r, VARIABLE, ""); }
+            for (String g : r.gtins) { String v = articleKey(g); if (!v.isEmpty() && c.variables.contains(v)) return new Hit(r, VARIABLE, ""); }
         }
         for (Member m : c.foyer) for (Rule ru : m.rules) if (ru.test(r)) return new Hit(r, FOYER, m.name);
         Name best = null;

@@ -209,6 +209,12 @@ public class VeilleRulesTest {
         assertEquals("", VeilleRules.variableKey("3017620422003"));
         assertEquals("", VeilleRules.variableKey("2123456000002")); // clé fausse
         assertEquals("", VeilleRules.variableKey("2000000012346")); // code article tout à zéro
+        // 1.25.1 : préfixe 02 ; la fiche cite un modèle au prix à zéro, sans clé juste.
+        assertEquals("0207511", VeilleRules.variableKey("0207511004330"));
+        assertEquals("", VeilleRules.variableKey("0207511000000"));
+        assertEquals("0207511", VeilleRules.articleKey("0207511000000"));
+        assertEquals("", VeilleRules.articleKey("3017620400000"));
+        assertEquals("", VeilleRules.articleKey("0200000000000"));
         assertTrue(VeilleRules.validGTIN("3017620422003"));
         assertTrue(VeilleRules.isBroad(""));
         assertTrue(VeilleRules.isBroad("Tous distributeurs"));

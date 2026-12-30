@@ -1219,9 +1219,14 @@
     if (!recs.length && AP.variableKey(code)) {
       try {
         if (S.mode === 'demo') vrecs = AP.variableMatches(S.demo, code);
-        else if (how === 'live' && S.schema) vrecs = await AP.lookupVariable(S.schema, code);
+        else if (how === 'live' && S.schema) {
+          await refreshLive(); // les fiches au prix à zéro ne sont pas dans le jeu des codes-barres : rappels en cours (1.25.1)
+          vrecs = AP.variableMatches(liveItems(), code);
+          const ids = new Set(vrecs.map((r) => r.id));
+          vrecs = vrecs.concat((await AP.lookupVariable(S.schema, code)).filter((r) => !ids.has(r.id)));
+        }
         else if (S.index) vrecs = AP.lookupIndexVariable(S.index, code);
-      } catch (e) { if (S.index) vrecs = AP.lookupIndexVariable(S.index, code); }
+      } catch (e) { if (S.index && !vrecs.length) vrecs = AP.lookupIndexVariable(S.index, code); }
       vrecs.forEach((r) => { if (!r.partial) reg(r); });
     }
     const varBlock = vrecs.length ? '<h3 class="h2">Même code article : rappel possible</h3>' +
@@ -1262,11 +1267,20 @@
     } else {
       const when = how === 'index' ? 'dans la base hors ligne du ' + new Date(S.index.at).toLocaleDateString('fr-FR') : 'à ' + fmtTime(Date.now());
       box.innerHTML = resBox('none', 'i-check', 'Aucun rappel officiel connu', 'Code <span class="code">' + esc(code) + '</span> · vérifié ' + esc(when),
-        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + (S.monde ? ', ni aucun rappel récent hors de l’Union européenne (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' + warn + '<div id="resNames"></div>' + followBtn(code));
+        name + '<p>Aucune fiche RappelConso ne correspond à ce code-barres' + (S.eu ? ', ni aucune alerte européenne des 12 derniers mois' : '') + (S.monde ? ', ni aucun rappel récent hors de l’Union européenne (Canada, États-Unis, Royaume-Uni, Australie, Nouvelle-Zélande)' : '') + '. Cela ne garantit pas que le produit est sans danger.</p>' +
+        '<p class="callout"><b>Vérifiez aussi par le nom</b>Beaucoup de fiches officielles n’indiquent aucun code-barres. <button class="linkbtn" type="button" data-find-name="' + esc(code) + '">Chercher dans les rappels</button></p>' + warn + '<div id="resNames"></div>' + followBtn(code));
     }
     box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // Rappels sans code-barres au nom proche : seulement si aucune fiche ne porte ce code.
     fetchName(code).then((nm) => { if (!recs.length) nameHints(code, nm); });
+  }
+  // Recherche par la marque (sinon le premier mot utile du nom), l'utilisateur affine : mieux vaut trop de fiches que pas assez.
+  function findByName(code) {
+    const n = nameOf(code), parts = n.split(' – '), q = (parts[1] || '').split(',')[0].trim() || parts[0].split(' ').filter((w) => w.length > 3)[0] || '';
+    clearFilters(); S.q = q; $('#q').value = q; $('#qClear').hidden = !q;
+    location.hash = 'rappels'; renderMag();
+    if (S.zone !== 'fr') setZone('fr'); else loadList(true);
+    if (!q) { setTimeout(() => $('#q').focus(), 300); toast('Écrivez la marque ou le nom du produit.'); }
   }
   async function nameHints(code, label) {
     const box = $('#resNames');
@@ -2728,6 +2742,8 @@
       if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('card')) { e.preventDefault(); open(e.target.dataset.id); }
     });
     document.addEventListener('click', (e) => {
+      const fn = e.target.closest('[data-find-name]');
+      if (fn) { findByName(fn.dataset.findName); return; }
       if (Tuto.click(e) || Quotidien.click(e) || ticketClick(e) || lotClick(e)) return;
       const t = e.target.closest('[data-ean],[data-zone],[data-mag],[data-eucat],[data-pays],[data-id],[data-cat],[data-follow-cat],[data-alert],[data-close],[data-follow-r],[data-share],[data-follow-code],[data-check],[data-del],[data-name-del],[data-store],[data-hab],[data-habdel],[data-ens],[data-ens-all],[data-try],[data-allerg],[data-intol],[data-prof-edit],[data-prof-del],[data-risque],[data-dem],[data-dem-open],[data-week-off],[data-clear],[data-reload],[data-eupays],[data-eupays-mode],#heroWeek,#readAll,#unstore');
       if (!t) return;

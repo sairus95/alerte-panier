@@ -1,5 +1,6 @@
 # Spécification technique — Application de rappel de produits
 
+*Version 1.25.1 — 30 décembre 2026 (produits pesés en « 02 », recherche par le nom après un scan sans résultat, §6.21)*
 *Version 1.25 — 29 décembre 2026 (sources : collecte renforcée, catalogue Open Food Facts, alertes complètes application fermée, contrôle quotidien de RappelConso, §6.18 à §6.20)*
 *Version 1.24 — 29 décembre 2026 (membres du foyer : intolérances, ingrédients libres, modification ; « œufs » reconnu, §6.17)*
 *Version 1.23 — 29 décembre 2026 (tutoriel de toutes les fonctions au démarrage, §6.16)*
@@ -553,6 +554,15 @@ Demande de l'utilisateur du 29/12/2026 (« Tu peux améliorer les sources des pr
 | États-Unis, USDA FSIS (viandes) | API officielle, mais refus signalé des programmes (Akamai) |
 | Allemagne, lebensmittelwarnung.de | Pas d'API ; reprise seulement intégrale et sans mélange avec d'autres sources |
 | Luxembourg, ALVA ; Irlande, FSAI | Pas de jeu de données ni de licence de réutilisation trouvés pour les rappels |
+
+---
+
+### 6.21 Fiches sans code-barres ✅ (app 1.25.1)
+
+1. **Mesure du 30/12/2026** (contrôle quotidien, vrai service) : 71 des 100 dernières fiches sans code-barres lisible. 39 vides, une trentaine de véhicules (dates de fabrication à la place du code), 2 numéros factices ou de balance, 2 numéros de lot. Le second jeu officiel n'a de code pour **aucune** de ces 71 fiches : **ce n'est pas un défaut de lecture**. Rappels en cours : 46 % des fiches d'alimentation ont un code.
+2. **Conséquence** : le scan seul ne suffit pas. Après « Aucun rappel officiel connu », l'application propose « Chercher dans les rappels » par la marque ou le nom (`findByName`).
+3. **Produits pesés en « 02 »** : `AP.variableKey` lit aussi ce préfixe ; `AP.recallArticles` lit l'article d'une fiche dont le code est un modèle au prix à zéro sans clé juste (« 0207511000000 »). Au scan : rappels en cours, puis jeu des codes-barres. Même règle application fermée (`VeilleRules.articleKey`). Toujours « rappel possible ».
+4. **Tests** : `tests/detection.test.js`, `VeilleRulesTest`. Limite : hors ligne, la base des codes-barres ne contient pas ces modèles.
 
 ---
 

@@ -45,6 +45,8 @@ test('fiche sans code-barres : la cause est nommée', () => {
   assert.strictEqual(w('vrac$L1$$$'), 'texte');
   assert.strictEqual(w('3017620422004$L1$$$'), 'clé fausse');
   assert.strictEqual(w('12345$L1$$$'), 'longueur');
+  assert.strictEqual(w('0207511000000$43.3$$$'), 'article pesé');
+  assert.strictEqual(w('01.12.2009 - 16.05.2019$$$$'), 'dates');
   assert.strictEqual(w('$3017620422003$$$'), 'ailleurs'); assert.strictEqual(w('ean 3017620422003$L1$$$'), 'ailleurs');
 });
 

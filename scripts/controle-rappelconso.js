@@ -30,6 +30,8 @@ function whyNoCode(AP, r) {
   if ((rest.match(/\b\d{12,14}\b/g) || []).some((c) => AP.gtinKind(c) !== 'invalide')) return 'ailleurs';
   const first = segs.map((s) => s.split('$')[0].trim()).filter(Boolean);
   if (!first.length) return 'vide';
+  if (first.some((x) => AP.recallArticles({ ident: x }).length)) return 'article pesé';
+  if (first.every((x) => /\d{2}\.(\d{2}\.)?\d{4}/.test(x))) return 'dates'; // véhicules : période de fabrication
   const nums = first.filter((x) => /^[\d\s.-]+$/.test(x)).map((x) => x.replace(/\D/g, ''));
   if (!nums.length) return /\d{8,14}/.test(first.join(' ')) ? 'ailleurs' : 'texte';
   return nums.some((x) => x.length === 8 || (x.length >= 12 && x.length <= 14)) ? 'clé fausse' : 'longueur';
@@ -79,7 +81,8 @@ async function check(AP, now) {
     const pct = (f) => Math.round(100 * recs.filter(f).length / recs.length);
     const codes = pct((r) => r.gtins.length), zones = pct((r) => AP.zoneParse(r.zone).deps.length || /france|national/.test(AP.norm(r.zone)));
     notes.push('Sur 100 fiches : ' + codes + ' % avec code-barres, ' + zones + ' % de zones de vente comprises.');
-    if (codes < 30) warnings.push('Seulement ' + codes + ' % des fiches ont un code-barres lisible (environ 65 % d’habitude) : format à vérifier.');
+    // 30/12/2026 : 29 %, faute de codes sur les fiches (vérifié avec le second jeu). Alerte seulement si la lecture casse.
+    if (codes < 10) warnings.push('Seulement ' + codes + ' % des fiches ont un code-barres lisible (29 % le 30/12/2026) : format à vérifier.');
   } else if (!errors.length) errors.push('Liste vide.');
   try {
     const l = await AP.fetchLive(s, now);

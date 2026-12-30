@@ -556,7 +556,7 @@ var AP = (function () {
       var f = cs && cs.map.gtin;
       if (!f) return [];
       var t = cs.types[f];
-      var where = t === 'int' || t === 'double' ? f + '>=' + v + '000000 and ' + f + '<=' + v + '999999' : 'startswith(' + f + ',' + q(v) + ')';
+      var where = t === 'int' || t === 'double' ? f + '>=' + stripZ(v) + '000000 and ' + f + '<=' + stripZ(v) + '999999' : 'startswith(' + f + ',' + q(v) + ')';
       return query(cs, { where: where, limit: 50 }).then(function (j) {
         return variableMatches(dedupe((j.results || []).map(function (r) { return toRecall(r, cs); })), code);
       });
@@ -566,7 +566,7 @@ var AP = (function () {
     var v = variableKey(code), out = [], seen = {};
     if (!v || !index || !index.map) return out;
     Object.keys(index.map).forEach(function (k) {
-      if (k.length !== 13 || k.slice(0, 7) !== v || variableKey(k) !== v) return;
+      if (articleKey(k) !== v) return;
       index.map[k].forEach(function (x) {
         if (seen[x[0]]) return;
         seen[x[0]] = 1;
@@ -1163,13 +1163,34 @@ var AP = (function () {
 
   // Code article d'une étiquette à prix ou poids variable, '' sinon. Code article tout à zéro : ignoré (code factice).
   function variableKey(code) {
+    var k = balance(code);
+    return k && validGTIN(k) ? k.slice(0, 7) : '';
+  }
+  // Étiquette de balance remise à 13 chiffres (préfixe 2x, ou 02 depuis la 1.25.1), '' sinon.
+  function balance(code) {
     var k = stripZ(code);
-    if (k.length !== 13 || k.charAt(0) !== '2' || !validGTIN(k) || /^0+$/.test(k.slice(1, 7))) return '';
-    return k.slice(0, 7);
+    if (k.length !== 12 && k.length !== 13) return '';
+    k = k.padStart(13, '0');
+    if (!/^(2|02)/.test(k) || /^0+$/.test(k.charAt(0) === '0' ? k.slice(2, 7) : k.slice(1, 7))) return '';
+    return k;
+  }
+  /* Code article cité par une fiche (1.25.1). Les fiches donnent souvent un modèle au prix à zéro, sans clé juste :
+     « 0207511000000 » (saint-nectaire, fiche 2026-12-0273). Ce n'est pas un code-barres, mais l'article est lisible. */
+  function articleKey(code) {
+    var k = balance(code);
+    return k && (validGTIN(k) || /^.{7}0{5}/.test(k)) ? k.slice(0, 7) : '';
+  }
+  function recallArticles(r) {
+    var out = [];
+    (r.gtins || []).concat(identSegs(r.ident).map(function (s) { return s.split('$')[0].replace(/\s/g, ''); })).forEach(function (c) {
+      var v = /^\d{12,13}$/.test(c) ? articleKey(c) : '';
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
   }
   function variableMatches(recs, code) {
     var v = variableKey(code);
-    return v ? (recs || []).filter(function (r) { return (r.gtins || []).some(function (g) { return variableKey(g) === v; }); }) : [];
+    return v ? (recs || []).filter(function (r) { return recallArticles(r).indexOf(v) >= 0; }) : [];
   }
 
   function scanDays(prefs) { var d = prefs && prefs.scanDays; return SCAN_DAYS.indexOf(d) >= 0 ? d : SCAN_DEFAULT; }
@@ -1286,7 +1307,7 @@ var AP = (function () {
     for (i = 0; i < gs.length; i++) if (w.prod.has(stripZ(gs[i]))) return { why: 'produit' };
     for (i = 0; i < gs.length; i++) { k = stripZ(gs[i]); if (w.scans.has(k)) return { why: 'scan', at: w.scans.get(k) }; }
     if (!keys || !keys.length || storeRank(r, keys) > 0) {
-      for (i = 0; i < gs.length; i++) { v = variableKey(gs[i]); if (v && w.vkeys.has(v)) return { why: 'variable', via: w.vkeys.get(v) }; }
+      if (w.vkeys.size) { gs = recallArticles(r); for (i = 0; i < gs.length; i++) { v = gs[i]; if (w.vkeys.has(v)) return { why: 'variable', via: w.vkeys.get(v) }; } }
     }
     w.names.forEach(function (e) {
       var s = nameScore(e, r);
@@ -3035,7 +3056,7 @@ var AP = (function () {
     UPDATE_EVERY: UPDATE_EVERY, UPDATE_LATER: UPDATE_LATER, cmpVersion: cmpVersion, releaseBuild: releaseBuild, isNewer: isNewer,
     releaseApk: releaseApk, updateFrom: updateFrom, checkUpdate: checkUpdate,
     SCAN_DAYS: SCAN_DAYS, SHOW_HISTORY: SHOW_HISTORY, MAX_HISTORY: MAX_HISTORY, MAX_NAMES: MAX_NAMES,
-    variableKey: variableKey, variableMatches: variableMatches, lookupVariable: lookupVariable, lookupIndexVariable: lookupIndexVariable,
+    variableKey: variableKey, recallArticles: recallArticles, variableMatches: variableMatches, lookupVariable: lookupVariable, lookupIndexVariable: lookupIndexVariable,
     scanDays: scanDays, recentScans: recentScans, keepHistory: keepHistory, addScan: addScan, afterScan: afterScan,
     splitName: splitName, nameEntry: nameEntry, nameScore: nameScore, nameCandidates: nameCandidates, cleanNames: cleanNames,
     lookupByName: lookupByName, watchSets: watchSets, productHit: productHit, compareScans: compareScans,

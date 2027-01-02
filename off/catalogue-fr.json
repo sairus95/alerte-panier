@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "generated": "2026-12-30T01:11:14Z",
+ "count": 58905,
+ "scans_min": 5,
+ "source": "Open Food Facts — export Parquet (huggingface.co/datasets/openfoodfacts/product-database)",
+ "licence": "Open Database License (ODbL) — © les contributeurs d’Open Food Facts",
+ "pays": "France",
+ "colonnes": [
+  "code",
+  "nom",
+  "marque",
+  "quantite"
+ ]
+}
